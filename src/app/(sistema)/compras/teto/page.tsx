@@ -23,7 +23,7 @@ export default async function Teto() {
 
   const [fech, boletos, r] = await Promise.all([
     fechamentosDaLoja(lojaId, segAnt, dom),
-    boletosDaLoja(lojaId, seg, dom),
+    boletosDaLoja(lojaId, seg, somarDias(dom, 7)),
     roteirosDaLoja(sessao.loja.cnpj, hoje),
   ]);
   const anterior = fech.filter((f) => f.data >= segAnt && f.data <= domAnt);
@@ -43,12 +43,16 @@ export default async function Teto() {
   const totFixas = soma(fixas.map((f) => f[1].plano));
   const planoSemana = soma(semana?.itens.map((i) => i.comprarAte) ?? []);
 
-  const pagamentos = boletos.filter((b) => !["Sangria", "Dinheiro", "Cartão"].includes(b.forma));
+  // Pagamentos por boleto ou Pix (Ceasa, ovos e sangria são pagos no dinheiro do caixa).
+  const noBanco = boletos.filter((b) => !["Sangria", "Dinheiro", "Cartão"].includes(b.forma));
+  const pagamentos = noBanco.filter((b) => b.pagarEm <= dom);
   const totPag = soma(pagamentos.map((b) => b.valor));
-  const chavesVar = (semana?.itens.filter((i) => i.tipo.toLowerCase() === "variável" || i.tipo.toLowerCase() === "variavel") ?? [])
-    .flatMap((i) => i.fornecedor.split("/").map(chaveFornecedor)).filter((k) => k.length >= 3);
-  const variaveis = pagamentos.filter((b) => { const k = chaveFornecedor(b.fornecedor); return chavesVar.some((c) => k.includes(c) || c.includes(k)); });
-  const totVar = soma(variaveis.map((b) => b.valor));
+  // Variáveis = tudo que não é fornecedor fixo do roteiro.
+  const chavesFixas = [...fixasMap.keys()].flatMap((f) => f.split("/").map(chaveFornecedor)).filter((k) => k.length >= 3);
+  const ehFixa = (f: string) => { const k = chaveFornecedor(f); return chavesFixas.some((c) => k.includes(c) || c.includes(k)); };
+  const varEsta = pagamentos.filter((b) => !ehFixa(b.fornecedor));
+  const varProx = noBanco.filter((b) => b.pagarEm > dom && !ehFixa(b.fornecedor));
+  const totVarEsta = soma(varEsta.map((b) => b.valor)), totVarProx = soma(varProx.map((b) => b.valor));
   const maxFixa = Math.max(1, ...fixas.map((f) => f[1].plano));
 
   return (
@@ -91,9 +95,12 @@ export default async function Teto() {
           <div className="kv"><span>Pagamentos da semana · boleto e Pix (Ceasa, ovos e sangria fora)</span>
             <b>{brl(totPag)} de {brl(LIMITE_PAGAMENTOS)} <Pill tipo={totPag > LIMITE_PAGAMENTOS ? "p-bad" : "p-ok"}>{totPag > LIMITE_PAGAMENTOS ? "passou" : "dentro"}</Pill></b></div>
           <Prog pct={(totPag / LIMITE_PAGAMENTOS) * 100} style={{ width: "100%", margin: "4px 0 10px" }} />
-          <div className="kv"><span>Variáveis que vencem nesta semana ({variaveis.length} boletos)</span>
-            <b>{brl(totVar)} de {brl(LIMITE_VARIAVEIS)} <Pill tipo={totVar > LIMITE_VARIAVEIS ? "p-bad" : "p-ok"}>{totVar > LIMITE_VARIAVEIS ? "passou" : "dentro"}</Pill></b></div>
-          <Prog pct={(totVar / LIMITE_VARIAVEIS) * 100} style={{ width: "100%", margin: "4px 0 0" }} />
+          <div className="kv"><span>Variáveis que vencem nesta semana ({varEsta.length} boletos)</span>
+            <b>{brl(totVarEsta)} de {brl(LIMITE_VARIAVEIS)} <Pill tipo={totVarEsta > LIMITE_VARIAVEIS ? "p-bad" : "p-ok"}>{totVarEsta > LIMITE_VARIAVEIS ? "passou" : "dentro"}</Pill></b></div>
+          <Prog pct={(totVarEsta / LIMITE_VARIAVEIS) * 100} style={{ width: "100%", margin: "4px 0 10px" }} />
+          <div className="kv"><span>Variáveis que já vencem na semana que vem, {ddmm(somarDias(dom, 1))} a {ddmm(somarDias(dom, 7))} ({varProx.length} boletos) · é onde caem as compras desta semana</span>
+            <b>{brl(totVarProx)} de {brl(LIMITE_VARIAVEIS)} <Pill tipo={totVarProx > LIMITE_VARIAVEIS ? "p-bad" : "p-ok"}>{totVarProx > LIMITE_VARIAVEIS ? "passou" : "sobra " + brl(LIMITE_VARIAVEIS - totVarProx)}</Pill></b></div>
+          <Prog pct={(totVarProx / LIMITE_VARIAVEIS) * 100} style={{ width: "100%", margin: "4px 0 0" }} />
           {semana && <p className="sub2" style={{ margin: "12px 0 0" }}>{semana.titulo}</p>}
         </div>
       </div>
