@@ -8,6 +8,8 @@ import { ddmm, hojeISO, nomeMes, somarDias } from "@/lib/datas";
 import { boletosDaLoja, fechamentosDaLoja, lojaAtual, vendaTotalDosMeses } from "@/lib/dados";
 import { CMV, conferido, diasDoMes, diferenca, mediaMeses, previsaoDoMes, resumoCmv } from "@/lib/fluxo";
 import { mesValido, nomeDoMes, somarMes } from "@/lib/meses";
+import { AtualizarPlanilha } from "@/components/AtualizarPlanilha";
+import { lerPlanilhaSeAntiga, planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
 
 const linhaKv = (rotulo: React.ReactNode, valor: React.ReactNode, cls = "") => (
   <div className={"kv " + cls}><span>{rotulo}</span><b>{valor}</b></div>
@@ -23,12 +25,14 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
   const dias = diasDoMes(mes);
   const inicio = dias[0], fim = dias[dias.length - 1];
   const anteriores = [somarMes(mes, -3), somarMes(mes, -2), somarMes(mes, -1)];
+  await lerPlanilhaSeAntiga(lojaId);
 
-  const [doMes, mesAnterior, boletos, totais] = await Promise.all([
+  const [doMes, mesAnterior, boletos, totais, planilha] = await Promise.all([
     fechamentosDaLoja(lojaId, inicio, fim),
     fechamentosDaLoja(lojaId, anteriores[2] + "-01", somarDias(inicio, -1)),
     boletosDaLoja(lojaId, inicio, somarDias(fim, 5)),
     vendaTotalDosMeses(lojaId, anteriores),
+    planilhaDoFluxo(lojaId).catch(() => null),
   ]);
 
   const previsoes = previsaoDoMes(dias, doMes, mesAnterior);
@@ -59,6 +63,7 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
   return (
     <div className="grid">
       <div className="c12"><MesNav mes={mes} atual={atual} caminho="/vendas" /></div>
+      {planilha && <div className="c12"><AtualizarPlanilha ultima={planilha.ultima_leitura} erro={planilha.ultimo_erro} /></div>}
       <Kpi icone="chart" rotulo="Venda do mês" valor={brl(r.vendaReal)} detalhe={vendidos.length ? `${vendidos.length} dias · média ${brl(r.vendaReal / vendidos.length)}` : "nenhum dia lançado"} />
       <Kpi icone="up" rotulo="Venda prevista do mês" valor={brl(r.vendaPrevista)} detalhe={"média de " + nomes} cor="g" />
       <Kpi icone="pct" rotulo="CMV real" valor={r.cmvReal === null ? "—" : pc(r.cmvReal)}

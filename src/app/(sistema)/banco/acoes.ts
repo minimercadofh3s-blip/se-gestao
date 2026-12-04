@@ -29,11 +29,13 @@ export async function salvarFechamento(_antes: Resultado | null, form: FormData)
   const observacao = String(form.get("observacao") ?? "").trim();
 
   const supabase = await supabaseServidor();
-  const { error } = await supabase
-    .from("fechamentos")
-    .upsert({ loja_id: sessao.loja.id, data, ...valores, observacao: observacao || null }, { onConflict: "loja_id,data" });
+  const linha = { loja_id: sessao.loja.id, data, ...valores, observacao: observacao || null };
+  let { error } = await supabase.from("fechamentos").upsert({ ...linha, origem: "site" }, { onConflict: "loja_id,data" });
+  // Antes da etapa 5 a coluna "origem" ainda não existe: grava sem ela.
+  if (error && /origem/.test(error.message))
+    ({ error } = await supabase.from("fechamentos").upsert(linha, { onConflict: "loja_id,data" }));
   if (error)
-    return { ok: false, erro: /fechamentos|compras|custo_fixo|conta_variavel/.test(error.message) ? "Falta atualizar o banco de dados (etapas 3 e 4 no Supabase)." : "Não foi possível salvar: " + error.message };
+    return { ok: false, erro: /fechamentos|compras|custo_fixo|conta_variavel|origem/.test(error.message) ? "Falta atualizar o banco de dados (etapas 3, 4 e 5 no Supabase)." : "Não foi possível salvar: " + error.message };
   revalidatePath("/", "layout");
   return { ok: true, data };
 }

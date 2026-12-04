@@ -1,0 +1,71 @@
+import "server-only";
+// Leitura das planilhas do Google com a conta de serviço "leitor" (só leitura).
+// A chave fica só na variável de ambiente GOOGLE_SERVICE_ACCOUNT_JSON (Vercel), nunca no código.
+import { createSign } from "node:crypto";
+
+type Conta = { client_email: string; private_key: string };
+let tokenGuardado: { token: string; vale: number } | null = null;
+
+export class FaltaChaveGoogle extends Error {}
+
+function conta(): Conta {
+  const txt = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (!txt) throw new FaltaChaveGoogle("Falta colocar a chave do Google na Vercel (GOOGLE_SERVICE_ACCOUNT_JSON).");
+  try {
+    const c = JSON.parse(txt) as Conta;
+    if (!c.client_email || !c.private_key) throw new Error();
+    return c;
+  } catch {
+    throw new FaltaChaveGoogle("A chave do Google na Vercel está incompleta: cole o arquivo JSON inteiro.");
+  }
+}
+
+const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64url");
+
+async function token(): Promise<string> {
+  if (tokenGuardado && tokenGuardado.vale > Date.now() + 60_000) return tokenGuardado.token;
+  const c = conta();
+  const agora = Math.floor(Date.now() / 1000);
+  const corpo = b64(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." + b64(JSON.stringify({
+    iss: c.client_email, scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+    aud: "https://oauth2.googleapis.com/token", iat: agora, exp: agora + 3600,
+  }));
+  const assinatura = createSign("RSA-SHA256").update(corpo).sign(c.private_key.replace(/\\n/g, "\n"));
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: corpo + "." + b64(assinatura) }),
+    cache: "no-store",
+  });
+  if (!r.ok) throw new Error("O Google recusou a chave (" + r.status + "). Confira a chave colocada na Vercel.");
+  const j = (await r.json()) as { access_token: string; expires_in: number };
+  tokenGuardado = { token: j.access_token, vale: Date.now() + j.expires_in * 1000 };
+  return j.access_token;
+}
+
+async function pedir<T>(caminho: string): Promise<T> {
+  const r = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + caminho, {
+    headers: { authorization: "Bearer " + (await token()) },
+    cache: "no-store",
+  });
+  if (r.status === 403 || r.status === 404) throw new Error("O leitor não tem acesso à planilha. Ela está na pasta SE Gestão compartilhada?");
+  if (!r.ok) throw new Error("Não foi possível ler a planilha (" + r.status + ").");
+  return (await r.json()) as T;
+}
+
+/** Nomes das abas da planilha. */
+export async function abasDaPlanilha(id: string): Promise<string[]> {
+  const j = await pedir<{ sheets: { properties: { title: string } }[] }>(id + "?fields=sheets.properties.title");
+  return j.sheets.map((s) => s.properties.title);
+}
+
+export type Celula = string | number | boolean | undefined;
+
+/** Valores de várias faixas: números vêm como número, datas como o texto que aparece na planilha. */
+export async function lerFaixas(id: string, faixas: string[]): Promise<Celula[][][]> {
+  if (!faixas.length) return [];
+  const q = new URLSearchParams({ valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "FORMATTED_STRING" });
+  faixas.forEach((f) => q.append("ranges", f));
+  const j = await pedir<{ valueRanges: { values?: Celula[][] }[] }>(id + "/values:batchGet?" + q.toString());
+  return j.valueRanges.map((v) => v.values ?? []);
+}
