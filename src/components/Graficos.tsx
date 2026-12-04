@@ -2,7 +2,6 @@
 // Gráficos simples em SVG, que se ajustam à largura da tela (celular primeiro).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brl, pc } from "@/lib/formato";
-import { margem } from "@/lib/dados-exemplo";
 
 type P = { l: number; r: number; t: number; b: number };
 
@@ -38,29 +37,35 @@ function Eixo({ W, p, y, valores, fmt }: { W: number; p: P; y: (v: number) => nu
 }
 const mil = (v: number) => (v / 1000).toLocaleString("pt-BR") + " mil";
 
-export function GraficoMargem() {
+export function GraficoMargem({ dados }: { dados: { rotulo: string; valor: number }[] }) {
   return (
     <Figura rotulo="Margem real diária" desenho={(W, H) => {
-      const p = { l: 42, r: 14, t: 10, b: 26 }, lo = 0.36, hi = 0.46;
-      const x = (i: number) => p.l + (i * (W - p.l - p.r)) / (margem.length - 1);
+      if (dados.length < 2) return null;
+      const vs = dados.map((d) => d.valor);
+      const lo = Math.floor(Math.min(...vs) * 50) / 50;
+      const hi = Math.max(lo + 0.02, Math.ceil(Math.max(...vs) * 50) / 50);
+      const marcas: number[] = [];
+      for (let v = lo; v <= hi + 1e-9; v += 0.02) marcas.push(Math.round(v * 1000) / 1000);
+      const p = { l: 42, r: 14, t: 10, b: 26 };
+      const x = (i: number) => p.l + (i * (W - p.l - p.r)) / (dados.length - 1);
       const y = (v: number) => p.t + ((hi - v) / (hi - lo)) * (H - p.t - p.b);
-      const passo = W < 520 ? 6 : 3;
-      const pts = margem.map((m, i) => x(i).toFixed(1) + " " + y(m[1]).toFixed(1));
+      const passo = Math.max(1, Math.ceil(dados.length / (W < 520 ? 5 : 10)));
+      const pts = dados.map((m, i) => x(i).toFixed(1) + " " + y(m.valor).toFixed(1));
       return (
         <>
-          <Eixo W={W} p={p} y={y} valores={[0.36, 0.38, 0.4, 0.42, 0.44, 0.46]} fmt={(v) => Math.round(v * 100) + "%"} />
-          {margem.map((m, i) => (i % passo === 0 || i === margem.length - 1) && (
-            <text key={m[0]} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--mute)">{m[0]}</text>
+          <Eixo W={W} p={p} y={y} valores={marcas.length > 8 ? marcas.filter((_, i) => i % 2 === 0) : marcas} fmt={(v) => Math.round(v * 100) + "%"} />
+          {dados.map((m, i) => (i % passo === 0 || i === dados.length - 1) && (
+            <text key={m.rotulo + i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--mute)">{m.rotulo}</text>
           ))}
           <defs>
             <linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
               <stop offset="0" stopColor="#ea580c" stopOpacity=".22" /><stop offset="1" stopColor="#ea580c" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path d={`M${pts.join(" L")} L${x(margem.length - 1)} ${H - p.b} L${p.l} ${H - p.b}Z`} fill="url(#ga)" />
+          <path d={`M${pts.join(" L")} L${x(dados.length - 1)} ${H - p.b} L${p.l} ${H - p.b}Z`} fill="url(#ga)" />
           <path d={`M${pts.join(" L")}`} fill="none" stroke="var(--brand)" strokeWidth="2.2" strokeLinejoin="round" />
-          {margem.map((m, i) => (
-            <circle key={m[0]} cx={x(i)} cy={y(m[1])} r="2.6" fill="var(--card)" stroke="var(--brand)" strokeWidth="1.6"><title>{m[0] + ": " + pc(m[1])}</title></circle>
+          {dados.map((m, i) => (
+            <circle key={m.rotulo + i} cx={x(i)} cy={y(m.valor)} r="2.6" fill="var(--card)" stroke="var(--brand)" strokeWidth="1.6"><title>{m.rotulo + ": " + pc(m.valor)}</title></circle>
           ))}
         </>
       );
