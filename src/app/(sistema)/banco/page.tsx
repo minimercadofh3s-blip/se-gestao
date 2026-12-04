@@ -1,36 +1,60 @@
-// Banco › Visão geral
+// Banco › Visão geral: saldo no fim de cada semana e para onde foi o dinheiro (planilha Conciliação Bancária Itaú).
+import { redirect } from "next/navigation";
 import { GraficoSaldoSemanal } from "@/components/Graficos";
 import { Pill, Prog } from "@/components/ui";
-import { brl, pc, soma } from "@/lib/formato";
-import { saidas } from "@/lib/dados-exemplo";
+import { brl, pc } from "@/lib/formato";
+import { lojaAtual } from "@/lib/dados";
+import { nomeMes, quandoFoi } from "@/lib/datas";
+import { conciliacoesDaLoja } from "@/lib/planilhas/conciliacao";
+import { normal } from "@/lib/planilhas/lerCompras";
 
-export default function VisaoGeral() {
-  const ts = soma(saidas.map((s) => s[1]));
+export default async function VisaoGeral() {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) redirect("/entrar");
+  const c = await conciliacoesDaLoja(sessao.loja.cnpj);
+  const ult = c?.lista.at(-1);
+  if (!ult) {
+    return (
+      <div className="card"><div className="soon">
+        <h3>Conciliação ainda não ligada</h3>
+        <p>{c?.erro ?? "Coloque a planilha de Conciliação Bancária Itaú na pasta SE Gestão do Drive para ver o resumo do banco aqui."}</p>
+      </div></div>
+    );
+  }
+  const semanas = ult.semanas.filter((s) => s.saldoFinal !== null).map((s) => ({ rotulo: s.semana, saldo: s.saldoFinal! }));
+  const grupos = [...ult.grupos].sort((a, b) => b.total - a.total);
+  const maior = Math.max(1, ...grupos.map((g) => g.total));
+  const mes = nomeMes(ult.mes + "-01");
+  const pessoal = (t: string) => !normal(t).startsWith("EMPRESA");
+
   return (
     <div className="grid">
       <div className="card c4">
-        <div className="ch"><h2>Saldo no fim de cada semana</h2><span className="sub2">novembro</span></div>
-        <div className="cb"><GraficoSaldoSemanal /></div>
+        <div className="ch"><h2>Saldo no fim de cada semana</h2><span className="sub2">{mes}</span></div>
+        <div className="cb"><GraficoSaldoSemanal dados={semanas} /></div>
       </div>
       <div className="card c8">
-        <div className="ch"><h2>Para onde foi o dinheiro</h2><span className="sub2">saídas da empresa em novembro · {brl(ts)}</span></div>
+        <div className="ch"><h2>Para onde foi o dinheiro</h2><span className="sub2">saídas de {mes} · {brl(ult.totalSaidas)}</span></div>
         <div className="cb">
-          {saidas.map((s) => (
-            <div className="kv" key={s[0]}>
-              <span style={{ width: 200, flex: "none" }}>{s[0]}<span className="s">{s[2]}</span></span>
-              <Prog pct={(s[1] / saidas[0][1]) * 100} cor={s[2] !== "Empresa" ? "#a8a29e" : undefined} style={{ flex: 1 }} />
-              <span style={{ width: 52, textAlign: "right", color: "var(--mute)" }}>{pc(s[1] / ts)}</span>
-              <b style={{ width: 110, textAlign: "right" }}>{brl(s[1])}</b>
+          {grupos.map((g) => (
+            <div className="kv" key={g.grupo}>
+              <span style={{ width: 210, flex: "none" }}>{g.grupo}<span className="s">{g.tipo}</span></span>
+              <Prog pct={(g.total / maior) * 100} cor={pessoal(g.tipo) ? "#a8a29e" : undefined} style={{ flex: 1 }} />
+              <span className="hide-s" style={{ width: 52, textAlign: "right", color: "var(--mute)" }}>{pc(g.total / (ult.totalSaidas || 1))}</span>
+              <b style={{ width: 110, textAlign: "right" }}>{brl(g.total)}</b>
             </div>
           ))}
         </div>
       </div>
       <div className="card c12">
-        <div className="ch"><h2>Empréstimos e antecipações</h2></div>
+        <div className="ch"><h2>Semanas de {mes}</h2><span className="sub2">lido da planilha de conciliação em {quandoFoi(c!.lidoEm)}</span></div>
         <div className="cb">
-          <div className="kv"><span>FH Prestação de Serviço <span className="s">empréstimo de 20/10 · devolução a definir</span></span><b>{brl(6420)}</b></div>
-          <div className="kv"><span>Antecipação de cartão</span><Pill tipo="p-ok">Nenhuma</Pill></div>
-          <div className="kv"><span>Cheque especial</span><Pill tipo="p-mute">Não informado</Pill></div>
+          {ult.semanas.map((s) => (
+            <div className="kv" key={s.semana}>
+              <span>{s.semana}</span>
+              <b>{s.saldoFinal !== null ? brl(s.saldoFinal) : ""} <Pill tipo={/bateu/i.test(s.bate) ? "p-ok" : "p-mute"}>{s.bate || "—"}</Pill></b>
+            </div>
+          ))}
         </div>
       </div>
     </div>

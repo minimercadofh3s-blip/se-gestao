@@ -2,6 +2,7 @@ import "server-only";
 // Planilha Teto de Gasto (roteiro de compras por semana). Lida direto do Google, com cópia de 5 minutos.
 import { abasDaPlanilha, lerFaixas } from "./google";
 import { lerAbaRoteiro, mesDoRoteiro, type Roteiro } from "./lerRoteiro";
+import { proximoDiaUtil, somarDias } from "../datas";
 
 /** Planilha Teto de Gasto da Loja 2 (Mercado Esperança · Santo André). */
 const PLANILHA_TETO: Record<string, string> = { "52.557.495/0001-58": "1WMOR9mkOPWKm7UEjSRt1kAMpf0I773wpSjCbPOwqve8" };
@@ -38,4 +39,29 @@ export function semanaDeHoje(roteiros: Roteiro[], hoje: string): { mes: string; 
     ?? todas.find(({ s }) => s.inicio && s.inicio > hoje)
     ?? todas[todas.length - 1];
   return { mes: achou.mes, n: achou.s.n };
+}
+
+/**
+ * Compras fixas do roteiro que ainda não foram feitas (coluna "Comprei" vazia), com o dia em que o boleto vai sair:
+ * dia da compra ("ter. 01/12"; "Na semana" = quarta da semana) + prazo ("7 dias"), no próximo dia útil.
+ */
+export function fixasAEntrar(roteiros: Roteiro[], hoje: string): { data: string; valor: number; fornecedor: string }[] {
+  const out: { data: string; valor: number; fornecedor: string }[] = [];
+  for (const r of roteiros) for (const s of r.semanas) {
+    if (!s.inicio) continue;
+    for (const i of s.itens) {
+      if (i.comprei != null || i.tipo.toLowerCase() !== "fixa" || !/boleto/i.test(i.comoPaga)) continue;
+      const m = /(\d{1,2})\/(\d{1,2})/.exec(i.quando);
+      let compra = somarDias(s.inicio, 2);
+      if (m) {
+        const mm = Number(m[2]);
+        const ano = Number(s.inicio.slice(0, 4)) + (mm < Number(s.inicio.slice(5, 7)) ? 1 : 0);
+        compra = `${ano}-${String(mm).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+      }
+      if (compra < hoje) continue;
+      const prazo = Number(/(\d+)\s*dias?/i.exec(i.prazo)?.[1] ?? 7);
+      out.push({ data: proximoDiaUtil(somarDias(compra, prazo)), valor: i.comprarAte, fornecedor: i.fornecedor });
+    }
+  }
+  return out;
 }
