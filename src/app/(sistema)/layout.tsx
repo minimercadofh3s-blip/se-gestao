@@ -3,14 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { NavModulos } from "@/components/Navegacao";
 import { AssistFH } from "@/components/AssistFH";
-import { pendencias } from "@/lib/dados-exemplo";
-import { lojaAtual } from "@/lib/dados";
+import { lojaAtual, resumoDoDia } from "@/lib/dados";
 import { agoraTexto } from "@/lib/datas";
 
 export default async function SistemaLayout({ children }: { children: React.ReactNode }) {
   const sessao = await lojaAtual();
   if (!sessao) redirect("/entrar");
   const { loja, email } = sessao;
+  const pendencias = loja ? (await resumoDoDia(loja.id)).pendencias.length : 0;
   const iniciais = (loja?.razao_social ?? email).replace(/[^A-Za-zÀ-ú ]/g, "").split(" ").filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
   return (
@@ -32,7 +32,7 @@ export default async function SistemaLayout({ children }: { children: React.Reac
       </header>
       {loja ? (
         <>
-          <NavModulos pendencias={pendencias.length} />
+          <NavModulos pendencias={pendencias} />
           <main>{children}</main>
           <AssistFH />
         </>

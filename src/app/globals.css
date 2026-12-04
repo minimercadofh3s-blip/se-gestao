@@ -141,3 +141,13 @@ details.day summary b{font-variant-numeric:tabular-nums}details.day[open] summar
 .form-grade input:focus,.form-grade select:focus{outline:2px solid var(--brand);outline-offset:0}
 .c-4{grid-column:span 4}.c-6{grid-column:span 6}.c-12{grid-column:span 12}
 @media(max-width:640px){.form-grade{padding:0 14px 16px}.c-4,.c-6{grid-column:span 12}}
+
+/* Saldo do banco no Painel */
+.btn-link{border:0;background:none;padding:0;color:var(--brand);font-weight:700;font-size:12.5px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.saldo-form{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.saldo-form input{border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:16px;background:var(--card);color:var(--ink);width:100%;font-variant-numeric:tabular-nums}
+.saldo-form input:focus{outline:2px solid var(--brand);outline-offset:0}
+.saldo-form .btn,.saldo-form .btn-sec{min-height:38px;padding:8px 14px;font-size:13.5px;flex:1}
+.kpi.c3:has(.saldo-form){grid-column:span 6}
+@media(max-width:640px){.kpi.c3:has(.saldo-form){grid-column:span 12}}
+.msg.pensando{color:var(--mute);font-style:italic}

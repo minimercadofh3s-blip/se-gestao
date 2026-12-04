@@ -21,7 +21,7 @@ export function NavModulos({ pendencias }: { pendencias: number }) {
             <Svg nome={icone} />
             <span className="lg">{nome}</span>
             <span className="sh">{curto || nome}</span>
-            {href === "/" && <em>{pendencias}</em>}
+            {href === "/" && pendencias > 0 && <em>{pendencias}</em>}
           </Link>
         ))}
       </div>

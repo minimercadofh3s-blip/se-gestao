@@ -1,46 +1,84 @@
-// Painel: indicadores do dia, pendências por gravidade e próximos pagamentos.
+// Painel: indicadores do dia, pendências por gravidade e próximos pagamentos (dados reais da loja).
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Ico } from "@/components/Icone";
 import { Kpi, Pill, Titulo } from "@/components/ui";
-import { brl, dd, pct, soma } from "@/lib/formato";
-import { contas, hoje, totHoje, HOJE, HOJE_TEXTO, pendencias, SALDO, semA, semB, LOJA } from "@/lib/dados-exemplo";
+import { SaldoBanco } from "@/components/SaldoBanco";
+import { brl } from "@/lib/formato";
+import { ddmm, proximosDiasUteis, somarDias } from "@/lib/datas";
+import { lojaAtual, resumoDoDia, type Boleto } from "@/lib/dados";
+import { LOJA } from "@/lib/dados-exemplo";
 
-export default function Painel() {
-  const abertos = (d: number) => contas.filter((c) => !c[5] && c[0] === d);
-  const tot7 = soma(contas.filter((c) => !c[5] && c[0] >= HOJE && c[0] <= 11).map((c) => c[3]));
+const DIAS_SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+function dataPorExtenso(iso: string) {
+  const d = new Date(iso + "T12:00:00Z");
+  const t = `${DIAS_SEMANA[d.getUTCDay()]}, ${iso.slice(8, 10)} de ${MESES[d.getUTCMonth()]} de ${iso.slice(0, 4)}`;
+  return t[0].toUpperCase() + t.slice(1);
+}
+
+const total = (l: Boleto[]) => l.reduce((s, b) => s + b.valor, 0);
+const qtd = (n: number) => n + (n === 1 ? " boleto" : " boletos");
+
+export default async function Painel() {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) redirect("/entrar");
+  const { hoje, saldo, abertos, pendencias } = await resumoDoDia(sessao.loja.id);
+
+  const em7 = somarDias(hoje, 7);
+  const deHoje = abertos.filter((b) => b.pagarEm === hoje);
+  const atrasados = abertos.filter((b) => b.pagarEm < hoje);
+  const prox7 = abertos.filter((b) => b.pagarEm > hoje && b.pagarEm <= em7);
+  const dias = proximosDiasUteis(hoje, 6);
+  const ate7 = abertos.filter((b) => b.pagarEm >= hoje && b.pagarEm <= em7);
+
   return (
     <>
-      <Titulo titulo="Painel" sub={HOJE_TEXTO} />
+      <Titulo titulo="Painel" sub={dataPorExtenso(hoje)} />
       <div className="grid">
-        <Kpi icone="wallet" rotulo="Saldo Itaú (03/12)" valor={brl(SALDO)} detalhe={"conta " + LOJA.banco.conta} />
-        <Kpi icone="cal" rotulo="A pagar hoje" valor={brl(totHoje)} detalhe={<Pill tipo="p-warn">{hoje.length} boletos</Pill>} cor="y" />
-        <Kpi icone="chart" rotulo="Venda da semana" valor={brl(semA)} detalhe={<><Pill tipo="p-ok">{pct(semA / semB - 1)}</Pill> vs semana anterior</>} cor="g" />
-        <Kpi icone="pct" rotulo="CMV do mês" valor="68,7%" detalhe={<Pill tipo="p-ok">meta 70%</Pill>} cor="g" />
+        <SaldoBanco
+          rotulo={saldo ? `Saldo Itaú (${ddmm(saldo.data)})` : "Saldo Itaú"}
+          valor={saldo ? brl(saldo.saldo) : "Não informado"}
+          conta={LOJA.banco.conta}
+          hoje={hoje}
+        />
+        <Kpi icone="cal" rotulo="A pagar hoje" valor={brl(total(deHoje))}
+          detalhe={deHoje.length ? <Pill tipo="p-warn">{qtd(deHoje.length)}</Pill> : <Pill tipo="p-ok">nada para hoje</Pill>} cor="y" />
+        <Kpi icone="card" rotulo="Próximos 7 dias" valor={brl(total(prox7))} detalhe={qtd(prox7.length) + " até " + ddmm(em7)} />
+        <Kpi icone="alert" rotulo="Atrasados" valor={brl(total(atrasados))}
+          detalhe={atrasados.length ? <Pill tipo="p-bad">{qtd(atrasados.length)}</Pill> : <Pill tipo="p-ok">nenhum</Pill>}
+          cor={atrasados.length ? "r" : "g"} />
 
         <div className="card c8">
-          <div className="ch"><h2>Pendências</h2><span className="sub2">{pendencias.length} itens pedem atenção</span></div>
+          <div className="ch"><h2>Pendências</h2><span className="sub2">{pendencias.length ? (pendencias.length === 1 ? "1 item pede atenção" : pendencias.length + " itens pedem atenção") : "tudo em dia"}</span></div>
+          {pendencias.length === 0 && (
+            <div className="task">
+              <Ico nome="check" cor="g" />
+              <div><b>Nenhuma pendência agora</b><p>Boletos em dia e saldo do banco atualizado.</p></div>
+            </div>
+          )}
           {pendencias.map((p) => (
-            <div className="task" key={p[1]}>
-              <Ico nome="alert" cor={p[0] === "bad" ? "r" : "y"} />
-              <div><b>{p[1]}</b><p>{p[2]}</p></div>
-              <Link className="n" href={p[4]}>{p[3]}</Link>
+            <div className="task" key={p.titulo}>
+              <Ico nome="alert" cor={p.gravidade === "bad" ? "r" : "y"} />
+              <div><b>{p.titulo}</b><p>{p.texto}</p></div>
+              <Link className="n" href={p.link}>{p.valor}</Link>
             </div>
           ))}
         </div>
 
         <div className="card c4">
-          <div className="ch"><h2>Próximos pagamentos</h2><Link className="sub2" href="/banco/agenda">ver agenda</Link></div>
+          <div className="ch"><h2>Próximos pagamentos</h2><Link className="sub2" href="/boletos">ver boletos</Link></div>
           <div className="cb">
-            {[4, 7, 8, 9, 10, 11].map((d) => {
-              const l = abertos(d);
+            {dias.map((d) => {
+              const l = abertos.filter((b) => b.pagarEm === d);
               return (
                 <div className="kv" key={d}>
-                  <span>{dd(d)} <span style={{ color: "var(--mute)" }}>· {l.length} boletos</span></span>
-                  <b>{brl(soma(l.map((c) => c[3])))}</b>
+                  <span>{ddmm(d)}{d === hoje ? " (hoje)" : ""} <span style={{ color: "var(--mute)" }}>· {qtd(l.length)}</span></span>
+                  <b>{brl(total(l))}</b>
                 </div>
               );
             })}
-            <div className="kv tot"><span>Total 7 dias</span><b>{brl(tot7)}</b></div>
+            <div className="kv tot"><span>Total 7 dias</span><b>{brl(total(ate7))}</b></div>
           </div>
         </div>
       </div>

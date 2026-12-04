@@ -1,8 +1,10 @@
 import "server-only";
 // Leitura dos dados da loja no Supabase. As regras de acesso do banco garantem
 // que cada usuário só recebe dados das lojas de que é membro.
+import { cache } from "react";
 import { supabaseServidor } from "./supabase/servidor";
-import { hojeISO, proximoDiaUtil, somarDias } from "./datas";
+import { ddmm, diaUtilAnterior, hojeISO, proximoDiaUtil, somarDias } from "./datas";
+import { brl } from "./formato";
 
 export type Loja = { id: string; nome: string; razao_social: string | null; cnpj: string | null; papel: string };
 
@@ -60,3 +62,98 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
     .filter((b) => b.pagarEm >= de && b.pagarEm <= ate)
     .sort((a, b) => (a.pagarEm === b.pagarEm ? b.valor - a.valor : a.pagarEm < b.pagarEm ? -1 : 1));
 }
+
+export type Saldo = { data: string; saldo: number };
+
+/** Saldo do banco mais recente informado para a loja (ou null se ainda não há nenhum). */
+export async function saldoAtual(lojaId: string): Promise<Saldo | null> {
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase
+    .from("saldos_banco")
+    .select("data, saldo")
+    .eq("loja_id", lojaId)
+    .order("data", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  // Se a tabela ainda não existe no banco, o Painel funciona sem saldo.
+  if (error || !data) return null;
+  return { data: data.data, saldo: Number(data.saldo) };
+}
+
+export type Pendencia = { gravidade: "bad" | "warn"; titulo: string; texto: string; valor: string; link: string };
+
+export type ResumoDia = {
+  hoje: string;
+  saldo: Saldo | null;
+  /** Boletos em aberto dos últimos 90 dias até 30 dias para frente. */
+  abertos: Boleto[];
+  pendencias: Pendencia[];
+};
+
+const somaValor = (l: Boleto[]) => l.reduce((s, b) => s + b.valor, 0);
+const plural = (n: number, um: string, varios: string) => n + " " + (n === 1 ? um : varios);
+
+/** Situação do dia: boletos em aberto, saldo e pendências. Calculado uma vez por página. */
+export const resumoDoDia = cache(async (lojaId: string): Promise<ResumoDia> => {
+  const hoje = hojeISO();
+  const [boletos, saldo] = await Promise.all([
+    boletosDaLoja(lojaId, somarDias(hoje, -90), somarDias(hoje, 30)),
+    saldoAtual(lojaId),
+  ]);
+  const abertos = boletos.filter((b) => !b.pago);
+  const atrasados = abertos.filter((b) => b.status === "Atrasado");
+  const deHoje = abertos.filter((b) => b.status === "Vence hoje");
+  const pendencias: Pendencia[] = [];
+
+  if (atrasados.length) {
+    const antigo = atrasados[0];
+    pendencias.push({
+      gravidade: "bad",
+      titulo: plural(atrasados.length, "boleto atrasado", "boletos atrasados"),
+      texto: `O mais antigo era para ${ddmm(antigo.pagarEm)}: ${antigo.fornecedor}. Se já foi pago, marque como pago em Boletos.`,
+      valor: brl(somaValor(atrasados)),
+      link: "/boletos",
+    });
+  }
+
+  const ontemUtil = diaUtilAnterior(hoje);
+  if (saldo && saldo.data >= ontemUtil && deHoje.length && saldo.saldo - somaValor(deHoje) < 0) {
+    pendencias.push({
+      gravidade: "bad",
+      titulo: "Saldo do banco não cobre os boletos de hoje",
+      texto: `Saldo em ${ddmm(saldo.data)}: ${brl(saldo.saldo)}. Boletos de hoje: ${brl(somaValor(deHoje))}.`,
+      valor: brl(saldo.saldo - somaValor(deHoje)),
+      link: "/boletos",
+    });
+  }
+
+  if (!saldo) {
+    pendencias.push({
+      gravidade: "warn",
+      titulo: "Informe o saldo do banco",
+      texto: "Com o saldo, o Painel avisa quando os pagamentos do dia passam do que tem na conta.",
+      valor: "informar",
+      link: "/#saldo",
+    });
+  } else if (saldo.data < ontemUtil) {
+    pendencias.push({
+      gravidade: "warn",
+      titulo: "Saldo do banco desatualizado",
+      texto: `O último saldo informado é de ${ddmm(saldo.data)}. Atualize com o saldo de hoje.`,
+      valor: "atualizar",
+      link: "/#saldo",
+    });
+  }
+
+  if (deHoje.length) {
+    pendencias.push({
+      gravidade: "warn",
+      titulo: plural(deHoje.length, "boleto para pagar hoje", "boletos para pagar hoje"),
+      texto: deHoje.slice(0, 3).map((b) => b.fornecedor).join(", ") + (deHoje.length > 3 ? " e outros." : "."),
+      valor: brl(somaValor(deHoje)),
+      link: "/boletos",
+    });
+  }
+
+  return { hoje, saldo, abertos, pendencias };
+});

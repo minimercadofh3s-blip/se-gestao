@@ -44,6 +44,21 @@ export function proximoDiaUtil(iso: string): string {
   return d;
 }
 
+/** Dia útil anterior à data (sem contar a própria data). */
+export function diaUtilAnterior(iso: string): string {
+  let d = somarDias(iso, -1);
+  while (!diaUtil(d)) d = somarDias(d, -1);
+  return d;
+}
+
+/** Os próximos n dias úteis, começando pela própria data se ela for dia útil. */
+export function proximosDiasUteis(iso: string, n: number): string[] {
+  const dias: string[] = [];
+  let d = proximoDiaUtil(iso);
+  while (dias.length < n) { dias.push(d); d = proximoDiaUtil(somarDias(d, 1)); }
+  return dias;
+}
+
 /** aaaa-mm-dd → dd/mm */
 export const ddmm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 /** aaaa-mm-dd → dd/mm/aaaa */

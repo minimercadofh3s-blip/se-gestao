@@ -5,17 +5,11 @@ import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
+import { lerValor } from "@/lib/valor";
 
 export type Resultado = { ok: boolean; erro?: string };
 
 const FORMAS = ["Boleto", "Pix", "Sangria", "Dinheiro"];
-
-/** "1.234,56" ou "1234.56" → 1234.56 */
-function lerValor(txt: string): number {
-  const t = txt.replace(/[R$\s]/g, "");
-  const n = t.includes(",") ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t);
-  return Math.round(n * 100) / 100;
-}
 
 export async function lancarBoleto(_antes: Resultado | null, form: FormData): Promise<Resultado> {
   const sessao = await lojaAtual();
