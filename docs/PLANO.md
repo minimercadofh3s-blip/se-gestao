@@ -65,3 +65,32 @@ Combinado com o dono em 04/12/2026. Atualize este arquivo quando algo for feito 
 - "Modo planilha" (igual ao do dono) e "modo direto" (lançar e importar no site).
 - Começar por mercados que usam o maqextreme.
 - O uso do site pelos clientes não gasta o plano do Claude. Assist FH com IA de verdade seria uma chave de API à parte, paga por uso.
+
+## 6. Cadastro da loja (implantação de cliente — e da loja do dono primeiro)
+
+Tela **Configurações da loja**, preenchida na implantação e editável depois (só dono/gerente). Objetivo: números claros e corretos no site.
+
+- **Banco:**
+  - banco, agência e conta;
+  - **cesta bancária** (tarifa mensal);
+  - custo por boleto pago ou emitido, por TED e por Pix, se houver.
+- **Maquininhas:** cada uma (Cielo, Rede, Stone…) com:
+  - taxa e prazo de **débito**;
+  - taxa e prazo de **crédito à vista**;
+  - taxa e prazo de **crédito parcelado**;
+  - taxa e prazo de **pré-pago**;
+  - taxa e prazo de **voucher/VA**;
+  - taxa e prazo de **Pix**;
+  - aluguel da máquina;
+  - se tem antecipação automática.
+- **Sistema de caixa** usado (maqextreme ou outro) e **como sai a venda**: relatório, integração ou tela.
+- **Formas de pagamento** que a loja aceita, e se o caixa fecha separado por forma.
+- **Impostos:** regime (Simples Nacional, faixa/alíquota) para a DRE.
+- **Metas:** CMV (padrão 70%), reserva do teto (padrão 5%) e meta de margem.
+- **Custos fixos** principais: aluguel, energia, água, internet, contador, sistema.
+
+Usos no site:
+- calcular o **valor líquido** previsto de cada venda;
+- **avisar quando a maquininha cobrar taxa maior que a combinada**;
+- mostrar no mês quanto foi de taxa, tarifa bancária e aluguel de máquina (e levar para a DRE).
+Hoje várias dessas regras estão fixas no código (D+1, D+30, 70%, 65%); passam a vir dessa tela.
