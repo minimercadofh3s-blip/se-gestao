@@ -1,0 +1,53 @@
+# Plano do SE Gestão — próximas etapas
+
+Combinado com o dono em 04/12/2026. Atualize este arquivo quando algo for feito ou mudar.
+
+## 1. Notas de compra automáticas (SEFAZ)
+
+1. **Caixa "Notas a conferir"** (Compras › Notas a conferir), com envio de XML na mão para testar.
+   - O site lê o XML: fornecedor, número, valor, emissão e duplicatas (boletos).
+   - **Nada é lançado sozinho.** Cada nota tem os botões:
+     - **Chegou: lançar.** Confere e ajusta boletos (valor e vencimento) antes de salvar.
+     - **Ainda não chegou.** Fica "aguardando" e volta no dia seguinte.
+     - **Não reconheço / devolvida.** Sai da lista, nada é lançado.
+   - A compra entra com a **data da entrega**, não a da emissão, para cair na semana certa do teto e das compras.
+   - Aviso de duplicidade se o boleto já foi lançado à mão.
+   - Avisos no Painel: notas esperando confirmação; boleto vencendo com nota não confirmada.
+   - Só dono e gerente decidem.
+2. **Busca automática na SEFAZ**, pela Distribuição DF-e, com o certificado A1 da empresa.
+   - O certificado e a senha ficam só nas variáveis de ambiente da Vercel, nunca no código nem no chat.
+   - A SEFAZ pede 1 hora de espera quando não há nota nova: buscar 1x por dia e com o botão "Buscar notas agora".
+   - Pendente: saber se o certificado A1 (.pfx) está com o dono ou com o contador.
+
+## 2. Checklist diário (não construir antes de receber o checklist atual do dono)
+
+- Levar para o site o checklist que o dono usa hoje no Claude. **Pedir o texto ou um print.**
+- Item automático **"Entregas esperadas hoje"**, vindo das notas da SEFAZ: "Coca-Cola NF 45.678 R$ 3.120,00: entregou? Sim / Não / Parcial".
+  - **Sim:** lança a compra com a data de hoje, mais os boletos. Assim a compra semanal se preenche sozinha.
+  - **Não:** nada é lançado; a pergunta volta amanhã.
+  - **Parcial:** ajusta o valor e os boletos antes de lançar.
+- Guardar quem respondeu e a que horas.
+- Aviso no Painel se o checklist não for respondido até o horário escolhido.
+
+## 3. Banco mais claro
+
+- **Importar o extrato OFX do Itaú** (grátis), com conciliação automática.
+- **Open Finance** (Pluggy, Belvo), que é pago: só quando houver clientes pagando, e com aprovação do dono.
+- **Separar o saldo do banco** (ver conversa de 04/12/2026): o Pix das vendas de hoje cai na hora e "infla" o saldo durante o dia.
+  - Mostrar o saldo em partes: como começou o dia, entradas de hoje, saídas de hoje, comprometido, livre.
+
+## 4. Outros pendentes
+
+- Escolher o logo (3 opções em https://claude.ai/artifact/AwaEziRVe6cBVAPyPQfNGk), aplicar no cabeçalho e fazer o ícone do app (PWA).
+- Rodar a migração `0007_funcionarios_datas.sql` no Supabase (dono, no computador).
+- Tela "Conectar planilhas" (link das planilhas por loja, sem mexer no código na virada do mês).
+- Abas Vendas por Hora e Clientes por Dia.
+
+## 5. Para vender no futuro
+
+- Planos pagos (Vercel Pro e Supabase Pro). Sempre com a confirmação do dono antes.
+- Termos de uso e política de privacidade (LGPD).
+- Cobrança da mensalidade (Asaas ou Mercado Pago) e taxa de implantação.
+- "Modo planilha" (igual ao do dono) e "modo direto" (lançar e importar no site).
+- Começar por mercados que usam o maqextreme.
+- O uso do site pelos clientes não gasta o plano do Claude. Assist FH com IA de verdade seria uma chave de API à parte, paga por uso.
