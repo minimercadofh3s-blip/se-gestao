@@ -1,6 +1,6 @@
 // Estoque › Estoque parado (aba "Estoque Parado (3 meses)" da planilha Relatórios e Painel).
 import Link from "next/link";
-import { Kpi, Pill, Titulo } from "@/components/ui";
+import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
 import { carregarPainel } from "@/lib/planilhas/painelPagina";
 
@@ -13,8 +13,7 @@ const FILTROS: [string, string, (s: string) => boolean][] = [
 
 export default async function Estoque({ searchParams }: PageProps<"/estoque">) {
   const { dados, quadro } = await carregarPainel();
-  const titulo = <Titulo titulo="Estoque" sub="Estoque parado: o que entrou por nota e quase não vendeu" />;
-  if (!dados) return <>{titulo}<div className="grid">{quadro}</div></>;
+  if (!dados) return <div className="grid">{quadro}</div>;
   const { itens, resumo, titulo: tituloAba } = dados.parado;
   const filtro = (await searchParams).f;
   const f = FILTROS.find((x) => x[0] === filtro) ?? FILTROS[0];
@@ -23,7 +22,6 @@ export default async function Estoque({ searchParams }: PageProps<"/estoque">) {
 
   return (
     <>
-      {titulo}
       <div className="grid">
         {quadro}
         <Kpi icone="box" rotulo="Produtos parados" valor={String(itens.length)} detalhe={brl(soma(itens.map((i) => i.valorComprado ?? 0))) + " em compras"} />
