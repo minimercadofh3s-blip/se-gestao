@@ -1,48 +1,62 @@
 "use client";
-// Compras › Roteiro de compras, uma semana por vez.
+// Compras › Roteiro de compras: a aba "Roteiro Compras <mês>" da planilha Teto de Gasto, uma semana por vez.
 import { useState } from "react";
 import { Kpi, Pill } from "./ui";
 import { brl, pc, soma } from "@/lib/formato";
-import { rot, FORN } from "@/lib/dados-exemplo";
+import type { Roteiro as RoteiroMes } from "@/lib/planilhas/lerRoteiro";
 
-export function Roteiro() {
-  const [n, setN] = useState(1);
-  const W = rot.find((w) => w.n === n)!;
-  const plan = soma(W.itens.map((i) => i[2]));
-  const comp = soma(W.itens.map((i) => i[3] || 0));
-  const passou = W.itens.filter((i) => i[3] != null && i[3] > i[2]);
-  const totPlan = soma(rot.flatMap((w) => w.itens.map((i) => i[2])));
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const nomeMes = (m: string) => MESES[Number(m.slice(5, 7)) - 1];
+
+export function Roteiro({ roteiros, mesInicial, semanaInicial }: { roteiros: RoteiroMes[]; mesInicial: string; semanaInicial: number }) {
+  const [mes, setMes] = useState(mesInicial);
+  const R = roteiros.find((r) => r.mes === mes) ?? roteiros[roteiros.length - 1];
+  const [n, setN] = useState(semanaInicial);
+  const W = R.semanas.find((w) => w.n === n) ?? R.semanas[0];
+  const plan = soma(W.itens.map((i) => i.comprarAte));
+  const comp = soma(W.itens.map((i) => i.comprei ?? 0));
+  const passou = W.itens.filter((i) => i.comprei != null && i.comprei > i.comprarAte);
+  const totPlan = soma(R.semanas.flatMap((w) => w.itens.map((i) => i.comprarAte)));
+  const totComp = soma(R.semanas.flatMap((w) => w.itens.map((i) => i.comprei ?? 0)));
+  const [titulo, ...detalhes] = W.titulo.split(" · ");
+
   return (
     <div className="grid">
-      <Kpi icone="cal" rotulo="Plano de dezembro" valor={brl(totPlan)} detalhe="5 semanas de compras" />
-      <Kpi icone="cart" rotulo={"Plano da semana " + n} valor={brl(plan)} detalhe={W.per.split(" · ")[0]} />
-      <Kpi icone="check" rotulo="Comprado na semana" valor={brl(comp)} detalhe={comp ? pc(comp / plan) + " do plano" : "nada lançado ainda"} cor={comp ? "g" : ""} />
-      <Kpi icone="alert" rotulo="Passou do limite" valor={String(passou.length)} detalhe={passou.length ? brl(soma(passou.map((i) => (i[3] as number) - i[2]))) + " acima" : "nenhum fornecedor"} cor={passou.length ? "r" : "g"} />
+      {roteiros.length > 1 && (
+        <div className="c12"><div className="seg">
+          {roteiros.map((r) => <button key={r.mes} className={r.mes === R.mes ? "on" : ""} onClick={() => { setMes(r.mes); setN(r.semanas[0]?.n ?? 1); }}>{nomeMes(r.mes)}</button>)}
+        </div></div>
+      )}
+      <Kpi icone="cal" rotulo={"Plano de " + nomeMes(R.mes)} valor={brl(totPlan)} detalhe={`${R.semanas.length} semanas · comprado ${brl(totComp)}`} />
+      <Kpi icone="cart" rotulo={"Plano da semana " + W.n} valor={brl(plan)} detalhe={detalhes[0] ?? ""} />
+      <Kpi icone="check" rotulo="Comprado na semana" valor={brl(comp)} detalhe={comp ? pc(comp / plan) + " do plano" : "nada anotado ainda"} cor={comp ? (comp > plan ? "r" : "g") : ""} />
+      <Kpi icone="alert" rotulo="Passou do limite" valor={String(passou.length)} detalhe={passou.length ? brl(soma(passou.map((i) => i.comprei! - i.comprarAte))) + " acima" : "nenhum fornecedor"} cor={passou.length ? "r" : "g"} />
 
       <div className="card c12">
         <div className="ch">
-          <div><h2>Semana {n} · {W.per}</h2><div className="sub2" style={{ marginTop: 2 }}>{W.venc}. {W.nota}</div></div>
-          <div className="seg">{rot.map((w) => <button key={w.n} className={w.n === n ? "on" : ""} onClick={() => setN(w.n)}>Semana {w.n}</button>)}</div>
+          <div><h2>{titulo} · {detalhes[0]}</h2>{detalhes.length > 1 && <div className="sub2" style={{ marginTop: 2 }}>{detalhes.slice(1).join(" · ")}</div>}</div>
+          <div className="seg">{R.semanas.map((w) => <button key={w.n} className={w.n === W.n ? "on" : ""} onClick={() => setN(w.n)}>Semana {w.n}</button>)}</div>
         </div>
         <div className="scroll"><table>
           <thead><tr><th>Quando</th><th>Fornecedor</th><th className="hide-s">Prazo · pagamento</th><th className="n">Comprar até</th><th className="n">Comprei</th><th className="n">Situação</th></tr></thead>
           <tbody>
             {W.itens.map((i, k) => {
-              const f = FORN[i[1]], d = i[3] == null ? null : i[2] - i[3];
+              const d = i.comprei == null ? null : i.comprarAte - i.comprei;
               return (
                 <tr key={k}>
-                  <td>{i[0]}</td>
-                  <td><b>{i[1]}</b><span className="s">{f[0]}{i[4] ? " · " + i[4] : ""}</span></td>
-                  <td className="hide-s">{f[1]}<span className="s">{f[2]}</span></td>
-                  <td className="n">{brl(i[2])}</td>
-                  <td className="n">{i[3] == null ? <span style={{ color: "var(--mute)" }}>—</span> : brl(i[3])}</td>
+                  <td>{i.quando}</td>
+                  <td><b>{i.fornecedor}</b><span className="s">{[i.categoria, i.tipo].filter(Boolean).join(" · ")}{i.observacao ? " · " + i.observacao : ""}</span></td>
+                  <td className="hide-s">{i.prazo}<span className="s">{i.comoPaga}</span></td>
+                  <td className="n">{brl(i.comprarAte)}</td>
+                  <td className="n">{i.comprei == null ? <span style={{ color: "var(--mute)" }}>—</span> : brl(i.comprei)}</td>
                   <td className="n">{d == null ? <Pill tipo="p-mute">A comprar</Pill> : d >= 0 ? <Pill tipo="p-ok">Sobrou {brl(d)}</Pill> : <Pill tipo="p-bad">Passou {brl(-d)}</Pill>}</td>
                 </tr>
               );
             })}
           </tbody>
-          <tfoot><tr><td colSpan={2}>Total da semana {n}</td><td className="hide-s" /><td className="n">{brl(plan)}</td><td className="n">{brl(comp)}</td><td /></tr></tfoot>
+          <tfoot><tr><td colSpan={2}>Total da semana {W.n}</td><td className="hide-s" /><td className="n">{brl(plan)}</td><td className="n">{brl(comp)}</td><td /></tr></tfoot>
         </table></div>
+        {W.nota && <p className="sub2" style={{ padding: "10px 20px 16px", margin: 0 }}>{W.nota}</p>}
       </div>
 
       <div className="card c12">
@@ -51,7 +65,7 @@ export function Roteiro() {
           <div className="kv"><span>Variáveis que vencem numa mesma semana</span><b>até {brl(5000)}</b></div>
           <div className="kv"><span>Pagamentos da semana (Ceasa, ovos e sangria fora)</span><b>até {brl(15500)}</b></div>
           <div className="kv"><span>Fixas nas semanas de Natal</span><b>+15%</b></div>
-          <div className="kv"><span>Boleto que vence em feriado (25/12 e 01/01)</span><b>paga no dia útil seguinte</b></div>
+          {R.regras && <p className="sub2" style={{ margin: "10px 0 0" }}>{R.regras}</p>}
         </div>
       </div>
     </div>

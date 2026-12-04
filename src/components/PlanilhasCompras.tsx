@@ -2,7 +2,8 @@
 // Boletos › planilhas de compras ligadas ao site e formulário para ligar a do mês novo.
 import { useActionState } from "react";
 import { ligarPlanilhaCompras } from "@/app/(sistema)/acoes-planilhas";
-import { AtualizarPlanilha, quandoFoi } from "./AtualizarPlanilha";
+import { AtualizarPlanilha } from "./AtualizarPlanilha";
+import { quandoFoi } from "@/lib/datas";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nome = (m: string) => MESES[Number(m.slice(5, 7)) - 1] + "/" + m.slice(0, 4);

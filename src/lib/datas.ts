@@ -66,3 +66,7 @@ export const ddmmaaaa = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 export const nomeMes = (iso: string) => MESES[Number(iso.slice(5, 7)) - 1];
+
+/** Data e hora em São Paulo: "04/12/2026 às 15:46" (ou null). */
+export const quandoFoi = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)).replace(",", " às") : null;

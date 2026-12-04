@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { lojaAtual } from "@/lib/dados";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lerPlanilhas, type ResultadoLeitura } from "@/lib/planilhas/sincronizar";
+import { esquecerRoteiro } from "@/lib/planilhas/teto";
 
 /** Botão "Atualizar das planilhas": lê todas as planilhas ligadas agora. */
 export async function atualizarDasPlanilhas(): Promise<ResultadoLeitura> {
   const sessao = await lojaAtual();
   if (!sessao?.loja) return { ok: false, mensagem: "Faça login novamente." };
+  esquecerRoteiro();
   const r = await lerPlanilhas(sessao.loja.id);
   revalidatePath("/", "layout");
   return r;

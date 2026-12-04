@@ -2,9 +2,7 @@
 // Quadro das planilhas do Google: quando foram lidas e botão para ler agora.
 import { useState, useTransition } from "react";
 import { atualizarDasPlanilhas } from "@/app/(sistema)/acoes-planilhas";
-
-export const quandoFoi = (iso: string | null) =>
-  iso ? new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)).replace(",", " às") : null;
+import { quandoFoi } from "@/lib/datas";
 
 export function AtualizarPlanilha({ titulo, ultima, erro }: { titulo: string; ultima: string | null; erro: string | null }) {
   const [rodando, iniciar] = useTransition();

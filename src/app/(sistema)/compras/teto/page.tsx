@@ -1,34 +1,100 @@
-// Compras › Teto da semana = venda da semana anterior × 65% (CMV 70% − 5% de reserva)
-import { Kpi, Prog } from "@/components/ui";
-import { brl, soma } from "@/lib/formato";
+// Compras › Teto da semana = venda da semana anterior × 65% (CMV 70% − 5% de reserva).
+// Venda e compras vêm do Fluxo de Caixa; plano das fixas, do Roteiro de compras; pagamentos, dos Boletos.
+import { redirect } from "next/navigation";
+import { Kpi, Pill, Prog } from "@/components/ui";
+import { brl, pc, soma } from "@/lib/formato";
+import { boletosDaLoja, fechamentosDaLoja, lojaAtual } from "@/lib/dados";
+import { ddmm, hojeISO, somarDias } from "@/lib/datas";
+import { roteirosDaLoja, semanaDeHoje } from "@/lib/planilhas/teto";
+import { chaveFornecedor } from "@/lib/planilhas/lerCompras";
 
-const FIXAS: [string, number][] = [["Veneza", 3300], ["Atacadão", 1770], ["Coca-Cola", 1710], ["Canaã", 1600], ["Ceasa", 1580], ["AAZ", 1360], ["Panco", 980], ["Adilson", 480], ["Tagarelas", 420], ["Rafinha", 270]];
+const PARTE_COMPRAS = 0.65;
+const LIMITE_PAGAMENTOS = 15500;
+const LIMITE_VARIAVEIS = 5000;
 
-export default function Teto() {
-  const vs = 26617.12, teto = vs * 0.65, fixas = soma(FIXAS.map((f) => f[1])), cf = 23344.87 / 4.3;
+export default async function Teto() {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) redirect("/entrar");
+  const lojaId = sessao.loja.id;
+  const hoje = hojeISO();
+  const seg = somarDias(hoje, -((new Date(hoje + "T12:00:00Z").getUTCDay() + 6) % 7));
+  const dom = somarDias(seg, 6);
+  const segAnt = somarDias(seg, -7), domAnt = somarDias(seg, -1);
+
+  const [fech, boletos, r] = await Promise.all([
+    fechamentosDaLoja(lojaId, segAnt, dom),
+    boletosDaLoja(lojaId, seg, dom),
+    roteirosDaLoja(sessao.loja.cnpj, hoje),
+  ]);
+  const anterior = fech.filter((f) => f.data >= segAnt && f.data <= domAnt);
+  const vendaAnt = soma(anterior.map((f) => f.vendaSistema));
+  const teto = vendaAnt * PARTE_COMPRAS;
+  const comprasSemana = soma(fech.filter((f) => f.data >= seg).map((f) => f.compras));
+
+  const qual = r ? semanaDeHoje(r.roteiros, hoje) : null;
+  const semana = qual ? r!.roteiros.find((x) => x.mes === qual.mes)?.semanas.find((s) => s.n === qual.n) : undefined;
+  const fixasMap = new Map<string, { plano: number; comprei: number }>();
+  for (const i of semana?.itens.filter((i) => i.tipo.toLowerCase() === "fixa") ?? []) {
+    const v = fixasMap.get(i.fornecedor) ?? { plano: 0, comprei: 0 };
+    v.plano += i.comprarAte; v.comprei += i.comprei ?? 0;
+    fixasMap.set(i.fornecedor, v);
+  }
+  const fixas = [...fixasMap.entries()].sort((a, b) => b[1].plano - a[1].plano);
+  const totFixas = soma(fixas.map((f) => f[1].plano));
+  const planoSemana = soma(semana?.itens.map((i) => i.comprarAte) ?? []);
+
+  const pagamentos = boletos.filter((b) => !["Sangria", "Dinheiro", "Cartão"].includes(b.forma));
+  const totPag = soma(pagamentos.map((b) => b.valor));
+  const chavesVar = (semana?.itens.filter((i) => i.tipo.toLowerCase() === "variável" || i.tipo.toLowerCase() === "variavel") ?? [])
+    .flatMap((i) => i.fornecedor.split("/").map(chaveFornecedor)).filter((k) => k.length >= 3);
+  const variaveis = pagamentos.filter((b) => { const k = chaveFornecedor(b.fornecedor); return chavesVar.some((c) => k.includes(c) || c.includes(k)); });
+  const totVar = soma(variaveis.map((b) => b.valor));
+  const maxFixa = Math.max(1, ...fixas.map((f) => f[1].plano));
+
   return (
     <div className="grid">
-      <Kpi icone="chart" rotulo="Venda da semana passada" valor={brl(vs)} detalhe="23 a 29/11" />
+      <Kpi icone="chart" rotulo="Venda da semana passada" valor={brl(vendaAnt)} detalhe={`${ddmm(segAnt)} a ${ddmm(domAnt)} · ${anterior.filter((f) => f.vendaSistema > 0).length} dias lançados`} />
       <Kpi icone="pct" rotulo="Teto de compras da semana" valor={brl(teto)} detalhe="65% da venda (CMV 70% − 5% de reserva)" cor="g" />
-      <Kpi icone="cart" rotulo="Compras fixas planejadas" valor={brl(fixas)} detalhe="média semanal" />
-      <Kpi icone="wallet" rotulo="Sobra para variáveis" valor={brl(teto - fixas)} detalhe="teto − fixos" />
+      <Kpi icone="cart" rotulo="Comprado nesta semana" valor={brl(comprasSemana)}
+        detalhe={teto ? <><Prog pct={(comprasSemana / teto) * 100} style={{ width: "100%" }} />{pc(comprasSemana / teto)} do teto · {ddmm(seg)} a {ddmm(dom)}</> : "sem venda na semana passada"}
+        cor={comprasSemana > teto && teto ? "r" : ""} />
+      <Kpi icone="wallet" rotulo="Ainda cabe no teto" valor={brl(teto - comprasSemana)} detalhe={semana ? `plano do roteiro: ${brl(planoSemana)}` : "—"} cor={teto - comprasSemana < 0 ? "r" : "g"} />
 
       <div className="card c7">
-        <div className="ch"><h2>Compras fixas da semana</h2><span className="sub2">planejado (média)</span></div>
-        <div className="scroll"><table>
-          <tbody>{FIXAS.map((r) => <tr key={r[0]}><td><b>{r[0]}</b></td><td style={{ width: "45%" }}><Prog pct={(r[1] / 3300) * 100} /></td><td className="n">{brl(r[1])}</td></tr>)}</tbody>
-          <tfoot><tr><td>Total</td><td /><td className="n">{brl(fixas)}</td></tr></tfoot>
-        </table></div>
+        <div className="ch"><h2>Compras fixas da semana</h2><span className="sub2">{semana ? `roteiro · semana ${semana.n}` : "roteiro não encontrado"}</span></div>
+        {fixas.length ? (
+          <div className="scroll"><table>
+            <thead><tr><th>Fornecedor</th><th className="hide-s" /><th className="n">Planejado</th><th className="n">Comprei</th></tr></thead>
+            <tbody>{fixas.map(([f, v]) => (
+              <tr key={f}><td><b>{f}</b></td><td className="hide-s" style={{ width: "35%" }}><Prog pct={(v.plano / maxFixa) * 100} /></td>
+                <td className="n">{brl(v.plano)}</td><td className="n">{v.comprei ? brl(v.comprei) : <span style={{ color: "var(--mute)" }}>—</span>}</td></tr>
+            ))}</tbody>
+            <tfoot><tr><td>Total</td><td className="hide-s" /><td className="n">{brl(totFixas)}</td><td className="n">{brl(soma(fixas.map((f) => f[1].comprei)))}</td></tr></tfoot>
+          </table></div>
+        ) : <div className="cb"><p className="sub2">{r?.erro ?? "Sem compras fixas no roteiro desta semana."}</p></div>}
       </div>
 
       <div className="card c5">
         <div className="ch"><h2>Como o teto é calculado</h2></div>
         <div className="cb">
-          <div className="kv"><span>Venda da semana anterior</span><b>{brl(vs)}</b></div>
+          <div className="kv"><span>Venda de {ddmm(segAnt)} a {ddmm(domAnt)}</span><b>{brl(vendaAnt)}</b></div>
           <div className="kv"><span>× parte da venda para compras</span><b>65%</b></div>
           <div className="kv tot"><span>Teto da semana</span><b>{brl(teto)}</b></div>
-          <div className="kv"><span>Custo fixo por semana</span><b>{brl(cf)}</b></div>
-          <p style={{ color: "var(--mute)", fontSize: 12.5, margin: "8px 0 0" }}>A regra vem da aba Teto Compras. O plano da semana 1 do roteiro ({brl(12400)}) ficou abaixo do teto.</p>
+          <div className="kv"><span>(−) Compras fixas planejadas</span><b>{brl(totFixas)}</b></div>
+          <div className="kv"><span>= Sobra para variáveis</span><b style={{ color: teto - totFixas < 0 ? "var(--bad)" : "var(--ok)" }}>{brl(teto - totFixas)}</b></div>
+        </div>
+      </div>
+
+      <div className="card c12">
+        <div className="ch"><h2>Limites da semana ({ddmm(seg)} a {ddmm(dom)})</h2></div>
+        <div className="cb">
+          <div className="kv"><span>Pagamentos da semana · boleto e Pix (Ceasa, ovos e sangria fora)</span>
+            <b>{brl(totPag)} de {brl(LIMITE_PAGAMENTOS)} <Pill tipo={totPag > LIMITE_PAGAMENTOS ? "p-bad" : "p-ok"}>{totPag > LIMITE_PAGAMENTOS ? "passou" : "dentro"}</Pill></b></div>
+          <Prog pct={(totPag / LIMITE_PAGAMENTOS) * 100} style={{ width: "100%", margin: "4px 0 10px" }} />
+          <div className="kv"><span>Variáveis que vencem nesta semana ({variaveis.length} boletos)</span>
+            <b>{brl(totVar)} de {brl(LIMITE_VARIAVEIS)} <Pill tipo={totVar > LIMITE_VARIAVEIS ? "p-bad" : "p-ok"}>{totVar > LIMITE_VARIAVEIS ? "passou" : "dentro"}</Pill></b></div>
+          <Prog pct={(totVar / LIMITE_VARIAVEIS) * 100} style={{ width: "100%", margin: "4px 0 0" }} />
+          {semana && <p className="sub2" style={{ margin: "12px 0 0" }}>{semana.titulo}</p>}
         </div>
       </div>
     </div>
