@@ -35,6 +35,20 @@ Combinado com o dono em 04/12/2026. Atualize este arquivo quando algo for feito 
 - **Open Finance** (Pluggy, Belvo), que é pago: só quando houver clientes pagando, e com aprovação do dono.
 - **Separar o saldo do banco** (ver conversa de 04/12/2026): o Pix das vendas de hoje cai na hora e "infla" o saldo durante o dia.
   - Mostrar o saldo em partes: como começou o dia, entradas de hoje, saídas de hoje, comprometido, livre.
+- **Cartões: separar débito, crédito, crédito pré-pago, voucher e Pix** para prever certo o que cai no banco.
+  - O crédito pré-pago ("cartão de carregar") passa como crédito mas cai em D+1.
+  - O caixa do dono fecha débito e crédito juntos como "débito", então não dá para separar pelo caixa hoje.
+  - Opção A, **importar o relatório das maquininhas** (Cielo, Rede…): o site lê cada venda e pega:
+    - a modalidade (débito, crédito ou pré-pago);
+    - a bandeira;
+    - a data prevista de pagamento;
+    - a taxa e o **valor líquido**.
+    É o mais preciso. **Conciliar sempre pelo líquido**, porque o banco recebe já descontada a taxa.
+  - Opção B, **fechar o caixa separado por forma**: débito, crédito, crédito pré-pago, voucher, Pix, dinheiro.
+  - Opção C, a regra atual: débito em D+1, crédito em D+30.
+  - O site usa a melhor fonte que tiver: relatório da maquininha > fechamento separado > regra atual.
+  - Depois: integração direta com as credenciadoras (APIs/EDI), que costuma exigir contrato.
+  - O banco às vezes junta vários pagamentos num depósito só (por bandeira ou por lote): conciliar pela soma do dia.
 
 ## 4. Outros pendentes
 
