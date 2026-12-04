@@ -1,0 +1,13 @@
+// Funcionários: equipe e custo, férias e simulação de rescisão (só dono e gerente).
+import { SubAbas } from "@/components/Navegacao";
+import { Titulo } from "@/components/ui";
+
+export default function FuncionariosLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <Titulo titulo="Funcionários" sub="Custo real, férias e rescisão de cada pessoa" />
+      <SubAbas semMargemTopo abas={[["/funcionarios", "Equipe e custo", "users"], ["/funcionarios/ferias", "Férias", "cal"], ["/funcionarios/rescisao", "Rescisão e provisão", "wallet"]]} />
+      {children}
+    </>
+  );
+}

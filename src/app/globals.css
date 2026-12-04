@@ -196,3 +196,7 @@ table.fluxo tfoot td:first-child{background:var(--soft)}
 .pl-campos select,.pl-campos input{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;background:var(--card);color:var(--ink);min-height:46px}
 .pl-campos input{flex:1;min-width:220px}
 @media(max-width:640px){.pl-campos>*{width:100%}}
+.campo{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
+.campo input,.campo select{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--card);font-weight:400;min-height:44px;color:var(--ink)}
+.campo input:focus,.campo select:focus{outline:2px solid var(--brand);outline-offset:0}
+.show-s{display:none}@media(max-width:640px){.show-s{display:block}}
