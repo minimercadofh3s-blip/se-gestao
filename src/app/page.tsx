@@ -1,69 +1,49 @@
-import Image from "next/image";
+// Painel: indicadores do dia, pendências por gravidade e próximos pagamentos.
+import Link from "next/link";
+import { Ico } from "@/components/Icone";
+import { Kpi, Pill, Titulo } from "@/components/ui";
+import { brl, dd, pct, soma } from "@/lib/formato";
+import { contas, hoje, totHoje, HOJE, HOJE_TEXTO, pendencias, SALDO, semA, semB, LOJA } from "@/lib/dados-exemplo";
 
-export default function Home() {
+export default function Painel() {
+  const abertos = (d: number) => contas.filter((c) => !c[5] && c[0] === d);
+  const tot7 = soma(contas.filter((c) => !c[5] && c[0] >= HOJE && c[0] <= 11).map((c) => c[3]));
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <>
+      <Titulo titulo="Painel" sub={HOJE_TEXTO} />
+      <div className="grid">
+        <Kpi icone="wallet" rotulo="Saldo Itaú (03/12)" valor={brl(SALDO)} detalhe={"conta " + LOJA.banco.conta} />
+        <Kpi icone="cal" rotulo="A pagar hoje" valor={brl(totHoje)} detalhe={<Pill tipo="p-warn">{hoje.length} boletos</Pill>} cor="y" />
+        <Kpi icone="chart" rotulo="Venda da semana" valor={brl(semA)} detalhe={<><Pill tipo="p-ok">{pct(semA / semB - 1)}</Pill> vs semana anterior</>} cor="g" />
+        <Kpi icone="pct" rotulo="CMV do mês" valor="68,7%" detalhe={<Pill tipo="p-ok">meta 70%</Pill>} cor="g" />
+
+        <div className="card c8">
+          <div className="ch"><h2>Pendências</h2><span className="sub2">{pendencias.length} itens pedem atenção</span></div>
+          {pendencias.map((p) => (
+            <div className="task" key={p[1]}>
+              <Ico nome="alert" cor={p[0] === "bad" ? "r" : "y"} />
+              <div><b>{p[1]}</b><p>{p[2]}</p></div>
+              <Link className="n" href={p[4]}>{p[3]}</Link>
+            </div>
+          ))}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <div className="card c4">
+          <div className="ch"><h2>Próximos pagamentos</h2><Link className="sub2" href="/banco/agenda">ver agenda</Link></div>
+          <div className="cb">
+            {[4, 7, 8, 9, 10, 11].map((d) => {
+              const l = abertos(d);
+              return (
+                <div className="kv" key={d}>
+                  <span>{dd(d)} <span style={{ color: "var(--mute)" }}>· {l.length} boletos</span></span>
+                  <b>{brl(soma(l.map((c) => c[3])))}</b>
+                </div>
+              );
+            })}
+            <div className="kv tot"><span>Total 7 dias</span><b>{brl(tot7)}</b></div>
+          </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </>
   );
 }

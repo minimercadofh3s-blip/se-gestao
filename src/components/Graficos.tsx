@@ -1,0 +1,144 @@
+"use client";
+// Gráficos simples em SVG, que se ajustam à largura da tela (celular primeiro).
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { brl, pc } from "@/lib/formato";
+import { margem, semana, semConc, prevSaldo } from "@/lib/dados-exemplo";
+
+type P = { l: number; r: number; t: number; b: number };
+
+function Figura({ altura = 240, rotulo, desenho }: { altura?: number; rotulo: string; desenho: (w: number, h: number) => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [tam, setTam] = useState<[number, number]>([0, 0]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTam([el.clientWidth, el.clientHeight]));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [w, h] = tam;
+  return (
+    <div className="fig" ref={ref} style={{ minHeight: altura }}>
+      <svg role="img" aria-label={rotulo}>{w > 0 && desenho(w, h)}</svg>
+    </div>
+  );
+}
+
+function Eixo({ W, p, y, valores, fmt }: { W: number; p: P; y: (v: number) => number; valores: number[]; fmt: (v: number) => string }) {
+  return (
+    <>
+      {valores.map((v) => (
+        <g key={v}>
+          <line x1={p.l} x2={W - p.r} y1={y(v)} y2={y(v)} stroke="var(--line)" />
+          <text x={p.l - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--mute)">{fmt(v)}</text>
+        </g>
+      ))}
+    </>
+  );
+}
+const mil = (v: number) => (v / 1000).toLocaleString("pt-BR") + " mil";
+
+export function GraficoMargem() {
+  return (
+    <Figura rotulo="Margem real diária" desenho={(W, H) => {
+      const p = { l: 42, r: 14, t: 10, b: 26 }, lo = 0.36, hi = 0.46;
+      const x = (i: number) => p.l + (i * (W - p.l - p.r)) / (margem.length - 1);
+      const y = (v: number) => p.t + ((hi - v) / (hi - lo)) * (H - p.t - p.b);
+      const passo = W < 520 ? 6 : 3;
+      const pts = margem.map((m, i) => x(i).toFixed(1) + " " + y(m[1]).toFixed(1));
+      return (
+        <>
+          <Eixo W={W} p={p} y={y} valores={[0.36, 0.38, 0.4, 0.42, 0.44, 0.46]} fmt={(v) => Math.round(v * 100) + "%"} />
+          {margem.map((m, i) => (i % passo === 0 || i === margem.length - 1) && (
+            <text key={m[0]} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--mute)">{m[0]}</text>
+          ))}
+          <defs>
+            <linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#ea580c" stopOpacity=".22" /><stop offset="1" stopColor="#ea580c" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={`M${pts.join(" L")} L${x(margem.length - 1)} ${H - p.b} L${p.l} ${H - p.b}Z`} fill="url(#ga)" />
+          <path d={`M${pts.join(" L")}`} fill="none" stroke="var(--brand)" strokeWidth="2.2" strokeLinejoin="round" />
+          {margem.map((m, i) => (
+            <circle key={m[0]} cx={x(i)} cy={y(m[1])} r="2.6" fill="var(--card)" stroke="var(--brand)" strokeWidth="1.6"><title>{m[0] + ": " + pc(m[1])}</title></circle>
+          ))}
+        </>
+      );
+    }} />
+  );
+}
+
+export function GraficoVendas() {
+  return (
+    <Figura rotulo="Faturamento diário" desenho={(W, H) => {
+      const p = { l: 52, r: 10, t: 10, b: 26 }, mx = 7000;
+      const gw = (W - p.l - p.r) / 7, bw = Math.min(26, gw / 3);
+      const y = (v: number) => p.t + (1 - v / mx) * (H - p.t - p.b);
+      return (
+        <>
+          <Eixo W={W} p={p} y={y} valores={[0, 1750, 3500, 5250, 7000]} fmt={mil} />
+          {semana.map((r, i) => {
+            const cx = p.l + gw * i + gw / 2;
+            return (
+              <g key={r[0]}>
+                <rect x={cx - bw - 2} y={y(r[4])} width={bw} height={y(0) - y(r[4])} rx="4" fill="#d6d3d1"><title>{`${r[0]} anterior: ${brl(r[4])}`}</title></rect>
+                {r[2] != null && <rect x={cx + 2} y={y(r[2])} width={bw} height={y(0) - y(r[2])} rx="4" fill="var(--brand)"><title>{`${r[0]} ${r[1]}: ${brl(r[2])}`}</title></rect>}
+                <text x={cx} y={H - 6} textAnchor="middle" fontSize="11.5" fill="var(--mute)">{r[0]}</text>
+              </g>
+            );
+          })}
+        </>
+      );
+    }} />
+  );
+}
+
+export function GraficoSaldoSemanal() {
+  return (
+    <Figura altura={318} rotulo="Saldo semanal" desenho={(W, H) => {
+      const p = { l: 46, r: 8, t: 10, b: 26 }, mx = 5000, n = semConc.length;
+      const gw = (W - p.l - p.r) / n, bw = Math.min(34, gw * 0.5);
+      const y = (v: number) => p.t + (1 - v / mx) * (H - p.t - p.b);
+      return (
+        <>
+          <Eixo W={W} p={p} y={y} valores={[0, 2500, 5000]} fmt={mil} />
+          {semConc.map((r, i) => {
+            const cx = p.l + gw * i + gw / 2;
+            return (
+              <g key={r[0]}>
+                <rect x={cx - bw / 2} y={y(r[5])} width={bw} height={y(0) - y(r[5])} rx="5" fill={r[5] < 500 ? "var(--bad)" : "var(--brand)"}><title>{`${r[0]}: ${brl(r[5])}`}</title></rect>
+                <text x={cx} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--mute)">Sem {i + 1}</text>
+              </g>
+            );
+          })}
+        </>
+      );
+    }} />
+  );
+}
+
+export function GraficoPrevisao() {
+  return (
+    <Figura altura={280} rotulo="Saldo previsto por dia" desenho={(W, H) => {
+      const p = { l: 56, r: 12, t: 12, b: 28 }, lo = -4000, hi = 4000, n = prevSaldo.length;
+      const x = (i: number) => p.l + ((i + 0.5) * (W - p.l - p.r)) / n;
+      const y = (v: number) => p.t + ((hi - v) / (hi - lo)) * (H - p.t - p.b);
+      const bw = Math.min(30, ((W - p.l - p.r) / n) * 0.55);
+      return (
+        <>
+          <Eixo W={W} p={p} y={y} valores={[-4000, -2000, 0, 2000, 4000]} fmt={mil} />
+          <line x1={p.l} x2={W - p.r} y1={y(0)} y2={y(0)} stroke="var(--ink2)" strokeWidth="1.2" />
+          {prevSaldo.map((r, i) => {
+            const v = r[9], cx = x(i), y0 = y(0), yv = y(v);
+            return (
+              <g key={r[0]}>
+                <rect x={cx - bw / 2} y={Math.min(y0, yv)} width={bw} height={Math.max(1, Math.abs(yv - y0))} rx="4" fill={v < 0 ? "var(--bad)" : "var(--brand)"}><title>{`${r[0]}: ${brl(v)}`}</title></rect>
+                {(W > 520 || i % 2 === 0) && <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--mute)">{r[0].slice(0, 2) + " " + r[1]}</text>}
+              </g>
+            );
+          })}
+        </>
+      );
+    }} />
+  );
+}

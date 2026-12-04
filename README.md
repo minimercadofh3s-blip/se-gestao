@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SE Gestão
 
-## Getting Started
+Sistema de gestão para minimercados e supermercados de bairro.
+Primeiro cliente: Mercado Esperança, Loja 2 (Minimercado FH, Santo André).
 
-First, run the development server:
+## Situação atual: versão 0.1 (só as telas)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Todas as telas do protótipo aprovado: Painel, Banco (7 sub-abas), Boletos, Compras (3 sub-abas),
+  Vendas, Margem, Estoque, Funcionários, DRE e custos (3 sub-abas) e Pessoal.
+- Os números são **exemplos** copiados das planilhas em 04/12/2026 (arquivo `src/lib/dados-exemplo.ts`).
+  Nomes de funcionários e gastos pessoais foram trocados por nomes genéricos (LGPD).
+- Ainda **não** tem: login, banco de dados, importação das planilhas, Assist FH respondendo.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Como abrir no seu computador
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Instale o **Node.js** (versão LTS) em https://nodejs.org (é gratuito).
+2. Abra o Terminal (Mac) ou o Prompt de Comando (Windows) dentro da pasta `se-gestao`.
+3. Na primeira vez, rode:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```bash
+   npm install
+   ```
 
-## Learn More
+4. Para abrir o site, rode:
 
-To learn more about Next.js, take a look at the following resources:
+   ```bash
+   npm run dev
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+5. Abra o navegador em http://localhost:3000. Para parar, aperte `Ctrl + C` no Terminal.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Tecnologia
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Next.js 16 (React) + TypeScript. O visual segue o protótipo e fica em `src/app/globals.css`;
+  o Tailwind já está instalado para as telas novas.
+- Cada módulo é uma pasta em `src/app/` (por exemplo `src/app/banco/previsao/page.tsx`).
+- Próximas etapas: Supabase (banco de dados e login por loja), Vercel (site no ar em segestao.com.br)
+  e Assist FH (API da Anthropic, pelo servidor).
