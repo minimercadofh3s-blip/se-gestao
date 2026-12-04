@@ -164,7 +164,7 @@ export async function fechamentosDaLoja(lojaId: string, de: string, ate: string)
   const supabase = await supabaseServidor();
   const { data, error } = await supabase
     .from("fechamentos")
-    .select("data, dinheiro, debito, credito, alimentacao, convenio, pix, venda_sistema, sangria, observacao")
+    .select("data, dinheiro, debito, credito, alimentacao, convenio, pix, venda_sistema, sangria, observacao, compras, custo_fixo, conta_variavel")
     .eq("loja_id", lojaId)
     .gte("data", de)
     .lte("data", ate)
@@ -174,5 +174,25 @@ export async function fechamentosDaLoja(lojaId: string, de: string, ate: string)
     data: f.data, dinheiro: Number(f.dinheiro), debito: Number(f.debito), credito: Number(f.credito),
     alimentacao: Number(f.alimentacao), convenio: Number(f.convenio), pix: Number(f.pix),
     vendaSistema: Number(f.venda_sistema), sangria: Number(f.sangria), observacao: f.observacao ?? "",
+    compras: Number(f.compras), custoFixo: Number(f.custo_fixo), contaVariavel: Number(f.conta_variavel),
   }));
+}
+
+/** Venda total de cada mês (aaaa-mm): soma dos fechamentos; se o mês não tem fechamento, usa a tabela vendas_mes. */
+export async function vendaTotalDosMeses(lojaId: string, meses: string[]): Promise<number[]> {
+  if (!meses.length) return [];
+  const ordenados = [...meses].sort();
+  const fim = ordenados[ordenados.length - 1];
+  const ultimoDia = somarDias(somarDias(fim + "-01", 32).slice(0, 8) + "01", -1);
+  const supabase = await supabaseServidor();
+  const [fs, vm] = await Promise.all([
+    fechamentosDaLoja(lojaId, ordenados[0] + "-01", ultimoDia),
+    supabase.from("vendas_mes").select("mes, venda").eq("loja_id", lojaId).in("mes", meses.map((m) => m + "-01")),
+  ]);
+  return meses.map((m) => {
+    const doMes = fs.filter((f) => f.data.startsWith(m));
+    if (doMes.length) return doMes.reduce((s, f) => s + f.vendaSistema, 0);
+    const linha = (vm.data ?? []).find((x) => String(x.mes).startsWith(m));
+    return linha ? Number(linha.venda) : 0;
+  });
 }

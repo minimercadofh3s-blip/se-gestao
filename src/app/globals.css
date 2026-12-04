@@ -172,3 +172,10 @@ table.fluxo tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .c-8{grid-column:span 8}
 @media(max-width:640px){.c-8{grid-column:span 12}.form-grade .meia-cel{grid-column:span 6}}
 table.fluxo th,table.fluxo td{padding-left:10px;padding-right:10px;font-size:13px}table.fluxo th:first-child,table.fluxo td:first-child{padding-left:18px}
+table.fluxo .semana{font-style:italic;color:var(--mute)}
+.form-sec{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);border-bottom:1px solid var(--line);padding-bottom:4px;margin-top:4px}
+.aviso-exemplo{grid-column:span 12;background:var(--warnSoft);color:var(--warn);border-radius:12px;padding:10px 14px;font-size:13.5px;margin-bottom:16px}
+table.fluxo th:first-child,table.fluxo td:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
+table.fluxo thead th:first-child{background:var(--soft)}
+table.fluxo tr.hoje td:first-child{background:var(--brandSoft)}
+table.fluxo tfoot td:first-child{background:var(--soft)}

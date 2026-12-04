@@ -8,7 +8,7 @@ import { lerValor } from "@/lib/valor";
 
 export type Resultado = { ok: boolean; erro?: string; data?: string };
 
-const CAMPOS = ["dinheiro", "debito", "credito", "alimentacao", "convenio", "pix", "venda_sistema", "sangria"] as const;
+const CAMPOS = ["dinheiro", "debito", "credito", "alimentacao", "convenio", "pix", "venda_sistema", "sangria", "compras", "custo_fixo", "conta_variavel"] as const;
 
 /** Grava o fechamento de um dia (se o dia já tem fechamento, substitui). */
 export async function salvarFechamento(_antes: Resultado | null, form: FormData): Promise<Resultado> {
@@ -25,7 +25,7 @@ export async function salvarFechamento(_antes: Resultado | null, form: FormData)
     if (!Number.isFinite(v) || v < 0) return { ok: false, erro: "Confira os valores: use números como 1.234,56." };
     valores[c] = v;
   }
-  if (!(valores.venda_sistema > 0)) return { ok: false, erro: "Informe a venda do sistema do dia." };
+  if (!Object.values(valores).some((v) => v > 0)) return { ok: false, erro: "Preencha pelo menos um valor." };
   const observacao = String(form.get("observacao") ?? "").trim();
 
   const supabase = await supabaseServidor();
@@ -33,7 +33,7 @@ export async function salvarFechamento(_antes: Resultado | null, form: FormData)
     .from("fechamentos")
     .upsert({ loja_id: sessao.loja.id, data, ...valores, observacao: observacao || null }, { onConflict: "loja_id,data" });
   if (error)
-    return { ok: false, erro: /fechamentos/.test(error.message) ? "Falta criar a tabela de fechamentos no banco de dados (etapa 3)." : "Não foi possível salvar: " + error.message };
+    return { ok: false, erro: /fechamentos|compras|custo_fixo|conta_variavel/.test(error.message) ? "Falta atualizar o banco de dados (etapas 3 e 4 no Supabase)." : "Não foi possível salvar: " + error.message };
   revalidatePath("/", "layout");
   return { ok: true, data };
 }

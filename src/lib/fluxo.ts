@@ -5,7 +5,11 @@ export type Fechamento = {
   data: string;
   dinheiro: number; debito: number; credito: number; alimentacao: number; convenio: number; pix: number;
   vendaSistema: number; sangria: number; observacao: string;
+  compras: number; custoFixo: number; contaVariavel: number;
 };
+
+/** CMV provisionado: 70% da venda prevista (regra da loja). */
+export const CMV = 0.7;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -17,19 +21,49 @@ export const diferenca = (f: Fechamento) => r2(conferido(f) - f.vendaSistema + f
 const diaSemana = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
 
 /**
- * Venda prevista por dia da semana (0 = domingo): média da venda do sistema das últimas
- * `semanas` ocorrências de cada dia da semana antes de `ate` (exclusivo).
+ * Previsão de venda de cada dia do mês (mesma regra da planilha):
+ * dia com venda lançada → a própria venda; senão → média do mesmo dia da semana já lançado neste mês;
+ * senão → média do mesmo dia da semana no mês anterior; senão → 0.
  */
-export function previsaoPorDiaSemana(historico: Fechamento[], ate: string, semanas = 8): number[] {
-  const antes = historico.filter((f) => f.data < ate && f.vendaSistema > 0).sort((a, b) => (a.data < b.data ? 1 : -1));
-  const geral = antes.length ? antes.reduce((s, f) => s + f.vendaSistema, 0) / antes.length : 0;
-  return [0, 1, 2, 3, 4, 5, 6].map((d) => {
-    const l = antes.filter((f) => diaSemana(f.data) === d).slice(0, semanas);
-    return r2(l.length ? l.reduce((s, f) => s + f.vendaSistema, 0) / l.length : geral);
+export function previsaoDoMes(dias: string[], doMes: Fechamento[], mesAnterior: Fechamento[]): number[] {
+  const media = (l: Fechamento[], dia: number) => {
+    const v = l.filter((f) => f.vendaSistema > 0 && diaSemana(f.data) === dia).map((f) => f.vendaSistema);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  return dias.map((d) => {
+    const f = doMes.find((x) => x.data === d);
+    if (f && f.vendaSistema > 0) return f.vendaSistema;
+    return r2(media(doMes, diaSemana(d)) ?? media(mesAnterior, diaSemana(d)) ?? 0);
   });
 }
 
-export const previsaoDoDia = (previsao: number[], iso: string) => previsao[diaSemana(iso)];
+export type ResumoCmv = {
+  vendaPrevista: number; provisao: number; compras: number; aindaPossoComprar: number; mediaPorDia: number | null; pctUsada: number;
+  boletosDoMes: number; aindaPodeVencer: number; pctComprometido: number;
+  vendaReal: number; cmvReal: number | null; margemReal: number | null; sobraProvisionado: number;
+};
+
+/** Venda prevista do mês = média da venda total dos meses anteriores informados (a planilha usa os 3 últimos). */
+export function mediaMeses(totais: number[]): number {
+  const v = totais.filter((t) => t > 0);
+  return v.length ? r2(v.reduce((a, b) => a + b, 0) / v.length) : 0;
+}
+
+/** Quadros ①, ② e ③ da planilha. `diasRestantes` = de hoje até o fim do mês (null se o mês já passou). */
+export function resumoCmv(vendaPrevista: number, fechamentos: Fechamento[], boletosDoMes: number, diasRestantes: number | null): ResumoCmv {
+  const provisao = r2(vendaPrevista * CMV);
+  const compras = r2(fechamentos.reduce((s, f) => s + f.compras, 0));
+  const aindaPossoComprar = r2(provisao - compras);
+  const vendaReal = r2(fechamentos.reduce((s, f) => s + f.vendaSistema, 0));
+  const cmvReal = vendaReal ? compras / vendaReal : null;
+  return {
+    vendaPrevista, provisao, compras, aindaPossoComprar,
+    mediaPorDia: diasRestantes === null ? null : r2(aindaPossoComprar / Math.max(1, diasRestantes)),
+    pctUsada: provisao ? compras / provisao : 0,
+    boletosDoMes: r2(boletosDoMes), aindaPodeVencer: r2(provisao - boletosDoMes), pctComprometido: provisao ? boletosDoMes / provisao : 0,
+    vendaReal, cmvReal, margemReal: cmvReal === null ? null : 1 - cmvReal, sobraProvisionado: r2(vendaReal * CMV - compras),
+  };
+}
 
 /** Dias do mês (aaaa-mm-dd) de um mês aaaa-mm. */
 export function diasDoMes(mes: string): string[] {

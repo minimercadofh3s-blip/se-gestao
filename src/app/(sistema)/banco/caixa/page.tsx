@@ -35,7 +35,7 @@ export default async function Caixa({ searchParams }: PageProps<"/banco/caixa">)
       <Kpi icone="cash" rotulo="Sangrias" valor={brl(sangria)} detalhe="no mês" />
       <Kpi icone="wallet" rotulo="Dinheiro recebido" valor={brl(dinheiro)} detalhe={venda ? pc(dinheiro / venda) + " das vendas" : "—"} />
       <div className="card c12">
-        <div className="ch"><h2>Movimento do caixa</h2><Link className="sub2" href={`/banco/fluxo?mes=${mes}`}>lançar ou corrigir no Fluxo de caixa</Link></div>
+        <div className="ch"><h2>Movimento do caixa</h2><Link className="sub2" href={`/vendas?mes=${mes}`}>lançar ou corrigir no Fluxo de caixa</Link></div>
         {fs.length === 0 ? (
           <div className="cb"><p className="sub2">Nenhum fechamento lançado neste mês.</p></div>
         ) : (
