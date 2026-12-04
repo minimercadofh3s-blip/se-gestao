@@ -5,6 +5,7 @@ import { cache } from "react";
 import { supabaseServidor } from "./supabase/servidor";
 import { ddmm, diaUtilAnterior, hojeISO, proximoDiaUtil, somarDias } from "./datas";
 import { brl } from "./formato";
+import type { Fechamento } from "./fluxo";
 
 export type Loja = { id: string; nome: string; razao_social: string | null; cnpj: string | null; papel: string };
 
@@ -157,3 +158,21 @@ export const resumoDoDia = cache(async (lojaId: string): Promise<ResumoDia> => {
 
   return { hoje, saldo, abertos, pendencias };
 });
+
+/** Fechamentos de caixa da loja entre duas datas (inclusive). Sem a tabela (etapa 3), volta lista vazia. */
+export async function fechamentosDaLoja(lojaId: string, de: string, ate: string): Promise<Fechamento[]> {
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase
+    .from("fechamentos")
+    .select("data, dinheiro, debito, credito, alimentacao, convenio, pix, venda_sistema, sangria, observacao")
+    .eq("loja_id", lojaId)
+    .gte("data", de)
+    .lte("data", ate)
+    .order("data");
+  if (error) return [];
+  return (data ?? []).map((f) => ({
+    data: f.data, dinheiro: Number(f.dinheiro), debito: Number(f.debito), credito: Number(f.credito),
+    alimentacao: Number(f.alimentacao), convenio: Number(f.convenio), pix: Number(f.pix),
+    vendaSistema: Number(f.venda_sistema), sangria: Number(f.sangria), observacao: f.observacao ?? "",
+  }));
+}

@@ -1,36 +1,59 @@
-// Banco › Caixa da loja
+// Banco › Caixa da loja: dinheiro, sangria e diferença de caixa de cada dia (dados reais dos fechamentos).
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Kpi, Pill } from "@/components/ui";
-import { brl } from "@/lib/formato";
+import { MesNav } from "@/components/MesNav";
+import { brl, pc } from "@/lib/formato";
+import { ddmm, hojeISO } from "@/lib/datas";
+import { fechamentosDaLoja, lojaAtual } from "@/lib/dados";
+import { diasDoMes, diferenca } from "@/lib/fluxo";
+import { mesValido } from "@/lib/meses";
 
-const MOV: [string, string, number, number, number, string][] = [
-  ["01/12", "Ter", 910, 16, 232.47, "—"],
-  ["02/12", "Qua", 700, 255.25, -61.38, "Broa de milho " + brl(28)],
-  ["03/12", "Qui", 830, 75, 10.6, "Torta " + brl(75)],
-];
+const SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-export default function Caixa() {
+export default async function Caixa({ searchParams }: PageProps<"/banco/caixa">) {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) redirect("/entrar");
+  const atual = hojeISO().slice(0, 7);
+  const mes = mesValido((await searchParams).mes, atual);
+  const dias = diasDoMes(mes);
+  const fs = await fechamentosDaLoja(sessao.loja.id, dias[0], dias[dias.length - 1]);
+
+  const difs = fs.map(diferenca);
+  const dif = difs.reduce((s, d) => s + d, 0);
+  const faltas = difs.filter((d) => d < 0), sobras = difs.filter((d) => d > 0);
+  const sangria = fs.reduce((s, f) => s + f.sangria, 0);
+  const dinheiro = fs.reduce((s, f) => s + f.dinheiro, 0);
+  const venda = fs.reduce((s, f) => s + f.vendaSistema, 0);
+
   return (
     <div className="grid">
-      <Kpi icone="check" rotulo="Diferença acumulada" valor={"+" + brl(181.69)} detalhe={<Pill tipo="p-ok">sobra</Pill>} cor="g" />
-      <Kpi icone="cal" rotulo="Dias com falta / sobra" valor="1 / 2" detalhe={"maior falta " + brl(-61.38)} />
-      <Kpi icone="cash" rotulo="Sangrias" valor={brl(346.25)} detalhe="em dezembro" />
-      <Kpi icone="wallet" rotulo="Dinheiro recebido" valor={brl(2440)} detalhe="18,3% das vendas" />
+      <div className="c12"><MesNav mes={mes} atual={atual} caminho="/banco/caixa" /></div>
+      <Kpi icone="check" rotulo="Diferença acumulada" valor={(dif > 0 ? "+" : "") + brl(dif)}
+        detalhe={fs.length ? <Pill tipo={dif >= 0 ? "p-ok" : "p-bad"}>{dif >= 0 ? "sobra" : "falta"}</Pill> : "—"} cor={dif >= 0 ? "g" : "r"} />
+      <Kpi icone="cal" rotulo="Dias com falta / sobra" valor={`${faltas.length} / ${sobras.length}`} detalhe={faltas.length ? "maior falta " + brl(Math.min(...faltas)) : "nenhuma falta"} />
+      <Kpi icone="cash" rotulo="Sangrias" valor={brl(sangria)} detalhe="no mês" />
+      <Kpi icone="wallet" rotulo="Dinheiro recebido" valor={brl(dinheiro)} detalhe={venda ? pc(dinheiro / venda) + " das vendas" : "—"} />
       <div className="card c12">
-        <div className="ch"><h2>Movimento do caixa</h2><span className="sub2">dezembro</span></div>
-        <div className="scroll"><table>
-          <thead><tr><th>Data</th><th className="n">Dinheiro</th><th className="n">Sangria</th><th className="n">Diferença</th><th className="hide-s">Pagamentos feitos com dinheiro do caixa</th></tr></thead>
-          <tbody>
-            {MOV.map((m) => (
-              <tr key={m[0]}>
-                <td><b>{m[0]}</b><span className="s">{m[1]}</span></td>
-                <td className="n">{brl(m[2])}</td>
-                <td className="n">{brl(m[3])}</td>
-                <td className="n"><Pill tipo={m[4] >= 0 ? "p-ok" : "p-bad"}>{(m[4] >= 0 ? "+" : "") + brl(m[4])}</Pill></td>
-                <td className="hide-s" style={m[5] === "—" ? { color: "var(--mute)" } : undefined}>{m[5]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
+        <div className="ch"><h2>Movimento do caixa</h2><Link className="sub2" href={`/banco/fluxo?mes=${mes}`}>lançar ou corrigir no Fluxo de caixa</Link></div>
+        {fs.length === 0 ? (
+          <div className="cb"><p className="sub2">Nenhum fechamento lançado neste mês.</p></div>
+        ) : (
+          <div className="scroll"><table>
+            <thead><tr><th>Data</th><th className="n">Dinheiro</th><th className="n">Sangria</th><th className="n">Diferença</th><th className="hide-s">Observação</th></tr></thead>
+            <tbody>
+              {fs.map((f, i) => (
+                <tr key={f.data}>
+                  <td><b>{ddmm(f.data)}</b><span className="s">{SEM[new Date(f.data + "T12:00:00Z").getUTCDay()]}</span></td>
+                  <td className="n">{brl(f.dinheiro)}</td>
+                  <td className="n">{brl(f.sangria)}</td>
+                  <td className="n"><Pill tipo={difs[i] >= 0 ? "p-ok" : "p-bad"}>{(difs[i] > 0 ? "+" : "") + brl(difs[i])}</Pill></td>
+                  <td className="hide-s" style={f.observacao ? undefined : { color: "var(--mute)" }}>{f.observacao || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
       </div>
     </div>
   );

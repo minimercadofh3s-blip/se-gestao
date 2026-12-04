@@ -152,3 +152,23 @@ details.day summary b{font-variant-numeric:tabular-nums}details.day[open] summar
 @media(max-width:640px){.kpi.c3:has(.saldo-form){grid-column:span 12}}
 .msg.pensando{color:var(--mute);font-style:italic}
 .sugs-fixas{border-top:1px solid var(--line);padding-top:12px;max-height:40%;overflow-y:auto}.sugs button:disabled{opacity:.5}
+
+/* Fluxo de caixa */
+@media(max-width:1000px){.hide-col{display:none}}
+table.fluxo tr.clicavel{cursor:pointer}
+table.fluxo tr.clicavel:hover td{background:var(--soft)}
+table.fluxo tr.futuro td{color:var(--mute)}
+table.fluxo tr.hoje td{background:var(--brandSoft)}
+table.fluxo .lancar{color:var(--brand);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+table.fluxo .mute{color:var(--mute)}
+table.fluxo tfoot td{font-weight:700;border-top:2px solid var(--line)}
+.fech-res{display:flex;gap:24px;flex-wrap:wrap;align-items:center;padding:12px 14px;background:var(--soft);border-radius:12px;font-size:14px}
+.fech-res b{font-size:16px;margin-left:6px;font-variant-numeric:tabular-nums}
+.fech-res small{color:var(--mute)}
+.mesnav{display:flex;align-items:center;gap:8px}
+.mesnav a,.mesnav span.dis{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;text-decoration:none;color:var(--ink);font-weight:700}
+.mesnav span.dis{opacity:.4}
+.mesnav b{min-width:130px;text-align:center}
+.c-8{grid-column:span 8}
+@media(max-width:640px){.c-8{grid-column:span 12}.form-grade .meia-cel{grid-column:span 6}}
+table.fluxo th,table.fluxo td{padding-left:10px;padding-right:10px;font-size:13px}table.fluxo th:first-child,table.fluxo td:first-child{padding-left:18px}

@@ -1,0 +1,124 @@
+"use client";
+// Banco › Fluxo de caixa: tabela do mês (igual à planilha) e formulário do fechamento do dia.
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { salvarFechamento, type Resultado } from "@/app/(sistema)/banco/acoes";
+import { Pill } from "./ui";
+import { brl } from "@/lib/formato";
+import { ddmm, ddmmaaaa } from "@/lib/datas";
+import { conferido, diferenca, type Fechamento } from "@/lib/fluxo";
+import { lerValor } from "@/lib/valor";
+
+export type LinhaFluxo = { data: string; previsao: number; f: Fechamento | null };
+
+const SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const sem = (iso: string) => SEM[new Date(iso + "T12:00:00Z").getUTCDay()];
+const num = (v: number) => (v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
+const ler = (t: string) => { const v = t.trim() ? lerValor(t) : 0; return Number.isFinite(v) ? v : 0; };
+
+const CAMPOS: [keyof Fechamento, string, string][] = [
+  ["dinheiro", "dinheiro", "Dinheiro"], ["debito", "debito", "Débito"], ["credito", "credito", "Crédito"],
+  ["alimentacao", "alimentacao", "Alimentação"], ["convenio", "convenio", "Convênio"], ["pix", "pix", "Pix"],
+  ["vendaSistema", "venda_sistema", "Venda do sistema"], ["sangria", "sangria", "Sangria"],
+];
+
+function Formulario({ dia, f, hoje, fechar }: { dia: string; f: Fechamento | null; hoje: string; fechar: () => void }) {
+  const [estado, acao, salvando] = useActionState<Resultado | null, FormData>(salvarFechamento, null);
+  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(CAMPOS.map(([k, n]) => [n, f ? num(f[k] as number) : ""])));
+  const [data, setData] = useState(dia);
+  useEffect(() => { if (estado?.ok) fechar(); }, [estado, fechar]);
+
+  const conf = ler(v.dinheiro) + ler(v.debito) + ler(v.credito) + ler(v.alimentacao) + ler(v.convenio) + ler(v.pix);
+  const dif = Math.round((conf - ler(v.venda_sistema) + ler(v.sangria)) * 100) / 100;
+
+  return (
+    <div className="card c12">
+      <div className="ch"><h2>{f ? "Corrigir fechamento de " + ddmmaaaa(dia) : "Lançar fechamento do dia"}</h2><button type="button" className="btn-sec" onClick={fechar}>Fechar</button></div>
+      <form action={acao} className="form-grade">
+        <label className="c-4">Data<input name="data" type="date" required max={hoje} value={data} onChange={(e) => setData(e.target.value)} /></label>
+        {CAMPOS.map(([, n, rotulo]) => (
+          <label key={n} className="c-4 meia-cel">{rotulo} (R$)
+            <input name={n} inputMode="decimal" autoComplete="off" placeholder="0,00" value={v[n]} onChange={(e) => setV((x) => ({ ...x, [n]: e.target.value }))} />
+          </label>
+        ))}
+        <label className="c-8">Observação (pagamentos feitos com dinheiro do caixa, etc.)<input name="observacao" autoComplete="off" defaultValue={f?.observacao ?? ""} placeholder="Opcional" /></label>
+        <div className="c-12 fech-res">
+          <span>Total conferido <b>{brl(conf)}</b></span>
+          <span>Diferença <Pill tipo={dif >= 0 ? "p-ok" : "p-bad"}>{(dif > 0 ? "+" : "") + brl(dif)}</Pill> <small>{dif > 0 ? "sobra" : dif < 0 ? "falta" : ""}</small></span>
+        </div>
+        <div className="c-12" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <button className="btn" disabled={salvando} style={{ minHeight: 42, padding: "10px 22px", fontSize: 14 }}>{salvando ? "Salvando…" : "Salvar fechamento"}</button>
+          {estado && !estado.ok && <span className="entrada-msg erro">{estado.erro}</span>}
+          <span className="sub2">Diferença = total conferido − venda do sistema + sangria.</span>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: string }) {
+  const [editando, setEditando] = useState<string | null>(null);
+  const [aviso, setAviso] = useState("");
+  const tot = useMemo(() => {
+    const fs = linhas.flatMap((l) => (l.f ? [l.f] : []));
+    const s = (k: keyof Fechamento) => fs.reduce((a, f) => a + (f[k] as number), 0);
+    return {
+      previsao: linhas.reduce((a, l) => a + l.previsao, 0), venda: s("vendaSistema"), conf: fs.reduce((a, f) => a + conferido(f), 0),
+      dif: fs.reduce((a, f) => a + diferenca(f), 0), sangria: s("sangria"), dinheiro: s("dinheiro"), debito: s("debito"),
+      credito: s("credito"), alim: s("alimentacao"), conv: s("convenio"), pix: s("pix"),
+    };
+  }, [linhas]);
+  const linhaEditando = linhas.find((l) => l.data === editando);
+  const fechar = () => { if (editando) { setAviso("Fechamento salvo."); setTimeout(() => setAviso(""), 4000); } setEditando(null); };
+
+  return (
+    <>
+      {editando ? (
+        <Formulario key={editando} dia={editando} f={linhaEditando?.f ?? null} hoje={hoje} fechar={fechar} />
+      ) : (
+        <div className="c12" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setEditando(hoje)}>+ Lançar fechamento do dia</button>
+          {aviso && <span className="pill p-ok">{aviso}</span>}
+        </div>
+      )}
+      <div className="card c12">
+        <div className="ch"><h2>Fechamento diário</h2><span className="sub2">toque num dia para lançar ou corrigir</span></div>
+        <div className="scroll"><table className="fluxo">
+          <thead><tr>
+            <th>Dia</th><th className="n hide-s">Previsão</th><th className="n">Venda sistema</th><th className="n hide-s">Conferido</th><th className="n">Diferença</th>
+            <th className="n hide-col">Sangria</th><th className="n hide-col">Dinheiro</th><th className="n hide-col">Débito</th><th className="n hide-col">Crédito</th>
+            <th className="n hide-col">Alim.</th><th className="n hide-col">Conv.</th><th className="n hide-col">Pix</th>
+          </tr></thead>
+          <tbody>
+            {linhas.map(({ data, previsao, f }) => {
+              const futuro = data > hoje;
+              const d = f ? diferenca(f) : 0;
+              return (
+                <tr key={data} className={(futuro ? "futuro " : "") + (data === hoje ? "hoje " : "") + (!futuro ? "clicavel" : "")}
+                  onClick={futuro ? undefined : () => { setEditando(data); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                  <td><b>{ddmm(data)}</b><span className="s">{sem(data)}</span></td>
+                  <td className="n hide-s">{brl(previsao)}</td>
+                  <td className="n">{f ? brl(f.vendaSistema) : futuro ? <span className="mute">—</span> : <span className="lancar">lançar</span>}</td>
+                  <td className="n hide-s">{f ? brl(conferido(f)) : ""}</td>
+                  <td className="n">{f ? <Pill tipo={d >= 0 ? "p-ok" : "p-bad"}>{(d > 0 ? "+" : "") + brl(d)}</Pill> : ""}</td>
+                  <td className="n hide-col">{f ? brl(f.sangria) : ""}</td>
+                  <td className="n hide-col">{f ? brl(f.dinheiro) : ""}</td>
+                  <td className="n hide-col">{f ? brl(f.debito) : ""}</td>
+                  <td className="n hide-col">{f ? brl(f.credito) : ""}</td>
+                  <td className="n hide-col">{f ? brl(f.alimentacao) : ""}</td>
+                  <td className="n hide-col">{f ? brl(f.convenio) : ""}</td>
+                  <td className="n hide-col">{f ? brl(f.pix) : ""}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot><tr>
+            <td><b>Total</b></td><td className="n hide-s">{brl(tot.previsao)}</td><td className="n">{brl(tot.venda)}</td><td className="n hide-s">{brl(tot.conf)}</td>
+            <td className="n">{(tot.dif > 0 ? "+" : "") + brl(tot.dif)}</td><td className="n hide-col">{brl(tot.sangria)}</td><td className="n hide-col">{brl(tot.dinheiro)}</td>
+            <td className="n hide-col">{brl(tot.debito)}</td><td className="n hide-col">{brl(tot.credito)}</td><td className="n hide-col">{brl(tot.alim)}</td>
+            <td className="n hide-col">{brl(tot.conv)}</td><td className="n hide-col">{brl(tot.pix)}</td>
+          </tr></tfoot>
+        </table></div>
+      </div>
+    </>
+  );
+}
