@@ -1,0 +1,36 @@
+// Boletos: contas a pagar do mês, lidas do banco de dados da loja.
+import { redirect } from "next/navigation";
+import { ListaBoletos } from "@/components/ListaBoletos";
+import { Kpi, Pill, Titulo } from "@/components/ui";
+import { brl, soma } from "@/lib/formato";
+import { boletosDaLoja, lojaAtual } from "@/lib/dados";
+import { hojeISO, nomeMes, somarDias, ddmm } from "@/lib/datas";
+
+export default async function Boletos() {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) redirect("/");
+  const hoje = hojeISO();
+  const inicio = hoje.slice(0, 8) + "01";
+  const fim = somarDias(somarDias(inicio, 32).slice(0, 8) + "01", -1);
+  const em7 = somarDias(hoje, 7);
+  const boletos = await boletosDaLoja(sessao.loja.id, inicio, fim);
+
+  const total = soma(boletos.map((b) => b.valor));
+  const pago = soma(boletos.filter((b) => b.pago).map((b) => b.valor));
+  const atrasados = boletos.filter((b) => b.status === "Atrasado");
+  const hojeL = boletos.filter((b) => b.status === "Vence hoje");
+  const prox = boletos.filter((b) => !b.pago && b.pagarEm > hoje && b.pagarEm <= em7);
+
+  return (
+    <>
+      <Titulo titulo="Boletos" sub={`Contas a pagar de ${nomeMes(hoje)} de ${hoje.slice(0, 4)}`} />
+      <div className="grid">
+        <Kpi icone="list" rotulo="Total do mês" valor={brl(total)} detalhe={boletos.length + " boletos lançados"} />
+        <Kpi icone="check" rotulo="Pago" valor={brl(pago)} detalhe={<Pill tipo="p-ok">{total ? Math.round((pago / total) * 100) : 0}% do mês</Pill>} cor="g" />
+        <Kpi icone="alert" rotulo="Em aberto" valor={brl(total - pago)} detalhe={atrasados.length ? <Pill tipo="p-bad">{atrasados.length} {atrasados.length > 1 ? "atrasados" : "atrasado"}</Pill> : <Pill tipo="p-ok">nenhum atrasado</Pill>} cor="y" />
+        <Kpi icone="cal" rotulo="Vence hoje" valor={brl(soma(hojeL.map((b) => b.valor)))} detalhe={`${hojeL.length} boletos · próximos 7 dias ${brl(soma(prox.map((b) => b.valor)))} (até ${ddmm(em7)})`} />
+        <ListaBoletos boletos={boletos} hoje={hoje} em7dias={em7} />
+      </div>
+    </>
+  );
+}

@@ -120,3 +120,16 @@ details.day summary b{font-variant-numeric:tabular-nums}details.day[open] summar
 .chf input:focus{outline:2px solid var(--brand);outline-offset:0}
 .chf button{border:0;background:var(--brand);color:#fff;border-radius:12px;padding:0 16px;font-weight:700;cursor:pointer;min-height:44px}
 @media(max-width:640px){.fab .txt{display:none}.fab{padding:13px}.chat{right:8px;bottom:8px;width:calc(100vw - 16px);height:calc(100vh - 16px)}}
+
+/* Tela de entrada e botões */
+.entrada{min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 0%,var(--brandSoft),transparent 55%),var(--bg)}
+.entrada-caixa{width:min(400px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);padding:28px 24px}
+.entrada-form{display:flex;flex-direction:column;gap:14px}
+.entrada-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
+.entrada-form input{border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;background:var(--card);font-weight:400}
+.entrada-form input:focus{outline:2px solid var(--brand);outline-offset:0}
+.entrada-msg{margin:0;font-size:13px;padding:10px 12px;border-radius:10px}.entrada-msg.erro{background:var(--badSoft);color:var(--bad)}.entrada-msg.ok{background:var(--okSoft);color:var(--ok)}
+.btn{border:0;background:linear-gradient(135deg,#f97316,var(--brand2));color:#fff;border-radius:12px;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer;min-height:46px}.btn:disabled{opacity:.6}
+.btn-sec{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 16px;font-weight:600;cursor:pointer;min-height:40px}
+.av{border:0;cursor:pointer}
+.aviso{background:var(--warnSoft);color:var(--ink2);border-radius:12px;padding:14px 16px;font-size:13.5px}.aviso p{margin:6px 0 0}.aviso code{font-size:12.5px}

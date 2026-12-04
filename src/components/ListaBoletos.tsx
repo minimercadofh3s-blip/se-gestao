@@ -1,22 +1,24 @@
 "use client";
 // Lista de boletos com filtros (em aberto, vence hoje, 7 dias, atrasados, pagos) e busca.
 import { useState } from "react";
-import { brl, dd, soma } from "@/lib/formato";
-import { contas, hoje, atrasados, proximos, statusConta } from "@/lib/dados-exemplo";
+import { brl, soma } from "@/lib/formato";
+import { ddmm } from "@/lib/datas";
+import type { Boleto } from "@/lib/dados";
 
 const FILTROS = [["aberto", "Em aberto"], ["hoje", "Vence hoje"], ["prox", "Próximos 7 dias"], ["atras", "Atrasados"], ["pago", "Pagos"], ["todos", "Todos"]];
+const COR: Record<Boleto["status"], string> = { "Pago": "p-ok", "Atrasado": "p-bad", "Vence hoje": "p-warn", "A vencer": "p-mute" };
 
-export function ListaBoletos() {
+export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; hoje: string; em7dias: string }) {
   const [filtro, setFiltro] = useState("aberto");
   const [busca, setBusca] = useState("");
-  let l = contas;
-  if (filtro === "aberto") l = l.filter((c) => !c[5]);
-  if (filtro === "hoje") l = hoje;
-  if (filtro === "atras") l = atrasados;
-  if (filtro === "prox") l = proximos;
-  if (filtro === "pago") l = l.filter((c) => c[5]);
+  let l = boletos;
+  if (filtro === "aberto") l = l.filter((b) => !b.pago);
+  if (filtro === "hoje") l = l.filter((b) => b.status === "Vence hoje");
+  if (filtro === "atras") l = l.filter((b) => b.status === "Atrasado");
+  if (filtro === "prox") l = l.filter((b) => !b.pago && b.pagarEm > hoje && b.pagarEm <= em7dias);
+  if (filtro === "pago") l = l.filter((b) => b.pago);
   const q = busca.trim().toLowerCase();
-  if (q) l = l.filter((c) => (c[1] + " " + c[2]).toLowerCase().includes(q));
+  if (q) l = l.filter((b) => (b.fornecedor + " " + b.documento).toLowerCase().includes(q));
 
   return (
     <div className="card c12">
@@ -30,20 +32,20 @@ export function ListaBoletos() {
       <div className="scroll"><table>
         <thead><tr><th>Pagar em</th><th>Fornecedor / documento</th><th className="hide-s">Forma</th><th className="hide-s">Status</th><th className="n">Valor</th></tr></thead>
         <tbody>
-          {l.length ? l.map((c, i) => {
-            const s = statusConta(c);
+          {l.length ? l.map((b) => {
+            const obs = [b.documento, b.vencimento !== b.pagarEm ? "vence " + ddmm(b.vencimento) : "", b.observacao].filter(Boolean).join(" · ");
             return (
-              <tr key={i}>
-                <td><b>{dd(c[0])}</b></td>
-                <td><b>{c[1]}</b><span className="s">{c[2]}{c[6] ? " · " + c[6] : ""}</span><span className={"pill so-s " + s[1]}>{s[0]}</span></td>
-                <td className="hide-s">{c[4]}</td>
-                <td className="hide-s"><span className={"pill " + s[1]}>{s[0]}</span></td>
-                <td className="n">{brl(c[3])}</td>
+              <tr key={b.id}>
+                <td><b>{ddmm(b.pagarEm)}</b></td>
+                <td><b>{b.fornecedor}</b><span className="s">{obs}</span><span className={"pill so-s " + COR[b.status]}>{b.status}</span></td>
+                <td className="hide-s">{b.forma}</td>
+                <td className="hide-s"><span className={"pill " + COR[b.status]}>{b.status}</span></td>
+                <td className="n">{brl(b.valor)}</td>
               </tr>
             );
-          }) : <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--mute)", padding: 30 }}>Nenhum boleto encontrado.</td></tr>}
+          }) : <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--mute)", padding: 30 }}>{boletos.length ? "Nenhum boleto encontrado." : "Nenhum boleto lançado neste mês."}</td></tr>}
         </tbody>
-        <tfoot><tr><td colSpan={2}>{l.length} boletos</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(soma(l.map((c) => c[3])))}</td></tr></tfoot>
+        <tfoot><tr><td colSpan={2}>{l.length} boletos</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(soma(l.map((b) => b.valor)))}</td></tr></tfoot>
       </table></div>
     </div>
   );
