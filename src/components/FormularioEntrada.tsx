@@ -17,17 +17,19 @@ const traduzir = (m: string) =>
 export function FormularioEntrada({ erroLink }: { erroLink: boolean }) {
   const router = useRouter();
   const [modo, setModo] = useState<"entrar" | "criar" | "recuperar">("entrar");
-  const [email, setEmail] = useState("");
+  const [emailDigitado, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(
     erroLink ? { tipo: "erro", texto: "O link de confirmação não funcionou ou já foi usado. Tente entrar com e-mail e senha." } : null,
   );
   const [ocupado, setOcupado] = useState(false);
+  const [ver, setVer] = useState(false);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setOcupado(true);
     setMsg(null);
+    const email = emailDigitado.trim().toLowerCase();
     const supabase = supabaseNavegador();
     if (modo === "recuperar") {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -56,12 +58,13 @@ export function FormularioEntrada({ erroLink }: { erroLink: boolean }) {
         <button type="button" className={modo === "entrar" ? "on" : ""} style={{ flex: 1, justifyContent: "center" }} onClick={() => { setModo("entrar"); setMsg(null); }}>Entrar</button>
         <button type="button" className={modo === "criar" ? "on" : ""} style={{ flex: 1, justifyContent: "center" }} onClick={() => { setModo("criar"); setMsg(null); }}>Criar conta</button>
       </div>
-      <label>E-mail<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      <label>E-mail<input type="email" required autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={emailDigitado} onChange={(e) => setEmail(e.target.value)} /></label>
       {modo === "recuperar" ? (
         <p style={{ fontSize: 13, color: "var(--mute)", margin: 0 }}>Digite seu e-mail. Vamos mandar um link para você criar uma senha nova.</p>
-      ) : (
-        <label>Senha<input type="password" required minLength={6} autoComplete={modo === "entrar" ? "current-password" : "new-password"} value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
-      )}
+      ) : (<>
+        <label>Senha<input type={ver ? "text" : "password"} required minLength={6} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={modo === "entrar" ? "current-password" : "new-password"} value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
+        <label style={{ flexDirection: "row", alignItems: "center", gap: 8, fontWeight: 500 }}><input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} style={{ width: 18, height: 18, padding: 0, accentColor: "var(--brand)" }} /> Mostrar senha</label>
+      </>)}
       {msg && <p className={"entrada-msg " + msg.tipo}>{msg.texto}</p>}
       <button className="btn" disabled={ocupado}>{ocupado ? "Aguarde…" : modo === "entrar" ? "Entrar" : modo === "criar" ? "Criar conta" : "Enviar link"}</button>
       {modo === "entrar" && (
