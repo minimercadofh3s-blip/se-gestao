@@ -133,3 +133,11 @@ details.day summary b{font-variant-numeric:tabular-nums}details.day[open] summar
 .btn-sec{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 16px;font-weight:600;cursor:pointer;min-height:40px}
 .av{border:0;cursor:pointer}
 .aviso{background:var(--warnSoft);color:var(--ink2);border-radius:12px;padding:14px 16px;font-size:13.5px}.aviso p{margin:6px 0 0}.aviso code{font-size:12.5px}
+.btn-pagar{display:block;margin:6px 0 0 auto;border:1px solid var(--brand);background:var(--card);color:var(--brand2);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;min-height:30px;white-space:nowrap}
+.btn-pagar.feito{border-color:var(--line);color:var(--mute)}.btn-pagar:disabled{opacity:.6}
+.form-grade{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;padding:0 20px 20px}
+.form-grade label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
+.form-grade input,.form-grade select{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--card);font-weight:400;min-height:44px;color:var(--ink)}
+.form-grade input:focus,.form-grade select:focus{outline:2px solid var(--brand);outline-offset:0}
+.c-4{grid-column:span 4}.c-6{grid-column:span 6}.c-12{grid-column:span 12}
+@media(max-width:640px){.form-grade{padding:0 14px 16px}.c-4,.c-6{grid-column:span 12}}

@@ -1,6 +1,7 @@
 // Boletos: contas a pagar do mês, lidas do banco de dados da loja.
 import { redirect } from "next/navigation";
 import { ListaBoletos } from "@/components/ListaBoletos";
+import { NovoBoleto } from "@/components/NovoBoleto";
 import { Kpi, Pill, Titulo } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
 import { boletosDaLoja, lojaAtual } from "@/lib/dados";
@@ -29,6 +30,7 @@ export default async function Boletos() {
         <Kpi icone="check" rotulo="Pago" valor={brl(pago)} detalhe={<Pill tipo="p-ok">{total ? Math.round((pago / total) * 100) : 0}% do mês</Pill>} cor="g" />
         <Kpi icone="alert" rotulo="Em aberto" valor={brl(total - pago)} detalhe={atrasados.length ? <Pill tipo="p-bad">{atrasados.length} {atrasados.length > 1 ? "atrasados" : "atrasado"}</Pill> : <Pill tipo="p-ok">nenhum atrasado</Pill>} cor="y" />
         <Kpi icone="cal" rotulo="Vence hoje" valor={brl(soma(hojeL.map((b) => b.valor)))} detalhe={`${hojeL.length} boletos · próximos 7 dias ${brl(soma(prox.map((b) => b.valor)))} (até ${ddmm(em7)})`} />
+        <NovoBoleto />
         <ListaBoletos boletos={boletos} hoje={hoje} em7dias={em7} />
       </div>
     </>

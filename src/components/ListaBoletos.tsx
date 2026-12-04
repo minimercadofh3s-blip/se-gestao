@@ -1,6 +1,7 @@
 "use client";
 // Lista de boletos com filtros (em aberto, vence hoje, 7 dias, atrasados, pagos) e busca.
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { marcarPago } from "@/app/(sistema)/boletos/acoes";
 import { brl, soma } from "@/lib/formato";
 import { ddmm } from "@/lib/datas";
 import type { Boleto } from "@/lib/dados";
@@ -11,6 +12,17 @@ const COR: Record<Boleto["status"], string> = { "Pago": "p-ok", "Atrasado": "p-b
 export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; hoje: string; em7dias: string }) {
   const [filtro, setFiltro] = useState("aberto");
   const [busca, setBusca] = useState("");
+  const [salvando, iniciar] = useTransition();
+  const [emUso, setEmUso] = useState<string | null>(null);
+  const [erro, setErro] = useState("");
+  const alternar = (b: Boleto) => {
+    setEmUso(b.id); setErro("");
+    iniciar(async () => {
+      const r = await marcarPago(b.id, !b.pago);
+      if (!r.ok) setErro(r.erro ?? "Não foi possível salvar.");
+      setEmUso(null);
+    });
+  };
   let l = boletos;
   if (filtro === "aberto") l = l.filter((b) => !b.pago);
   if (filtro === "hoje") l = l.filter((b) => b.status === "Vence hoje");
@@ -28,6 +40,7 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
           {FILTROS.map(([k, n]) => <button key={k} className={k === filtro ? "on" : ""} onClick={() => setFiltro(k)}>{n}</button>)}
         </div>
         <input className="search" placeholder="Buscar fornecedor ou nota" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
+        {erro && <span className="entrada-msg erro">{erro}</span>}
       </div>
       <div className="scroll"><table>
         <thead><tr><th>Pagar em</th><th>Fornecedor / documento</th><th className="hide-s">Forma</th><th className="hide-s">Status</th><th className="n">Valor</th></tr></thead>
@@ -40,7 +53,12 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
                 <td><b>{b.fornecedor}</b><span className="s">{obs}</span><span className={"pill so-s " + COR[b.status]}>{b.status}</span></td>
                 <td className="hide-s">{b.forma}</td>
                 <td className="hide-s"><span className={"pill " + COR[b.status]}>{b.status}</span></td>
-                <td className="n">{brl(b.valor)}</td>
+                <td className="n">
+                  {brl(b.valor)}
+                  <button className={"btn-pagar" + (b.pago ? " feito" : "")} disabled={salvando && emUso === b.id} onClick={() => alternar(b)}>
+                    {salvando && emUso === b.id ? "Salvando…" : b.pago ? "Desfazer" : "Marcar pago"}
+                  </button>
+                </td>
               </tr>
             );
           }) : <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--mute)", padding: 30 }}>{boletos.length ? "Nenhum boleto encontrado." : "Nenhum boleto lançado neste mês."}</td></tr>}
