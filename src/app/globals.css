@@ -185,3 +185,14 @@ table.fluxo tfoot td:first-child{background:var(--soft)}
 .planilha-sync .ok{color:var(--ok);font-weight:600}
 .planilha-sync .bad{color:var(--bad);font-weight:600}
 @media(max-width:640px){.planilha-sync .btn{width:100%}}
+.pl-lista{list-style:none;margin:12px 0 0;padding:0}
+.pl-lista li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.pl-lista a{color:var(--brand2);font-weight:600;text-decoration:none}
+.pl-lista span{color:var(--mute)}
+.pl-lista .bad,.pl-form .bad{color:var(--bad);font-style:normal;font-weight:600}
+.pl-form{display:flex;flex-direction:column;gap:6px;margin-top:16px;font-size:13.5px}
+.pl-form .ok{color:var(--ok);font-weight:600}
+.pl-campos{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.pl-campos select,.pl-campos input{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;background:var(--card);color:var(--ink);min-height:46px}
+.pl-campos input{flex:1;min-width:220px}
+@media(max-width:640px){.pl-campos>*{width:100%}}

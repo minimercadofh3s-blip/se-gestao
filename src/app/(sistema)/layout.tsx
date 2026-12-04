@@ -5,11 +5,14 @@ import { NavModulos } from "@/components/Navegacao";
 import { AssistFH } from "@/components/AssistFH";
 import { lojaAtual, resumoDoDia } from "@/lib/dados";
 import { agoraTexto } from "@/lib/datas";
+import { lerPlanilhasSeAntigas } from "@/lib/planilhas/sincronizar";
 
 export default async function SistemaLayout({ children }: { children: React.ReactNode }) {
   const sessao = await lojaAtual();
   if (!sessao) redirect("/entrar");
   const { loja, email } = sessao;
+  // Lê as planilhas do Google se a última leitura foi há mais de 30 minutos.
+  if (loja) await lerPlanilhasSeAntigas(loja.id);
   const pendencias = loja ? (await resumoDoDia(loja.id)).pendencias.length : 0;
   const iniciais = (loja?.razao_social ?? email).replace(/[^A-Za-zÀ-ú ]/g, "").split(" ").filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 

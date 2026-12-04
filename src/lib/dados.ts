@@ -41,19 +41,24 @@ export type Boleto = {
 /** Boletos da loja com a data de pagamento (próximo dia útil) e o status calculados. */
 export async function boletosDaLoja(lojaId: string, de: string, ate: string): Promise<Boleto[]> {
   const supabase = await supabaseServidor();
-  const { data, error } = await supabase
+  const consulta = (colunas: string) => supabase
     .from("boletos")
-    .select("id, vencimento, fornecedor, documento, valor, forma, pago, observacao")
+    .select(colunas)
     .eq("loja_id", lojaId)
-    .gte("vencimento", somarDias(de, -3))
+    .gte("vencimento", somarDias(de, -40))
     .lte("vencimento", ate)
     .order("vencimento")
     .order("valor", { ascending: false });
+  const COLUNAS = "id, vencimento, fornecedor, documento, valor, forma, pago, observacao";
+  let { data, error } = await consulta(COLUNAS + ", pagar_em");
+  // Antes da etapa 6 a coluna pagar_em ainda não existe: lê sem ela.
+  if (error && /pagar_em/.test(error.message)) ({ data, error } = await consulta(COLUNAS));
   if (error) throw new Error("Não foi possível ler os boletos: " + error.message);
   const hoje = hojeISO();
-  return (data ?? [])
+  type Linha = { id: string; vencimento: string; fornecedor: string; documento: string | null; valor: number; forma: string; pago: boolean; observacao: string | null; pagar_em?: string | null };
+  return ((data ?? []) as unknown as Linha[])
     .map((b) => {
-      const pagarEm = proximoDiaUtil(b.vencimento);
+      const pagarEm = b.pagar_em ?? proximoDiaUtil(b.vencimento);
       const status: Boleto["status"] = b.pago ? "Pago" : pagarEm < hoje ? "Atrasado" : pagarEm === hoje ? "Vence hoje" : "A vencer";
       return {
         id: b.id, vencimento: b.vencimento, pagarEm, fornecedor: b.fornecedor, documento: b.documento ?? "",

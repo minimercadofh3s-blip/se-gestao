@@ -6,6 +6,9 @@ import { Kpi, Pill, Titulo } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
 import { boletosDaLoja, lojaAtual } from "@/lib/dados";
 import { hojeISO, nomeMes, somarDias, ddmm } from "@/lib/datas";
+import { PlanilhasCompras } from "@/components/PlanilhasCompras";
+import { planilhasDaLoja } from "@/lib/planilhas/sincronizar";
+import { somarMes } from "@/lib/meses";
 
 export default async function Boletos() {
   const sessao = await lojaAtual();
@@ -14,7 +17,10 @@ export default async function Boletos() {
   const inicio = hoje.slice(0, 8) + "01";
   const fim = somarDias(somarDias(inicio, 32).slice(0, 8) + "01", -1);
   const em7 = somarDias(hoje, 7);
-  const boletos = await boletosDaLoja(sessao.loja.id, inicio, fim);
+  const [boletos, ligadas] = await Promise.all([boletosDaLoja(sessao.loja.id, inicio, fim), planilhasDaLoja(sessao.loja.id)]);
+  const compras = ligadas.filter((p) => p.tipo.startsWith("compras-"));
+  const mesAtual = hoje.slice(0, 7);
+  const mesesParaLigar = [somarMes(mesAtual, 1), mesAtual, somarMes(mesAtual, -1)];
 
   const total = soma(boletos.map((b) => b.valor));
   const pago = soma(boletos.filter((b) => b.pago).map((b) => b.valor));
@@ -32,6 +38,7 @@ export default async function Boletos() {
         <Kpi icone="cal" rotulo="Vence hoje" valor={brl(soma(hojeL.map((b) => b.valor)))} detalhe={`${hojeL.length} boletos · próximos 7 dias ${brl(soma(prox.map((b) => b.valor)))} (até ${ddmm(em7)})`} />
         <NovoBoleto />
         <ListaBoletos boletos={boletos} hoje={hoje} em7dias={em7} />
+        {ligadas.length > 0 && <PlanilhasCompras ligadas={compras} mesesParaLigar={mesesParaLigar} />}
       </div>
     </>
   );

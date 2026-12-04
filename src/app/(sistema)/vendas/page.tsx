@@ -9,7 +9,7 @@ import { boletosDaLoja, fechamentosDaLoja, lojaAtual, vendaTotalDosMeses } from 
 import { CMV, conferido, diasDoMes, diferenca, mediaMeses, previsaoDoMes, resumoCmv } from "@/lib/fluxo";
 import { mesValido, nomeDoMes, somarMes } from "@/lib/meses";
 import { AtualizarPlanilha } from "@/components/AtualizarPlanilha";
-import { lerPlanilhaSeAntiga, planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
+import { planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
 
 const linhaKv = (rotulo: React.ReactNode, valor: React.ReactNode, cls = "") => (
   <div className={"kv " + cls}><span>{rotulo}</span><b>{valor}</b></div>
@@ -25,7 +25,6 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
   const dias = diasDoMes(mes);
   const inicio = dias[0], fim = dias[dias.length - 1];
   const anteriores = [somarMes(mes, -3), somarMes(mes, -2), somarMes(mes, -1)];
-  await lerPlanilhaSeAntiga(lojaId);
 
   const [doMes, mesAnterior, boletos, totais, planilha] = await Promise.all([
     fechamentosDaLoja(lojaId, inicio, fim),
@@ -42,7 +41,7 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
     const semana = domingo ? doMes.filter((f) => f.data >= somarDias(d, -6) && f.data <= d).reduce((s, f) => s + f.compras, 0) : null;
     return {
       data: d, previsao: previsoes[i], f: porDia.get(d) ?? null, comprasSemana: semana,
-      fluxoPagamento: boletos.filter((b) => b.pagarEm === d).reduce((s, b) => s + b.valor, 0),
+      fluxoPagamento: boletos.filter((b) => b.pagarEm === d && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma)).reduce((s, b) => s + b.valor, 0),
     };
   });
 
@@ -63,7 +62,7 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
   return (
     <div className="grid">
       <div className="c12"><MesNav mes={mes} atual={atual} caminho="/vendas" /></div>
-      {planilha && <div className="c12"><AtualizarPlanilha ultima={planilha.ultima_leitura} erro={planilha.ultimo_erro} /></div>}
+      {planilha && <div className="c12"><AtualizarPlanilha titulo="Planilha Fluxo de Caixa" ultima={planilha.ultima_leitura} erro={planilha.ultimo_erro} /></div>}
       <Kpi icone="chart" rotulo="Venda do mês" valor={brl(r.vendaReal)} detalhe={vendidos.length ? `${vendidos.length} dias · média ${brl(r.vendaReal / vendidos.length)}` : "nenhum dia lançado"} />
       <Kpi icone="up" rotulo="Venda prevista do mês" valor={brl(r.vendaPrevista)} detalhe={"média de " + nomes} cor="g" />
       <Kpi icone="pct" rotulo="CMV real" valor={r.cmvReal === null ? "—" : pc(r.cmvReal)}
