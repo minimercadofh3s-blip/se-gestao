@@ -1,35 +1,53 @@
-// DRE mensal (regime de competência).
-import { Ico } from "@/components/Icone";
+// DRE mensal (regime de competência), lida da planilha "DRE Santo André".
+import { Fragment } from "react";
 import { Kpi, Pill } from "@/components/ui";
-import { brl, pc } from "@/lib/formato";
-import { DRE } from "@/lib/dados-exemplo";
+import { brl, pc, pct } from "@/lib/formato";
+import { carregarDre } from "@/lib/planilhas/drePagina";
+import type { LinhaDre, Valor } from "@/lib/planilhas/lerDre";
 
-const av = (v: number, base: number) => (base ? pc(v / base) : "–");
+const mostra = (v: Valor) => (v.n == null ? v.txt || "–" : v.pct ? pc(v.n) : brl(v.n));
+const acha = (ls: LinhaDre[], comeco: string) => ls.find((l) => l.conta.toUpperCase().startsWith(comeco));
 
-export default function Dre() {
+export default async function Dre() {
+  const { dados, quadro } = await carregarDre();
+  if (!dados) return <div className="grid">{quadro}</div>;
+  const { dre } = dados;
+  const fechados = dre.situacao.map((s, i) => (/fechado/i.test(s) ? i : -1)).filter((i) => i >= 0);
+  const i = fechados[fechados.length - 1] ?? dre.meses.length - 1;
+  const ant = fechados[fechados.length - 2];
+  const mes = dre.meses[i] ?? "";
+  const lucro = acha(dre.linhas, "13."), bruto = acha(dre.linhas, "5."), ebitda = acha(dre.linhas, "7."), cmv = acha(dre.linhas, "4."), liquida = acha(dre.linhas, "3.");
+  const v = (l: LinhaDre | undefined, k: number | undefined) => (l && k != null ? l.valores[k]?.n ?? null : null);
+  const varLucro = v(lucro, i) != null && v(lucro, ant) ? v(lucro, i)! / v(lucro, ant)! - 1 : null;
+
   return (
     <div className="grid">
-      <Kpi icone="chart" rotulo="Resultado de novembro" valor={brl(16670.12)} detalhe={<Pill tipo="p-ok">13,1% da receita</Pill>} cor="g" />
-      <Kpi icone="pct" rotulo="Margem bruta (nov.)" valor="38,3%" detalhe="CMV 61,7% da receita" />
-      <Kpi icone="wallet" rotulo="EBITDA (nov.)" valor={brl(18421.77)} detalhe="14,5% · out. 20,5%" />
-      <Kpi icone="alert" rotulo="Resultado nov. × out." valor="−30,0%" detalhe={"despesas subiram " + brl(7450.61)} cor="y" />
+      {quadro}
+      <Kpi icone="chart" rotulo={`Lucro líquido (${mes})`} valor={v(lucro, i) == null ? "—" : brl(v(lucro, i)!)} detalhe={lucro?.av[i]?.n != null ? <Pill tipo={v(lucro, i)! >= 0 ? "p-ok" : "p-bad"}>{pc(lucro.av[i].n!)} da receita</Pill> : ""} cor={(v(lucro, i) ?? 0) >= 0 ? "g" : "r"} />
+      <Kpi icone="pct" rotulo={`Margem bruta (${mes})`} valor={bruto?.av[i]?.n != null ? pc(bruto.av[i].n!) : "—"} detalhe={cmv?.av[i]?.n != null ? "CMV " + pc(Math.abs(cmv.av[i].n!)) + " da receita" : ""} />
+      <Kpi icone="wallet" rotulo={`EBITDA (${mes})`} valor={v(ebitda, i) == null ? "—" : brl(v(ebitda, i)!)} detalhe={ebitda?.av[i]?.n != null ? pc(ebitda.av[i].n!) + (ant != null && ebitda.av[ant]?.n != null ? ` · ${dre.meses[ant]} ${pc(ebitda.av[ant].n!)}` : "") : ""} />
+      <Kpi icone="alert" rotulo={ant != null ? `Lucro ${mes} × ${dre.meses[ant]}` : "Receita líquida"} valor={varLucro != null ? pct(varLucro) : v(liquida, i) != null ? brl(v(liquida, i)!) : "—"}
+        detalhe={ant != null && v(lucro, ant) != null ? `${dre.meses[ant]}: ${brl(v(lucro, ant)!)}` : ""} cor={varLucro != null && varLucro < 0 ? "y" : "g"} />
 
       <div className="card c12">
-        <div className="ch"><h2>DRE · Minimercado FH Santo André</h2><span className="sub2">regime de competência · dezembro parcial (3 de 31 dias)</span></div>
+        <div className="ch"><h2>DRE</h2><span className="sub2">regime de competência · {dre.meses.map((m, k) => `${m}: ${dre.situacao[k] || "—"}`).join(" · ")}</span></div>
         <div className="scroll"><table>
-          <thead><tr><th>Conta</th><th className="n">Out/26</th><th className="n hide-s">AV %</th><th className="n">Nov/26</th><th className="n hide-s">AV %</th><th className="n hide-m">Dez/26 (parcial)</th></tr></thead>
+          <thead><tr><th>Conta</th>{dre.meses.map((m, k) => <Fragment key={m}><th className="n">{m}</th><th className="n hide-s">AV %</th>{k > 0 && <th className="n hide-m">AH %</th>}</Fragment>)}<th className="n hide-s">Acumulado</th></tr></thead>
           <tbody>
-            {DRE.map((r) => {
-              const linha = r[4] === 0 ? { fontWeight: 700, background: "var(--soft)" } : r[4] === 1 ? { fontWeight: 600 } : {};
-              const recuo = r[4] === 3 ? { paddingLeft: 44, color: "var(--ink2)" } : r[4] === 2 ? { paddingLeft: 30 } : {};
+            {dre.linhas.map((r, k) => {
+              const estilo = r.nivel === 0 ? { fontWeight: 700, background: "var(--soft)" } : r.nivel === 1 ? { fontWeight: 600 } : {};
+              const recuo = r.nivel === 2 ? { paddingLeft: 36, color: "var(--ink2)" } : r.nivel === 1 ? { paddingLeft: 22 } : {};
               return (
-                <tr key={r[0]} style={linha}>
-                  <td style={recuo}>{r[0]}</td>
-                  <td className="n" style={r[1] < 0 ? { color: "var(--ink2)" } : undefined}>{r[1] ? brl(r[1]) : "–"}</td>
-                  <td className="n hide-s" style={{ color: "var(--mute)" }}>{av(r[1], 133338.22)}</td>
-                  <td className="n">{r[2] ? brl(r[2]) : "–"}</td>
-                  <td className="n hide-s" style={{ color: "var(--mute)" }}>{av(r[2], 127130.7)}</td>
-                  <td className="n hide-m">{r[3] ? brl(r[3]) : "–"}</td>
+                <tr key={k} style={estilo}>
+                  <td style={recuo}>{r.conta}</td>
+                  {dre.meses.map((m, j) => (
+                    <Fragment key={m}>
+                      <td className="n">{mostra(r.valores[j])}</td>
+                      <td className="n hide-s" style={{ color: "var(--mute)" }}>{r.av[j].n == null ? r.av[j].txt || "" : pc(r.av[j].n!)}</td>
+                      {j > 0 && <td className="n hide-m" style={{ color: "var(--mute)" }}>{r.ah[j].n == null ? r.ah[j].txt || "" : pct(r.ah[j].n!)}</td>}
+                    </Fragment>
+                  ))}
+                  <td className="n hide-s">{mostra(r.acum)}</td>
                 </tr>
               );
             })}
@@ -37,15 +55,24 @@ export default function Dre() {
         </table></div>
       </div>
 
-      <div className="card c12">
-        <div className="task" style={{ border: 0 }}>
-          <Ico nome="alert" cor="y" />
-          <div>
-            <b>Por que o resultado caiu em novembro</b>
-            <p>A receita caiu 4,7% e as despesas administrativas subiram por causa do pró-labore ({brl(8037.24)}), que em outubro não foi lançado. Em compensação, energia e água vieram bem menores. Estoque inicial e final ainda não são informados, então o CMV considera só as compras.</p>
-          </div>
+      {dre.foraDaDre.length > 0 && (
+        <div className="card c6">
+          <div className="ch"><h2>Saídas de caixa fora da DRE</h2></div>
+          <div className="scroll"><table>
+            <thead><tr><th>Item</th>{dre.meses.map((m) => <th key={m} className="n">{m}</th>)}</tr></thead>
+            <tbody>{dre.foraDaDre.map((r) => <tr key={r.conta}><td>{r.conta}</td>{r.valores.map((x, j) => <td key={j} className="n">{mostra(x)}</td>)}</tr>)}</tbody>
+          </table></div>
         </div>
-      </div>
+      )}
+      {dre.indicadores.length > 0 && (
+        <div className="card c6">
+          <div className="ch"><h2>Indicadores</h2></div>
+          <div className="scroll"><table>
+            <thead><tr><th>Indicador</th>{dre.meses.map((m) => <th key={m} className="n">{m}</th>)}</tr></thead>
+            <tbody>{dre.indicadores.map((r) => <tr key={r.conta}><td>{r.conta}</td>{r.valores.map((x, j) => <td key={j} className="n" style={x.n == null ? { color: "var(--mute)" } : undefined}>{mostra(x)}</td>)}</tr>)}</tbody>
+          </table></div>
+        </div>
+      )}
     </div>
   );
 }

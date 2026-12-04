@@ -61,10 +61,11 @@ export async function abasDaPlanilha(id: string): Promise<string[]> {
 
 export type Celula = string | number | boolean | undefined;
 
-/** Valores de várias faixas: números vêm como número, datas como o texto que aparece na planilha. */
-export async function lerFaixas(id: string, faixas: string[]): Promise<Celula[][][]> {
+/** Valores de várias faixas: números vêm como número, datas como o texto que aparece na planilha.
+ *  Com `formatado`, tudo vem como o texto que aparece na tela (R$, %, parênteses). */
+export async function lerFaixas(id: string, faixas: string[], formatado = false): Promise<Celula[][][]> {
   if (!faixas.length) return [];
-  const q = new URLSearchParams({ valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "FORMATTED_STRING" });
+  const q = new URLSearchParams(formatado ? { valueRenderOption: "FORMATTED_VALUE" } : { valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "FORMATTED_STRING" });
   faixas.forEach((f) => q.append("ranges", f));
   const j = await pedir<{ valueRanges: { values?: Celula[][] }[] }>(id + "/values:batchGet?" + q.toString());
   return j.valueRanges.map((v) => v.values ?? []);

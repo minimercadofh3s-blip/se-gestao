@@ -3,7 +3,9 @@
 // Nesta versão a data escolhida fica só na tela; ela passa a ser salva quando o banco de dados for ligado.
 import { useState, type ReactNode } from "react";
 import { brl } from "@/lib/formato";
-import { func, HOJE_DATA } from "@/lib/dados-exemplo";
+import type { Funcionario } from "@/lib/planilhas/lerDre";
+
+const HOJE_DATA = new Date();
 
 const pd = (d: string) => { const [y, m, dia] = d.split("-").map(Number); return new Date(y, m - 1, dia); };
 
@@ -21,12 +23,12 @@ function ferias(d: string) {
   while (n <= HOJE_DATA) n.setFullYear(n.getFullYear() + 1);
   return n.toLocaleDateString("pt-BR");
 }
-/** 13º proporcional de 2026: 1/12 do salário por mês com 15 dias ou mais trabalhados. */
+/** 13º proporcional do ano: 1/12 do salário por mês com 15 dias ou mais trabalhados. */
 function decimo(d: string, sal: number) {
   const a = pd(d);
   let m = 0;
   for (let k = 0; k < 12; k++) {
-    const ini = new Date(2026, k, 1), fim = new Date(2026, k + 1, 0);
+    const ini = new Date(HOJE_DATA.getFullYear(), k, 1), fim = new Date(HOJE_DATA.getFullYear(), k + 1, 0);
     if (a > fim) continue;
     const dias = a <= ini ? fim.getDate() : fim.getDate() - a.getDate() + 1;
     if (dias >= 15) m++;
@@ -34,34 +36,33 @@ function decimo(d: string, sal: number) {
   return (sal * m) / 12;
 }
 
-export function Equipe({ children }: { children?: ReactNode }) {
+export function Equipe({ func, children }: { func: Funcionario[]; children?: ReactNode }) {
   const [adm, setAdm] = useState<Record<number, string>>({});
-  const tot = func.reduce((s, f) => s + f[12], 0);
+  const tot = func.reduce((s, f) => s + f.total, 0);
   return (
     <>
       <div className="card c12">
         <div className="ch"><h2>Equipe</h2><span className="sub2">valores por mês</span></div>
         <div className="scroll"><table>
-          <thead><tr><th>Funcionário</th><th className="hide-s">Função / horário</th><th className="hide-s">Registro</th><th>Admissão</th><th className="n hide-s">Salário base</th><th className="n hide-s">Horas extras</th><th className="n hide-m">Benefícios</th><th className="n hide-m">Reservas e FGTS</th><th className="n">Custo total</th></tr></thead>
+          <thead><tr><th>Funcionário</th><th className="hide-s">Registro</th><th>Admissão</th><th className="n hide-s">Salário base</th><th className="n hide-s">Horas extras</th><th className="n hide-m">Benefícios</th><th className="n hide-m">Reservas e FGTS</th><th className="n">Custo total</th></tr></thead>
           <tbody>
             {func.map((f, i) => (
               <tr key={i}>
-                <td><b>{f[0]}</b><span className="s">{f[3] ? "Registrado" : "Sem registro"} · {f[7]} domingos por mês</span></td>
-                <td className="hide-s">{f[1]}<span className="s">{f[2]}</span></td>
-                <td className="hide-s"><span className={"pill " + (f[3] ? "p-ok" : "p-warn")}>{f[3] ? "Registrado" : "Sem registro"}</span></td>
+                <td><b>{f.nome}</b><span className="s">{f.domingos} domingos por mês{f.obs ? " · " + f.obs : ""}</span></td>
+                <td className="hide-s"><span className={"pill " + (f.registrado ? "p-ok" : "p-warn")}>{f.registrado ? "Registrado" : "Sem registro"}</span></td>
                 <td>
-                  <input type="date" className="adm" value={adm[i] || ""} aria-label={"Data de admissão de " + f[0]} onChange={(e) => setAdm({ ...adm, [i]: e.target.value })} />
+                  <input type="date" className="adm" value={adm[i] || ""} aria-label={"Data de admissão de " + f.nome} onChange={(e) => setAdm({ ...adm, [i]: e.target.value })} />
                   <span className="s">{casa(adm[i])}</span>
                 </td>
-                <td className="n hide-s">{brl(f[4])}</td>
-                <td className="n hide-s">{f[5] ? brl(f[5]) : "—"}</td>
-                <td className="n hide-m">{brl(f[6] + f[8])}</td>
-                <td className="n hide-m">{brl(f[9] + f[10] + f[11])}</td>
-                <td className="n"><b>{brl(f[12])}</b></td>
+                <td className="n hide-s">{brl(f.salario)}</td>
+                <td className="n hide-s">{f.horasExtras ? brl(f.horasExtras) : "—"}</td>
+                <td className="n hide-m">{brl(f.cesta + f.vr)}</td>
+                <td className="n hide-m">{brl(f.res13 + f.resFerias + f.fgts + f.multaFgts)}</td>
+                <td className="n"><b>{brl(f.total)}</b></td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td>Total da folha</td><td className="hide-s" /><td className="hide-s" /><td /><td className="hide-s" /><td className="hide-s" /><td className="hide-m" /><td className="hide-m" /><td className="n">{brl(tot)}</td></tr></tfoot>
+          <tfoot><tr><td>Total da folha</td><td className="hide-s" /><td /><td className="hide-s" /><td className="hide-s" /><td className="hide-m" /><td className="hide-m" /><td className="n">{brl(tot)}</td></tr></tfoot>
         </table></div>
       </div>
       {children}
@@ -70,8 +71,8 @@ export function Equipe({ children }: { children?: ReactNode }) {
         <div className="scroll"><table><tbody>
           {func.map((f, i) => {
             const d = adm[i];
-            if (!d) return <tr key={i}><td><b>{f[0]}</b><span className="s">Informe a data de admissão na tabela acima</span></td><td className="n"><span className="pill p-mute">falta</span></td></tr>;
-            return <tr key={i}><td><b>{f[0]}</b><span className="s">{casa(d)} · próximo período de férias em {ferias(d)}</span></td><td className="n">{brl(decimo(d, f[4]))}<span className="s">13º proporcional 2026</span></td></tr>;
+            if (!d) return <tr key={i}><td><b>{f.nome}</b><span className="s">Informe a data de admissão na tabela acima</span></td><td className="n"><span className="pill p-mute">falta</span></td></tr>;
+            return <tr key={i}><td><b>{f.nome}</b><span className="s">{casa(d)} · próximo período de férias em {ferias(d)}</span></td><td className="n">{brl(decimo(d, f.salario))}<span className="s">13º proporcional {HOJE_DATA.getFullYear()}</span></td></tr>;
           })}
         </tbody></table></div>
         <p style={{ color: "var(--mute)", fontSize: 12.5, margin: "10px 20px 16px" }}>Por enquanto a data fica só nesta tela. Ela passa a ser salva quando o sistema for ligado ao banco de dados.</p>
