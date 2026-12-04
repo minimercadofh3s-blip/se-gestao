@@ -10,12 +10,13 @@ const traduzir = (m: string) =>
   : /already registered/i.test(m) ? "Este e-mail já tem conta. Use a opção Entrar."
   : /at least 6|password should be/i.test(m) ? "A senha precisa ter pelo menos 6 caracteres."
   : /failed to fetch|network|load failed/i.test(m) ? "Sem conexão com o banco de dados. Confira a internet e o endereço no arquivo .env.local."
-  : /rate limit|too many/i.test(m) ? "Muitas tentativas seguidas. Espere alguns minutos e tente de novo."
+  : /should be different|same.*password/i.test(m) ? "A nova senha precisa ser diferente da antiga."
+  : /rate limit|too many|security purposes/i.test(m) ? "Muitas tentativas seguidas. Espere alguns minutos e tente de novo."
   : "Não deu certo: " + m;
 
 export function FormularioEntrada({ erroLink }: { erroLink: boolean }) {
   const router = useRouter();
-  const [modo, setModo] = useState<"entrar" | "criar">("entrar");
+  const [modo, setModo] = useState<"entrar" | "criar" | "recuperar">("entrar");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(
@@ -28,7 +29,13 @@ export function FormularioEntrada({ erroLink }: { erroLink: boolean }) {
     setOcupado(true);
     setMsg(null);
     const supabase = supabaseNavegador();
-    if (modo === "entrar") {
+    if (modo === "recuperar") {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + "/auth/confirmar?proximo=/nova-senha",
+      });
+      if (error) setMsg({ tipo: "erro", texto: traduzir(error.message) });
+      else setMsg({ tipo: "ok", texto: "Pronto. Se " + email + " tiver conta, chega um e-mail em instantes. Abra o link nesse mesmo aparelho e navegador para criar a senha nova." });
+    } else if (modo === "entrar") {
       const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
       if (error) setMsg({ tipo: "erro", texto: traduzir(error.message) });
       else { router.replace("/"); router.refresh(); return; }
@@ -50,9 +57,19 @@ export function FormularioEntrada({ erroLink }: { erroLink: boolean }) {
         <button type="button" className={modo === "criar" ? "on" : ""} style={{ flex: 1, justifyContent: "center" }} onClick={() => { setModo("criar"); setMsg(null); }}>Criar conta</button>
       </div>
       <label>E-mail<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      <label>Senha<input type="password" required minLength={6} autoComplete={modo === "entrar" ? "current-password" : "new-password"} value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
+      {modo === "recuperar" ? (
+        <p style={{ fontSize: 13, color: "var(--mute)", margin: 0 }}>Digite seu e-mail. Vamos mandar um link para você criar uma senha nova.</p>
+      ) : (
+        <label>Senha<input type="password" required minLength={6} autoComplete={modo === "entrar" ? "current-password" : "new-password"} value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
+      )}
       {msg && <p className={"entrada-msg " + msg.tipo}>{msg.texto}</p>}
-      <button className="btn" disabled={ocupado}>{ocupado ? "Aguarde…" : modo === "entrar" ? "Entrar" : "Criar conta"}</button>
+      <button className="btn" disabled={ocupado}>{ocupado ? "Aguarde…" : modo === "entrar" ? "Entrar" : modo === "criar" ? "Criar conta" : "Enviar link"}</button>
+      {modo === "entrar" && (
+        <button type="button" className="btn-sec" onClick={() => { setModo("recuperar"); setMsg(null); }}>Esqueci minha senha</button>
+      )}
+      {modo === "recuperar" && (
+        <button type="button" className="btn-sec" onClick={() => { setModo("entrar"); setMsg(null); }}>Voltar para entrar</button>
+      )}
     </form>
   );
 }
