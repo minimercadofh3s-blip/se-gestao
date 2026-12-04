@@ -2,7 +2,7 @@
 // Gráficos simples em SVG, que se ajustam à largura da tela (celular primeiro).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brl, pc } from "@/lib/formato";
-import { margem, semana } from "@/lib/dados-exemplo";
+import { margem } from "@/lib/dados-exemplo";
 
 type P = { l: number; r: number; t: number; b: number };
 
@@ -68,22 +68,25 @@ export function GraficoMargem() {
   );
 }
 
-export function GraficoVendas() {
+export type BarraDia = { rotulo: string; detalhe: string; atual: number | null; anterior: number | null };
+
+export function GraficoVendas({ dados }: { dados: BarraDia[] }) {
   return (
     <Figura rotulo="Faturamento diário" desenho={(W, H) => {
-      const p = { l: 52, r: 10, t: 10, b: 26 }, mx = 7000;
-      const gw = (W - p.l - p.r) / 7, bw = Math.min(26, gw / 3);
+      const maior = Math.max(1, ...dados.flatMap((r) => [r.atual ?? 0, r.anterior ?? 0]));
+      const mx = escala(maior), p = { l: 52, r: 10, t: 10, b: 26 };
+      const gw = (W - p.l - p.r) / Math.max(1, dados.length), bw = Math.min(26, gw / 3);
       const y = (v: number) => p.t + (1 - v / mx) * (H - p.t - p.b);
       return (
         <>
-          <Eixo W={W} p={p} y={y} valores={[0, 1750, 3500, 5250, 7000]} fmt={mil} />
-          {semana.map((r, i) => {
+          <Eixo W={W} p={p} y={y} valores={[0, mx / 4, mx / 2, (mx * 3) / 4, mx]} fmt={mil} />
+          {dados.map((r, i) => {
             const cx = p.l + gw * i + gw / 2;
             return (
-              <g key={r[0]}>
-                <rect x={cx - bw - 2} y={y(r[4])} width={bw} height={y(0) - y(r[4])} rx="4" fill="#d6d3d1"><title>{`${r[0]} anterior: ${brl(r[4])}`}</title></rect>
-                {r[2] != null && <rect x={cx + 2} y={y(r[2])} width={bw} height={y(0) - y(r[2])} rx="4" fill="var(--brand)"><title>{`${r[0]} ${r[1]}: ${brl(r[2])}`}</title></rect>}
-                <text x={cx} y={H - 6} textAnchor="middle" fontSize="11.5" fill="var(--mute)">{r[0]}</text>
+              <g key={r.rotulo + i}>
+                {r.anterior != null && <rect x={cx - bw - 2} y={y(r.anterior)} width={bw} height={y(0) - y(r.anterior)} rx="4" fill="#d6d3d1"><title>{`${r.rotulo} semana anterior: ${brl(r.anterior)}`}</title></rect>}
+                {r.atual != null && <rect x={cx + 2} y={y(r.atual)} width={bw} height={y(0) - y(r.atual)} rx="4" fill="var(--brand)"><title>{`${r.rotulo} ${r.detalhe}: ${brl(r.atual)}`}</title></rect>}
+                <text x={cx} y={H - 6} textAnchor="middle" fontSize="11.5" fill="var(--mute)">{r.rotulo}</text>
               </g>
             );
           })}
