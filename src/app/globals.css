@@ -151,3 +151,4 @@ details.day summary b{font-variant-numeric:tabular-nums}details.day[open] summar
 .kpi.c3:has(.saldo-form){grid-column:span 6}
 @media(max-width:640px){.kpi.c3:has(.saldo-form){grid-column:span 12}}
 .msg.pensando{color:var(--mute);font-style:italic}
+.sugs-fixas{border-top:1px solid var(--line);padding-top:12px;max-height:40%;overflow-y:auto}.sugs button:disabled{opacity:.5}

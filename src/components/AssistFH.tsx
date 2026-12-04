@@ -1,45 +1,36 @@
 "use client";
-// Botão flutuante e janela de conversa da Assist FH.
-// As perguntas vão para /api/assist, que junta os dados da loja e consulta a IA da Anthropic
-// pelo servidor (a chave nunca chega ao navegador).
-import { useEffect, useRef, useState, type FormEvent } from "react";
+// Botão flutuante e janela da Assist FH: perguntas prontas, respondidas pelo sistema com os dados reais da loja.
+import { useEffect, useRef, useState } from "react";
 import { Criancas } from "./Criancas";
-
-const SUGESTOES = ["Quantos boletos vencem hoje?", "Quanto tenho para pagar esta semana?", "Tem algum boleto atrasado?", "Qual o maior boleto do mês?"];
+import { PERGUNTAS, type IdPergunta } from "@/lib/respostas";
 
 type Msg = { de: "u" | "a"; texto: string };
 
 export function AssistFH() {
   const [aberto, setAberto] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([
-    { de: "a", texto: "Olá! Sou a Assist FH, a assistente do SE Gestão. Por enquanto eu enxergo os boletos e o saldo do banco. Pergunte o que quiser sobre eles." },
+    { de: "a", texto: "Olá! Sou a Assist FH. Toque numa pergunta abaixo e eu respondo com os números da loja." },
   ]);
-  const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
   const fim = useRef<HTMLDivElement>(null);
 
   useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [msgs, pensando]);
 
-  const perguntar = async (q: string) => {
-    q = q.trim();
-    if (!q || pensando) return;
-    // A primeira mensagem (boas-vindas) não vai para a IA.
-    const conversa: Msg[] = [...msgs.slice(1), { de: "u", texto: q }];
-    setMsgs((m) => [...m, { de: "u", texto: q }]);
-    setTexto("");
+  async function perguntar(id: IdPergunta, texto: string) {
+    if (pensando) return;
+    setMsgs((m) => [...m, { de: "u", texto }]);
     setPensando(true);
     let resposta: string;
     try {
-      const r = await fetch("/api/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagens: conversa }) });
+      const r = await fetch("/api/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
       const dados = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
-      resposta = dados?.resposta ?? dados?.erro ?? (r.status === 401 || r.redirected ? "Sua sessão expirou. Recarregue a página e entre de novo." : "Não consegui responder agora. Tente de novo.");
+      resposta = dados?.resposta ?? "Sua sessão expirou. Recarregue a página e entre de novo.";
     } catch {
       resposta = "Sem conexão. Confira a internet e tente de novo.";
     }
     setMsgs((m) => [...m, { de: "a", texto: resposta }]);
     setPensando(false);
-  };
-  const enviar = (e: FormEvent) => { e.preventDefault(); perguntar(texto); };
+  }
 
   if (!aberto)
     return (
@@ -62,15 +53,11 @@ export function AssistFH() {
         {pensando && <div className="msg a pensando">Consultando os dados da loja…</div>}
         <div ref={fim} />
       </div>
-      {msgs.length === 1 && (
-        <div className="sugs">
-          {SUGESTOES.map((s) => <button key={s} type="button" onClick={() => perguntar(s)}>{s}</button>)}
-        </div>
-      )}
-      <form className="chf" onSubmit={enviar}>
-        <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Pergunte algo sobre a loja" autoComplete="off" aria-label="Pergunta" />
-        <button disabled={pensando}>Enviar</button>
-      </form>
+      <div className="sugs sugs-fixas">
+        {PERGUNTAS.map((p) => (
+          <button key={p.id} type="button" disabled={pensando} onClick={() => perguntar(p.id, p.texto)}>{p.texto}</button>
+        ))}
+      </div>
     </div>
   );
 }
