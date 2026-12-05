@@ -1,7 +1,7 @@
 "use client";
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
-import { precisaAtencao } from "@/lib/conferirNotas";
+import { notaAVista, precisaAtencao } from "@/lib/conferirNotas";
 import { enviarXml, lancarComVencimento, lancarEmBoletos, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
@@ -29,7 +29,7 @@ export function EnviarXml() {
 export type NotaCartao = {
   chave: string; cnpj: string; numero: string; emissao: string; emitente: string; fantasia: string; nome: string | null;
   valor: number; parcelas: { vencimento: string; valor: number }[]; itens: number; formas: string[];
-  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean; chegouEm?: string | null;
+  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean; chegouEm?: string | null; vencSugerido?: string | null; prazo?: number | null;
 };
 
 const brl = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -42,7 +42,8 @@ function situacaoDe(n: NotaCartao): [string, string] {
     : n.achado ? ["p-ok", n.achado]
     : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
     : n.situacao === "chegou" && n.completa === false ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · o boleto entra sozinho quando a Receita mandar a nota completa`]
-    : n.situacao === "chegou" && !n.parcelas.length ? ["p-ok", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · nota sem boleto (à vista)`]
+    : n.situacao === "chegou" && notaAVista(n) ? ["p-ok", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · paga à vista (${n.formas.join(", ").toLowerCase()})`]
+    : n.situacao === "chegou" && !n.parcelas.length ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · informe o vencimento do boleto`]
     : n.situacao === "chegou" ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · falta lançar em Boletos`]
     : n.dias <= 1 ? ["p-warn", n.dias === 0 ? "Emitida hoje · chegou?" : "Emitida ontem · chegou?"]
     : ["p-bad", `Emitida há ${n.dias} dias e não lançada`];
@@ -50,7 +51,7 @@ function situacaoDe(n: NotaCartao): [string, string] {
 /** Etiqueta curta, para a lista e a grade pequena. */
 function situacaoCurta(n: NotaCartao, mini = false): string {
   return n.cancelada ? "Cancelada" : n.achado ? "Lançada" : n.situacao === "nao_recebida" ? "Não recebida"
-    : n.situacao === "chegou" && n.completa === false ? "Chegou · aguarda nota" : n.situacao === "chegou" && !n.parcelas.length ? "Chegou · à vista" : n.situacao === "chegou" ? "Falta boleto" : n.dias <= 1 ? "Chegou?" : mini ? `Sem lançar · ${n.dias}d` : `${n.dias} dias sem lançar`;
+    : n.situacao === "chegou" && n.completa === false ? "Chegou · aguarda nota" : n.situacao === "chegou" && notaAVista(n) ? "Chegou · à vista" : n.situacao === "chegou" && !n.parcelas.length ? "Falta vencimento" : n.situacao === "chegou" ? "Falta boleto" : n.dias <= 1 ? "Chegou?" : mini ? `Sem lançar · ${n.dias}d` : `${n.dias} dias sem lançar`;
 }
 const tituloDe = (n: NotaCartao) => n.nome ?? (n.fantasia || n.emitente);
 const corDe = (tipo: string) => (tipo === "p-ok" ? "var(--ok)" : tipo === "p-bad" ? "var(--bad)" : tipo === "p-warn" ? "#f59e0b" : "var(--line)");
@@ -64,7 +65,7 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   // Só lança junto quando a nota tem boleto, ainda não chegou e não aparece lançada em lugar nenhum
   const vaiLancar = n.parcelas.length > 0 && n.situacao === "pendente" && !n.achado && !n.cancelada;
   // Nota completa sem duplicatas no XML (o fornecedor não informou o vencimento): deixa informar na mão
-  const semVencimento = n.completa !== false && !n.parcelas.length && !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
+  const semVencimento = n.completa !== false && !n.parcelas.length && !notaAVista(n) && !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
   const [venc, setVenc] = useState<string | null>(null);
   const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
@@ -83,7 +84,8 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
         {n.parcelas.length
           ? <>Boleto{n.parcelas.length > 1 ? ` em ${n.parcelas.length}x` : ""}: {n.parcelas.map((p) => `${br(p.vencimento).slice(0, 5)} ${brl(p.valor)}`).join(" · ")}</>
           : n.completa === false ? <span className="sub2">Aguardando o XML completo da Receita (as parcelas chegam na próxima busca)</span>
-          : <span className="sub2">Sem vencimento na nota{n.formas.length ? ` · ${n.formas.join(", ").toLowerCase()}` : ""}</span>}
+          : notaAVista(n) ? <span className="sub2">Paga à vista · {n.formas.join(", ").toLowerCase()}</span>
+          : <span className="sub2">Boleto sem vencimento no XML{n.formas.length ? ` (${n.formas.join(", ").toLowerCase()})` : ""}</span>}
       </div>
       <span className={"pill " + tipo} style={{ alignSelf: "flex-start" }}>{texto}</span>
 
@@ -110,14 +112,16 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
         </div>
       )}
       {semVencimento && venc === null && (
-        <div style={{ fontSize: 12.5 }} className="sub2">A nota não traz o vencimento do boleto. Paga com boleto?{" "}
-          <button style={{ background: "none", border: 0, padding: 0, color: "var(--brand2)", fontWeight: 600, cursor: "pointer" }} onClick={() => setVenc("")}>Informar vencimento</button>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span className="sub2" style={{ fontSize: 12.5 }}>O fornecedor não colocou o vencimento na nota.</span>
+          <button className="btn" disabled={rodando} onClick={() => setVenc(n.vencSugerido ?? "")}>Informar vencimento</button>
         </div>
       )}
       {venc !== null && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: "#fff7ed", borderRadius: 10, padding: 8 }}>
           <span style={{ fontSize: 13, fontWeight: 600 }}>Vence em:</span>
           <input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} style={{ minHeight: 36, border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px" }} />
+          {n.vencSugerido && venc === n.vencSugerido && <span className="sub2" style={{ fontSize: 12, flexBasis: "100%" }}>Sugestão pelo prazo de costume desse fornecedor ({n.prazo} dias). Confira no boleto.</span>}
           <button className="btn" disabled={rodando || !venc} onClick={() => { const v = venc; setVenc(null); fazer(() => lancarComVencimento(n.chave, v)); }}>Lançar {brl(n.valor)}</button>
           <button className="btn-sec" disabled={rodando} onClick={() => setVenc(null)}>Cancelar</button>
         </div>

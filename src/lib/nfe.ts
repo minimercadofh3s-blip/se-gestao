@@ -39,7 +39,11 @@ export function lerNfe(xml: string): NotaLida | null {
     cnpjDestino: soDigitos(tag(dest, "CNPJ") || tag(dest, "CPF")),
     valor: num(tag(tag(xml, "ICMSTot"), "vNF")), parcelas,
     itens: (xml.match(/<(?:\w+:)?det\s+nItem=/g) ?? []).length,
-    formas: [...new Set(todas(xml, "tPag").map((t) => PAG[t.trim()] ?? "Outros"))],
+    formas: [...new Set([
+      ...todas(xml, "tPag").map((t) => PAG[t.trim()] ?? "Outros"),
+      // indPag 1 = pagamento a prazo (no pagamento ou na identificação da nota); cobr/fat = fatura (cobrança)
+      ...(todas(xml, "indPag").some((t) => t.trim() === "1") || /<(?:\w+:)?fat>/.test(xml) ? ["A prazo"] : []),
+    ])],
   };
 }
 

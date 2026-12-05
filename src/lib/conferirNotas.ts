@@ -71,5 +71,11 @@ export function naSemana(n: NotaConferir, compras: CompraConferir[]): CompraConf
 
 /** A nota ainda pede alguma ação? Não pede quando: já está lançada, foi cancelada, não foi recebida, ou já chegou e
  *  não tem boleto (à vista) ou o boleto vai entrar sozinho quando a Receita mandar a nota completa. */
-export const precisaAtencao = (n: { achado: unknown; cancelada?: boolean; situacao: string; completa?: boolean; parcelas: unknown[] }) =>
-  !n.achado && !n.cancelada && n.situacao !== "nao_recebida" && !(n.situacao === "chegou" && (n.completa === false || !n.parcelas.length));
+export const precisaAtencao = (n: { achado: unknown; cancelada?: boolean; situacao: string; completa?: boolean; parcelas: unknown[]; formas: string[] }) =>
+  !n.achado && !n.cancelada && n.situacao !== "nao_recebida" && !(n.situacao === "chegou" && (n.completa === false || notaAVista(n)));
+
+/** Formas que são pagamento na hora (à vista). Boleto, "A prazo", "Outros" e nota sem forma NÃO contam como à vista. */
+const NA_HORA = new Set(["Dinheiro", "Pix", "Cartão de débito", "Cartão de crédito", "Vale alimentação", "Vale refeição", "Cheque"]);
+/** A nota foi paga à vista? Só se não tem parcelas e todas as formas de pagamento são "na hora". */
+export const notaAVista = (n: { parcelas: unknown[]; formas: string[] }) =>
+  !n.parcelas.length && n.formas.length > 0 && n.formas.every((f) => NA_HORA.has(f));

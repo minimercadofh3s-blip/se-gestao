@@ -7,7 +7,7 @@ import { somarDias } from "@/lib/datas";
 import type { Parcela } from "@/lib/nfe";
 import { lancarNota } from "@/lib/lancarNota";
 
-export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null };
+export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null; prazo?: number | null; vencSugerido?: string | null };
 
 /** Notas desde `desde` (mais as pendentes antigas). Com `ate`, só as emitidas entre `desde` e `ate` (filtro por mês). */
 export async function carregarNotas(lojaId: string, desde: string, ate?: string): Promise<{ notas: NotaTela[]; fornecedores: string[]; erro: string | null }> {
@@ -45,6 +45,17 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
   for (const x of notas) if (!x.nome && aprendidos.has(x.cnpj)) { x.nome = aprendidos.get(x.cnpj)!; if (!x.achado) x.achado = conferir(x, boletos, compras); }
   if (aprendidos.size) {
     await supabase.from("fornecedores_cnpj").upsert([...aprendidos].filter(([c]) => /^\d{11,14}$/.test(c)).map(([cnpj, nome]) => ({ loja_id: lojaId, cnpj, nome })), { onConflict: "loja_id,cnpj", ignoreDuplicates: true });
+  }
+  // Prazo de costume de cada fornecedor (dias da emissão até o 1º vencimento, nas notas que trazem as parcelas):
+  // serve de sugestão quando a nota do fornecedor vem sem o vencimento no XML
+  const prazos = new Map<string, number[]>();
+  for (const x of notas) if (x.parcelas.length && x.emissao) {
+    const d = Math.round((Date.parse(x.parcelas[0].vencimento) - Date.parse(x.emissao)) / 864e5);
+    if (d > 0 && d < 120) prazos.set(x.cnpj.slice(0, 8), [...(prazos.get(x.cnpj.slice(0, 8)) ?? []), d]);
+  }
+  for (const x of notas) if (!x.parcelas.length && x.emissao) {
+    const ds = (prazos.get(x.cnpj.slice(0, 8)) ?? []).sort((a, b) => a - b);
+    if (ds.length) { x.prazo = ds[Math.floor(ds.length / 2)]; x.vencSugerido = somarDias(x.emissao, x.prazo); }
   }
   // Nota que já chegou, tem boleto e ainda não aparece em Boletos: lança sozinha (ex.: "Chegou" dado antes da nota completa)
   for (const x of notas) {

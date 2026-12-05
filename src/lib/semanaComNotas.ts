@@ -2,7 +2,7 @@
 // A nota entra no dia em que você deu o "Chegou" e as parcelas entram em "Vence na semana seguinte".
 // Se a mesma compra já estiver anotada na aba SEMANA, a nota não entra (não conta duas vezes).
 import { mais, type SemanaCompras } from "@/lib/planilhas/lerSemana";
-import { naSemana } from "@/lib/conferirNotas";
+import { naSemana, notaAVista } from "@/lib/conferirNotas";
 import { proximoDiaUtil } from "@/lib/datas";
 import type { NotaTela } from "@/lib/notas";
 
@@ -30,8 +30,9 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[]): S
     const nome = n.nome ?? (n.fantasia || n.emitente);
     const s = pegar(segundaDe(dia));
     s.dias[diasEntre(s.segunda, dia)]?.compras.push({
-      fornecedor: nome, valor: n.valor, nota: n.numero, aVista: !n.parcelas.length,
-      venc: n.parcelas.length ? n.parcelas.map((p) => p.vencimento.slice(8, 10) + "/" + p.vencimento.slice(5, 7)).join(", ") : (n.formas[0] ?? "À vista"),
+      fornecedor: nome, valor: n.valor, nota: n.numero, aVista: notaAVista(n),
+      venc: n.parcelas.length ? n.parcelas.map((p) => p.vencimento.slice(8, 10) + "/" + p.vencimento.slice(5, 7)).join(", ")
+        : notaAVista(n) ? n.formas.join(", ") : "? (informe o vencimento em Notas fiscais)",
     });
     // Parcelas: no dia em que serão pagas, na semana anterior (bloco "Vence na semana seguinte")
     for (const p of n.parcelas) {
