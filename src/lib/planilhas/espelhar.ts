@@ -38,7 +38,7 @@ type Escrita = { planilha: string; range: string; values: (string | number | boo
 type Boleto = { id: string; fornecedor: string; vencimento: string; pagar_em: string | null; valor: number; pago: boolean; forma: string; observacao: string };
 type Desejo = {
   numero: string; nome: string; chegou: string;
-  base: { mes: string; linha: (string | boolean)[] }[];
+  base: { mes: string; linha: (string | number | boolean)[] }[];
   compra: { fornecedor: string; venc: string; valor: number } | null;
   vence: { data: string; fornecedor: string; valor: number }[];
 };
@@ -157,7 +157,7 @@ async function espelhar(supabase: Supa, lojaId: string, chaves: string[]): Promi
 
   // ── Escreve o que cada nota tem agora ──
   const escrever: Escrita[] = [];
-  const acrescentar = new Map<string, (string | boolean)[][]>(); // mês → linhas novas da BASE DE NOTAS
+  const acrescentar = new Map<string, (string | number | boolean)[][]>(); // mês → linhas novas da BASE DE NOTAS
   const melhorAba = (cabe: (a: AbaSemana) => boolean, mesPref: string) =>
     abas.filter(cabe).sort((x, y) => y.itens - x.itens || (y.mes === mesPref ? 1 : 0) - (x.mes === mesPref ? 1 : 0))[0];
   const comprasPlanilha = abas.flatMap((a) => Array.from({ length: 6 }, (_, d) => d).flatMap((d) => {
