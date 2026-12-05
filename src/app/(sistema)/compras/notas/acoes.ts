@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
-import { lerNfe, soDigitos } from "@/lib/nfe";
+import { itensDaNfe, lerNfe, soDigitos, type ItemNota } from "@/lib/nfe";
 import { hojeISO } from "@/lib/datas";
 import { lancarNota } from "@/lib/lancarNota";
 import { mesmoFornecedor } from "@/lib/conferirNotas";
@@ -204,4 +204,18 @@ export async function marcarCancelada(chave: string, cancelar: boolean): Promise
   }
   atualizar();
   return { ok: true, texto: cancelar ? `Nota marcada como cancelada${tirados ? ` · ${tirados} boleto${tirados > 1 ? "s tirados" : " tirado"} de Boletos` : ""}.` : "Nota voltou a valer." };
+}
+
+/** Itens da nota, lidos do XML guardado (só leitura). */
+export async function verItensDaNota(chave: string): Promise<{ ok: true; itens: ItemNota[] } | { ok: false; texto: string }> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  const supabase = await supabaseServidor();
+  const { data: n } = await supabase.from("notas_fiscais").select("arquivo, completa").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
+  if (!n) return { ok: false, texto: "Nota não encontrada." };
+  if (!n.arquivo || n.completa === false) return { ok: false, texto: "Por enquanto só veio o resumo da Receita: os itens aparecem quando chegar a nota completa." };
+  const { data: arq, error } = await supabase.storage.from("notas").download(String(n.arquivo));
+  if (error || !arq) return { ok: false, texto: "Não consegui abrir o XML da nota." };
+  const itens = itensDaNfe(await arq.text());
+  return itens.length ? { ok: true, itens } : { ok: false, texto: "O XML não traz os itens." };
 }

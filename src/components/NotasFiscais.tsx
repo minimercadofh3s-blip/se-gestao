@@ -2,7 +2,8 @@
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { notaAVista, precisaAtencao } from "@/lib/conferirNotas";
-import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
+import type { ItemNota } from "@/lib/nfe";
+import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, verItensDaNota, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
 
@@ -89,6 +90,7 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
       {(n.desconto ?? 0) > 0 && <div style={{ fontSize: 12.5, color: "var(--ok)", fontWeight: 600 }}>Nota {brl(n.valor)} · desconto do fornecedor no boleto {brl(n.desconto!)}</div>}
       <div className="sub2">NF {Number(n.numero).toLocaleString("pt-BR")} · emitida {br(n.emissao)}{n.completa === false ? " · da Receita" : ` · ${n.itens} ${n.itens === 1 ? "item" : "itens"}`}</div>
       <div className="sub2" style={{ fontSize: 12 }}>{n.emitente} · CNPJ {cnpjTxt(n.cnpj)}</div>
+      {n.completa !== false && n.itens > 0 && <ItensDaNota chave={n.chave} qtd={n.itens} />}
       <div style={{ fontSize: 13 }}>
         {n.parcelas.length
           ? <>Boleto{n.parcelas.length > 1 ? ` em ${n.parcelas.length}x` : ""}: {n.parcelas.map((p) => `${br(p.vencimento).slice(0, 5)} ${brl(p.valor)}`).join(" · ")}</>
@@ -337,6 +339,44 @@ export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fech
           onClick={() => fazer(() => lancarComVencimentos(chave, linhas.map((l) => l.venc), linhas.map((l) => num(l.valor))))}>Lançar em Boletos</button>
         <button className="btn-sec" disabled={rodando} onClick={() => fechar(null)}>Cancelar</button>
       </div>
+    </div>
+  );
+}
+
+/** "Ver itens": abre a lista de produtos da nota, lida do XML só quando você toca. */
+function ItensDaNota({ chave, qtd }: { chave: string; qtd: number }) {
+  const [aberto, setAberto] = useState(false);
+  const [itens, setItens] = useState<ItemNota[] | null>(null);
+  const [erro, setErro] = useState("");
+  const [rodando, iniciar] = useTransition();
+  const qtdTxt = (q: number) => q.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+  const abrir = () => {
+    setAberto(!aberto);
+    if (!itens && !aberto) iniciar(async () => { const x = await verItensDaNota(chave); if (x.ok) setItens(x.itens); else setErro(x.texto); });
+  };
+  return (
+    <div>
+      <button type="button" onClick={abrir} aria-expanded={aberto}
+        style={{ background: "none", border: 0, padding: 0, color: "var(--brand2)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
+        {aberto ? "▾ Esconder itens" : `▸ Ver itens (${qtd})`}
+      </button>
+      {aberto && (
+        <div style={{ marginTop: 6, border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden", fontSize: 13 }}>
+          {rodando && <div className="sub2" style={{ padding: 8 }}>Abrindo a nota…</div>}
+          {erro && <div style={{ padding: 8, color: "var(--bad)", fontWeight: 600 }}>{erro}</div>}
+          {itens?.map((it, i) => (
+            <div key={i} style={{ padding: "6px 10px", borderTop: i ? "1px solid var(--line)" : 0, background: i % 2 ? "#fffaf5" : "var(--card)" }}>
+              <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{it.descricao}</div>
+              <div style={{ display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
+                <span className="sub2">{qtdTxt(it.quantidade)} {it.unidade} × {brl(it.unitario)}</span>
+                <b style={{ whiteSpace: "nowrap" }}>{brl(it.total)}</b>
+              </div>
+            </div>
+          ))}
+          {itens && <div style={{ padding: "6px 10px", borderTop: "1px solid var(--line)", display: "flex", justifyContent: "space-between", fontWeight: 700 }}>
+            <span>{itens.length} {itens.length === 1 ? "item" : "itens"}</span><span>{brl(itens.reduce((t, x) => t + x.total, 0))}</span></div>}
+        </div>
+      )}
     </div>
   );
 }

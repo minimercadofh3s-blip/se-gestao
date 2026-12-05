@@ -49,3 +49,17 @@ export function lerNfe(xml: string): NotaLida | null {
 
 /** "8909697", "NF-e 8.909.697", "000123" → número sem zeros à esquerda. */
 export const numeroLimpo = (s: string) => soDigitos(s).replace(/^0+/, "");
+
+export type ItemNota = { descricao: string; codigo: string; ean: string; quantidade: number; unidade: string; unitario: number; total: number };
+/** Itens (produtos) da NF-e: descrição, quantidade, unidade, valor unitário e total de cada um. */
+export function itensDaNfe(xml: string): ItemNota[] {
+  return todas(xml, "det").map((d) => {
+    const p = tag(d, "prod");
+    const ean = tag(p, "cEAN");
+    return {
+      descricao: tag(p, "xProd"), codigo: tag(p, "cProd"), ean: /^\d{8,14}$/.test(ean) ? ean : "",
+      quantidade: num(tag(p, "qCom")), unidade: tag(p, "uCom"), unitario: num(tag(p, "vUnCom")),
+      total: Math.round((num(tag(p, "vProd")) - num(tag(p, "vDesc"))) * 100) / 100,
+    };
+  });
+}
