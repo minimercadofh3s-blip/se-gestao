@@ -6,7 +6,7 @@ import { salvarFechamento, type Resultado } from "@/app/(sistema)/banco/acoes";
 import { Pill } from "./ui";
 import { brl } from "@/lib/formato";
 import { ddmm, ddmmaaaa } from "@/lib/datas";
-import { conferido, diferenca, type Fechamento } from "@/lib/fluxo";
+import { conferido, diferenca, lerObservacao, type CampoNotaFluxo, type Fechamento } from "@/lib/fluxo";
 import { lerValor } from "@/lib/valor";
 
 export type LinhaFluxo = {
@@ -39,6 +39,7 @@ function Formulario({ dia, f, hoje, fechar }: { dia: string; f: Fechamento | nul
   const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(CAMPOS.map(([k, n]) => [n, f ? num(f[k] as number) : ""])));
   const [data, setData] = useState(dia);
   useEffect(() => { if (estado?.ok) fechar(); }, [estado, fechar]);
+  const obs = lerObservacao(f?.observacao ?? "");
 
   const conf = ler(v.dinheiro) + ler(v.debito) + ler(v.credito) + ler(v.alimentacao) + ler(v.convenio) + ler(v.pix);
   const dif = Math.round((conf - ler(v.venda_sistema) + ler(v.sangria)) * 100) / 100;
@@ -52,15 +53,18 @@ function Formulario({ dia, f, hoje, fechar }: { dia: string; f: Fechamento | nul
         {VENDAS.map(([, n, rotulo]) => (
           <label key={n} className="c-4 meia-cel">{rotulo} (R$)
             <input name={n} inputMode="decimal" autoComplete="off" placeholder="0,00" value={v[n]} onChange={(e) => setV((x) => ({ ...x, [n]: e.target.value }))} />
+            {obs.notas[n as CampoNotaFluxo] && <small className="ff-nota">{obs.notas[n as CampoNotaFluxo]}</small>}
           </label>
         ))}
         <div className="c-12 form-sec">Compras e contas do dia</div>
         {SAIDAS.map(([, n, rotulo]) => (
           <label key={n} className="c-4 meia-cel">{rotulo} (R$)
             <input name={n} inputMode="decimal" autoComplete="off" placeholder="0,00" value={v[n]} onChange={(e) => setV((x) => ({ ...x, [n]: e.target.value }))} />
+            {obs.notas[n as CampoNotaFluxo] && <small className="ff-nota">{obs.notas[n as CampoNotaFluxo]}</small>}
           </label>
         ))}
-        <label className="c-8">Observação (pagamentos feitos com dinheiro do caixa, etc.)<input name="observacao" autoComplete="off" defaultValue={f?.observacao ?? ""} placeholder="Opcional" /></label>
+        <label className="c-8">Observação (pagamentos feitos com dinheiro do caixa, etc.)<input name="observacao" autoComplete="off" defaultValue={obs.livre} placeholder="Opcional" /></label>
+        {obs.notas.diferenca && <div className="c-12 ff-nota fx-nota-dif"><b>Diferença:</b> {obs.notas.diferenca}</div>}
         <div className="c-12 fech-res">
           <span>Total conferido <b>{brl(conf)}</b></span>
           <span>Diferença <Pill tipo={dif >= 0 ? "p-ok" : "p-bad"}>{(dif > 0 ? "+" : "") + brl(dif)}</Pill> <small>{dif > 0 ? "sobra" : dif < 0 ? "falta" : ""}</small></span>
@@ -119,6 +123,9 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
             {linhas.map(({ data, previsao, f, fluxoPagamento, comprasSemana }) => {
               const futuro = data > hoje;
               const d = f ? diferenca(f) : 0;
+              // Comentário de cada valor (nota da planilha): cantinho laranja e aparece ao passar o mouse.
+              const obs = lerObservacao(f?.observacao ?? "");
+              const nota = (k: CampoNotaFluxo, cls: string) => (obs.notas[k] ? { className: cls + " nota", title: obs.notas[k] } : { className: cls });
               const v = (x: number | undefined) => (f && x ? n2(x) : "");
               const det: [string, number][] = ([
                 ["Previsão", previsao], ["Pagamentos", sem(data) === "Dom" ? 0 : fluxoPagamento], ["Compras", comprasSemana ?? f?.compras ?? 0],
@@ -132,22 +139,22 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
               return (
                 <Fragment key={data}>
                 <tr className={cls} onClick={abrir}>
-                  <td><b>{ddmm(data)}</b><span className="s">{sem(data)}</span></td>
+                  <td {...(obs.livre ? { className: "nota", title: obs.livre } : {})}><b>{ddmm(data)}</b><span className="s">{sem(data)}</span></td>
                   <td className="n hide-s">{n2(previsao)}</td>
                   <td className="n hide-col">{sem(data) === "Dom" ? "—" : n2(fluxoPagamento)}</td>
                   <td className="n hide-col">{comprasSemana !== null ? <span className="semana" title="Total de compras da semana">{n2(comprasSemana)}</span> : v(f?.compras)}</td>
-                  <td className="n hide-col">{v(f?.custoFixo)}</td>
-                  <td className="n hide-col">{v(f?.contaVariavel)}</td>
-                  <td className="n hide-col">{v(f?.dinheiro)}</td>
-                  <td className="n hide-col">{v(f?.debito)}</td>
-                  <td className="n hide-col">{v(f?.credito)}</td>
-                  <td className="n hide-col">{v(f?.alimentacao)}</td>
-                  <td className="n hide-col">{v(f?.convenio)}</td>
-                  <td className="n hide-col">{v(f?.pix)}</td>
+                  <td {...nota("custo_fixo", "n hide-col")}>{v(f?.custoFixo)}</td>
+                  <td {...nota("conta_variavel", "n hide-col")}>{v(f?.contaVariavel)}</td>
+                  <td {...nota("dinheiro", "n hide-col")}>{v(f?.dinheiro)}</td>
+                  <td {...nota("debito", "n hide-col")}>{v(f?.debito)}</td>
+                  <td {...nota("credito", "n hide-col")}>{v(f?.credito)}</td>
+                  <td {...nota("alimentacao", "n hide-col")}>{v(f?.alimentacao)}</td>
+                  <td {...nota("convenio", "n hide-col")}>{v(f?.convenio)}</td>
+                  <td {...nota("pix", "n hide-col")}>{v(f?.pix)}</td>
                   <td className="n hide-s">{f ? n2(conferido(f)) : ""}</td>
-                  <td className="n">{f && f.vendaSistema ? n2(f.vendaSistema) : futuro ? <span className="mute">—</span> : <span className="lancar">lançar</span>}</td>
-                  <td className="n hide-col">{v(f?.sangria)}</td>
-                  <td className="n">{f && f.vendaSistema ? <Pill tipo={d >= 0 ? "p-ok" : "p-bad"}>{(d > 0 ? "+" : "") + n2(d)}</Pill> : ""}</td>
+                  <td {...nota("venda_sistema", "n")}>{f && f.vendaSistema ? n2(f.vendaSistema) : futuro ? <span className="mute">—</span> : <span className="lancar">lançar</span>}</td>
+                  <td {...nota("sangria", "n hide-col")}>{v(f?.sangria)}</td>
+                  <td {...nota("diferenca", "n")}>{f && f.vendaSistema ? <Pill tipo={d >= 0 ? "p-ok" : "p-bad"}>{(d > 0 ? "+" : "") + n2(d)}</Pill> : ""}</td>
                 </tr>
                 {det.length > 0 && (
                   <tr className={"det " + cls} onClick={abrir}>

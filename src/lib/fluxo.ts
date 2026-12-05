@@ -76,3 +76,29 @@ export function diasDoMes(mes: string): string[] {
 export function debitoQueCai(fechamentos: Fechamento[], dia: string): number {
   return r2(fechamentos.filter((f) => proximoDiaUtil(somarDias(f.data, 1)) === dia).reduce((s, f) => s + f.debito, 0));
 }
+
+/** Colunas do Fluxo que podem ter comentário (as notas das células da planilha). */
+export type CampoNotaFluxo = "venda_sistema" | "dinheiro" | "debito" | "credito" | "alimentacao" | "convenio" | "pix" | "sangria" | "compras" | "custo_fixo" | "conta_variavel" | "diferenca";
+export const ROTULO_NOTA: Record<CampoNotaFluxo, string> = {
+  venda_sistema: "Venda do sistema", dinheiro: "Dinheiro", debito: "Débito", credito: "Crédito", alimentacao: "Alimentação", convenio: "Convênio",
+  pix: "Pix", sangria: "Sangria", compras: "Compras", custo_fixo: "Custo fixo", conta_variavel: "Conta variável", diferenca: "Diferença",
+};
+export type NotasFluxo = Partial<Record<CampoNotaFluxo, string>>;
+
+/** Junta os comentários de cada coluna num texto só (guardado na observação do fechamento). */
+export function montarObservacao(notas: NotasFluxo, livre = ""): string {
+  const partes = (Object.keys(ROTULO_NOTA) as CampoNotaFluxo[]).filter((k) => notas[k]?.trim()).map((k) => `【${ROTULO_NOTA[k]}】 ${notas[k]!.trim()}`);
+  return [livre.trim(), ...partes].filter(Boolean).join("\n\n");
+}
+
+/** Separa a observação nos comentários de cada coluna (e o texto livre, se houver). */
+export function lerObservacao(obs: string): { notas: NotasFluxo; livre: string } {
+  const porRotulo = new Map(Object.entries(ROTULO_NOTA).map(([k, r]) => [r, k as CampoNotaFluxo]));
+  const pedacos = (obs ?? "").split(/【([^】]+)】\s*/);
+  const notas: NotasFluxo = {};
+  for (let i = 1; i < pedacos.length; i += 2) {
+    const k = porRotulo.get(pedacos[i]);
+    if (k) notas[k] = pedacos[i + 1].trim();
+  }
+  return { notas, livre: pedacos[0].trim() };
+}

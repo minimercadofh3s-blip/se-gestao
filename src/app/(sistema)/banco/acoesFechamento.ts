@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
+import { montarObservacao } from "@/lib/fluxo";
 import { planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
 import { espelharFechamento, type CampoNota } from "@/lib/planilhas/espelharFluxo";
 
@@ -25,10 +26,6 @@ export type Pedido = {
 };
 export type Salvo = { ok: boolean; erro?: string; aviso?: string };
 
-const ROTULO: Record<CampoNota, string> = {
-  venda_sistema: "Venda do sistema", dinheiro: "Dinheiro", debito: "Débito", credito: "Crédito", alimentacao: "Alimentação",
-  convenio: "Convênio", pix: "Pix", sangria: "Sangria", conta_variavel: "Conta variável", diferenca: "Diferença",
-};
 
 export async function salvarFechamentoCaixa(p: Pedido): Promise<Salvo> {
   const sessao = await lojaAtual();
@@ -41,7 +38,7 @@ export async function salvarFechamentoCaixa(p: Pedido): Promise<Salvo> {
   const lojaId = sessao.loja.id;
   const supabase = await supabaseServidor();
   const { data: antes } = await supabase.from("fechamentos").select("compras, custo_fixo").eq("loja_id", lojaId).eq("data", p.data).maybeSingle();
-  const observacao = (Object.keys(ROTULO) as CampoNota[]).filter((k) => p.notas[k]?.trim()).map((k) => `【${ROTULO[k]}】 ${p.notas[k]!.trim()}`).join("\n\n");
+  const observacao = montarObservacao(p.notas);
   const linha = {
     loja_id: lojaId, data: p.data, ...p.valores, compras: Number(antes?.compras ?? 0), custo_fixo: Number(antes?.custo_fixo ?? 0),
     observacao: observacao.slice(0, 8000) || null, origem: "site",

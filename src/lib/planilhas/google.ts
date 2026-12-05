@@ -92,3 +92,16 @@ export async function abasComId(id: string): Promise<{ titulo: string; sheetId: 
   const j = await pedir<{ sheets: { properties: { title: string; sheetId: number } }[] }>(id + "?fields=sheets.properties(title,sheetId)");
   return j.sheets.map((s) => ({ titulo: s.properties.title, sheetId: s.properties.sheetId }));
 }
+
+/** Notas (comentários) das células de várias faixas, por título da aba: notas[linha][coluna], contando da 1ª célula da faixa. */
+export async function notasDasFaixas(id: string, faixas: string[]): Promise<Map<string, string[][]>> {
+  const q = new URLSearchParams({ fields: "sheets(properties.title,data(rowData(values(note))))" });
+  faixas.forEach((f) => q.append("ranges", f));
+  const j = await pedir<{ sheets?: { properties: { title: string }; data?: { rowData?: { values?: { note?: string }[] }[] }[] }[] }>(id + "?" + q.toString());
+  const r = new Map<string, string[][]>();
+  for (const s of j.sheets ?? []) {
+    const linhas = (s.data?.[0]?.rowData ?? []).map((l) => (l.values ?? []).map((c) => c.note ?? ""));
+    if (linhas.some((l) => l.some(Boolean))) r.set(s.properties.title, linhas);
+  }
+  return r;
+}

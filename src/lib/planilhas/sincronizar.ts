@@ -5,7 +5,7 @@ import "server-only";
 // Regra: um dia ou boleto só é regravado quando muda na planilha. Assim vale o que foi alterado por último:
 // uma correção feita no site fica como está até alguém mudar aquela linha na planilha.
 import { supabaseServidor } from "../supabase/servidor";
-import { abasDaPlanilha, FaltaChaveGoogle, lerFaixas } from "./google";
+import { abasDaPlanilha, FaltaChaveGoogle, lerFaixas, notasDasFaixas } from "./google";
 import { hashDia, lerAbaFluxo, mesDaAba, type DiaPlanilha } from "./lerFluxo";
 import { chaveFornecedor, juntarMeses, lerBaseDeNotas, type LinhaNota } from "./lerCompras";
 
@@ -33,11 +33,12 @@ const erroDoBanco = (msg: string) =>
 // ───────────────────────── Fluxo de Caixa ─────────────────────────
 async function sincronizarFluxo(supabase: Supa, lojaId: string, planilhaId: string): Promise<{ msg: string; avisos: string[] }> {
   const abas = (await abasDaPlanilha(planilhaId)).map((t) => ({ t, mes: mesDaAba(t) })).filter((a) => a.mes);
-  const conteudo = await lerFaixas(planilhaId, abas.map((a) => `'${a.t.replace(/'/g, "''")}'!A1:Z45`));
+  const faixas = abas.map((a) => `'${a.t.replace(/'/g, "''")}'!A1:Z45`);
+  const [conteudo, notas] = await Promise.all([lerFaixas(planilhaId, faixas), notasDasFaixas(planilhaId, faixas).catch(() => new Map<string, string[][]>())]);
   const dias: DiaPlanilha[] = [];
   const avisos: string[] = [];
   abas.forEach((a, i) => {
-    const r = lerAbaFluxo(a.mes!, conteudo[i]);
+    const r = lerAbaFluxo(a.mes!, conteudo[i], notas.get(a.t));
     dias.push(...r.dias);
     avisos.push(...r.avisos.map((x) => a.t + " " + x));
   });
@@ -49,9 +50,11 @@ async function sincronizarFluxo(supabase: Supa, lojaId: string, planilhaId: stri
   if (e1) throw new Error(erroDoBanco(e1.message));
   const antes = new Map((existentes ?? []).map((f) => [f.data as string, f.hash_planilha as string | null]));
   const mudaram = dias.filter((d) => antes.get(d.data) !== hashDia(d));
-  if (mudaram.length) {
+  // Dia com comentários na planilha: os comentários vão para a observação. Sem comentários: a observação fica como está.
+  for (const lote of [mudaram.filter((d) => d.observacao), mudaram.filter((d) => !d.observacao)]) {
+    if (!lote.length) continue;
     const { error } = await supabase.from("fechamentos").upsert(
-      mudaram.map((d) => ({ loja_id: lojaId, data: d.data, ...d.valores, origem: "planilha", hash_planilha: hashDia(d) })),
+      lote.map((d) => ({ loja_id: lojaId, data: d.data, ...d.valores, ...(d.observacao ? { observacao: d.observacao } : {}), origem: "planilha", hash_planilha: hashDia(d) })),
       { onConflict: "loja_id,data" },
     );
     if (error) throw new Error(erroDoBanco(error.message));

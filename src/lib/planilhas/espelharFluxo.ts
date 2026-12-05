@@ -4,7 +4,7 @@ import "server-only";
 // Só escreve nas colunas de valor (dinheiro, débito, crédito, alimentação, convênio, Pix, venda, sangria e,
 // se houver, conta variável). As colunas com fórmula (total conferido e diferença) só recebem a nota.
 // Nunca cria nem apaga abas ou linhas.
-import { abasComId, escreverGoogle, lerFaixas, type Celula } from "./google";
+import { abasComId, escreverGoogle, lerFaixas, notasDasFaixas, type Celula } from "./google";
 import { hashDia, lerAbaFluxo, mesDaAba, type CampoFluxo } from "./lerFluxo";
 
 export type CampoNota = "dinheiro" | "debito" | "credito" | "alimentacao" | "convenio" | "pix" | "venda_sistema" | "sangria" | "conta_variavel" | "diferenca";
@@ -54,7 +54,7 @@ export async function espelharFechamento(
   await escreverGoogle(planilhaId + ":batchUpdate", { requests: pedidos });
 
   // Lê de novo para o site ficar igual à planilha (e a leitura automática não sobrescrever nada).
-  const [depois] = await lerFaixas(planilhaId, [faixa]);
-  const dia = lerAbaFluxo(mes, depois).dias.find((d) => d.data === data);
+  const [[depois], notasAba] = await Promise.all([lerFaixas(planilhaId, [faixa]), notasDasFaixas(planilhaId, [faixa]).catch(() => new Map<string, string[][]>())]);
+  const dia = lerAbaFluxo(mes, depois, notasAba.get(aba.titulo)).dias.find((d) => d.data === data);
   return { ok: true, msg: `planilha ${aba.titulo} atualizada`, planilha: dia ? { valores: dia.valores, hash: hashDia(dia) } : undefined };
 }

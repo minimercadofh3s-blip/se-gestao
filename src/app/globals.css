@@ -306,3 +306,7 @@ table.fluxo tr.det{display:none}
 .ff-ok{margin:0;font-size:13px;color:var(--ok);background:var(--okSoft);padding:8px 12px;border-radius:10px}
 .ff-alerta{margin:0;font-size:13px;color:var(--warn);background:var(--warnSoft);padding:8px 12px;border-radius:10px}
 .ff-tabela{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));column-gap:24px}
+/* Comentário da célula (como a nota da planilha): cantinho laranja; o texto aparece ao passar o mouse */
+.fluxo td.nota{position:relative;cursor:help}
+.fluxo td.nota::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 7px 7px 0;border-color:transparent var(--brand) transparent transparent}
+.fx-nota-dif{background:var(--soft);border-radius:10px;padding:8px 12px}
