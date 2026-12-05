@@ -1,10 +1,12 @@
 "use client";
 // Lista de boletos com filtros (em aberto, vence hoje, 7 dias, atrasados, pagos) e busca.
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { marcarPago } from "@/app/(sistema)/boletos/acoes";
 import { brl, soma } from "@/lib/formato";
 import { ddmm } from "@/lib/datas";
 import type { Boleto } from "@/lib/dados";
+import { MERCADORIA, mesCurto } from "@/lib/categorias";
+import { AnexosBoleto } from "./AnexosBoleto";
 
 const FILTROS = [["aberto", "Em aberto"], ["hoje", "Vence hoje"], ["prox", "Próximos 7 dias"], ["atras", "Atrasados"], ["pago", "Pagos"], ["todos", "Todos"]];
 const COR: Record<Boleto["status"], string> = { "Pago": "p-ok", "Atrasado": "p-bad", "Vence hoje": "p-warn", "A vencer": "p-mute" };
@@ -15,6 +17,9 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
   const [salvando, iniciar] = useTransition();
   const [emUso, setEmUso] = useState<string | null>(null);
   const [erro, setErro] = useState("");
+  const [categoria, setCategoria] = useState("");
+  const [aberto, setAberto] = useState<string | null>(null);
+  const categorias = [...new Set(boletos.map((b) => b.categoria))].sort((a, b) => (a === MERCADORIA ? -1 : b === MERCADORIA ? 1 : a.localeCompare(b)));
   const alternar = (b: Boleto) => {
     setEmUso(b.id); setErro("");
     iniciar(async () => {
@@ -30,8 +35,10 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
   if (filtro === "atras") l = l.filter((b) => b.status === "Atrasado");
   if (filtro === "prox") l = l.filter((b) => !b.pago && b.pagarEm > hoje && b.pagarEm <= em7dias);
   if (filtro === "pago") l = l.filter((b) => b.pago);
+  if (categoria === "contas") l = l.filter((b) => b.categoria !== MERCADORIA);
+  else if (categoria) l = l.filter((b) => b.categoria === categoria);
   const q = busca.trim().toLowerCase();
-  if (q) l = l.filter((b) => (b.fornecedor + " " + b.documento).toLowerCase().includes(q));
+  if (q) l = l.filter((b) => (b.fornecedor + " " + b.documento + " " + b.conta + " " + b.categoria).toLowerCase().includes(q));
 
   return (
     <div className="card c12">
@@ -40,7 +47,14 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
         <div className="seg">
           {FILTROS.map(([k, n]) => <button key={k} className={k === filtro ? "on" : ""} onClick={() => setFiltro(k)}>{n}</button>)}
         </div>
-        <input className="search" placeholder="Buscar fornecedor ou nota" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
+        {categorias.length > 1 && (
+          <select className="search" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
+            <option value="">Todas as categorias</option>
+            <option value="contas">Só contas da loja (sem mercadoria)</option>
+            {categorias.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+        <input className="search" placeholder="Buscar fornecedor, nota ou conta" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
         {erro && <span className="entrada-msg erro">{erro}</span>}
       </div>
       <div className="scroll"><table>
@@ -48,10 +62,20 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
         <tbody>
           {l.length ? l.map((b) => {
             const obs = [b.documento, b.vencimento !== b.pagarEm ? "vence " + ddmm(b.vencimento) : "", b.observacao].filter(Boolean).join(" · ");
+            const cat = b.categoria !== MERCADORIA ? [b.categoria, b.conta, b.competencia ? "consumo " + mesCurto(b.competencia) : ""].filter(Boolean).join(" · ") : "";
             return (
-              <tr key={b.id}>
+              <Fragment key={b.id}>
+              <tr className={aberto === b.id ? "bol-aberto" : ""}>
                 <td><b>{ddmm(b.pagarEm)}</b></td>
-                <td><b>{b.fornecedor}</b><span className="s">{obs}</span><span className={"pill so-s " + COR[b.status]}>{b.status}</span></td>
+                <td>
+                  <b>{b.fornecedor}</b>
+                  {cat && <span className="s bol-cat">{cat}</span>}
+                  <span className="s">{obs}</span>
+                  <span className={"pill so-s " + COR[b.status]}>{b.status}</span>
+                  <button type="button" className={"bol-clipe" + (b.anexos ? " tem" : "")} onClick={() => setAberto(aberto === b.id ? null : b.id)} aria-expanded={aberto === b.id}>
+                    📎 {b.anexos ? b.anexos + (b.anexos > 1 ? " arquivos" : " arquivo") : "anexar"}
+                  </button>
+                </td>
                 <td className="hide-s">{b.forma}</td>
                 <td className="hide-s"><span className={"pill " + COR[b.status]}>{b.status}</span></td>
                 <td className="n">
@@ -61,6 +85,8 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
                   </button>
                 </td>
               </tr>
+              {aberto === b.id && <tr className="bol-anx"><td colSpan={5}><AnexosBoleto b={b} /></td></tr>}
+              </Fragment>
             );
           }) : <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--mute)", padding: 30 }}>{boletos.length ? "Nenhum boleto encontrado." : "Nenhum boleto lançado neste mês."}</td></tr>}
         </tbody>
