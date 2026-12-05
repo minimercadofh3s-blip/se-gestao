@@ -21,7 +21,8 @@ type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 const NA_HORA = new Set(["À vista", "Dinheiro", "Pix", "Cartão de débito", "Cartão de crédito", "Vale alimentação", "Vale refeição", "Cheque"]);
 const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-const reais = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Número de verdade (não texto "R$ …"): senão as fórmulas de total da planilha ignoram o valor. A célula já tem formato de R$.
+const reais = (v: number) => Math.round(v * 100) / 100;
 /** Texto que o Google não pode transformar em data, número ou fórmula. */
 const texto = (s: string) => "'" + s;
 const diaBrasilia = (iso: string) => new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 10);
@@ -103,7 +104,7 @@ async function espelhar(supabase: Supa, lojaId: string, chaves: string[]): Promi
     doSite.forEach((b, i) => {
       const pagar = b.pagar_em ?? proximoDiaUtil(b.vencimento);
       const parc = doSite.length > 1 ? `, parcela ${i + 1}/${doSite.length}` : "";
-      const desconto = conf.valor - total > 0.005 ? `, desconto do fornecedor no boleto (nota ${reais(conf.valor)})` : "";
+      const desconto = conf.valor - total > 0.005 ? `, desconto do fornecedor no boleto (nota R$ ${conf.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : "";
       desejo.base.push({ mes: b.vencimento.slice(0, 7), linha: [br(chegou), texto(desejo.nome), numero, reais(b.valor), br(b.vencimento), br(pagar), b.forma || "Boleto", b.pago, texto(`NF-e ${numero}${parc}${desconto} ${MARCA_BASE}`)] });
       desejo.vence.push({ data: pagar, fornecedor: `${fornecedor}${doSite.length > 1 ? ` ${i + 1}/${doSite.length}` : ""}`, valor: b.valor });
     });
