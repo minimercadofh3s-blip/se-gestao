@@ -68,3 +68,8 @@ export function conferir(n: NotaConferir, boletos: BoletoConferir[], compras: Co
 export function naSemana(n: NotaConferir, compras: CompraConferir[]): CompraConferir | undefined {
   return n.emissao ? compras.find((x) => mesmoFornecedor(n, x.fornecedor) && Math.abs(x.valor - n.valor) <= 1 && dias(x.data, n.emissao) <= 10) : undefined;
 }
+
+/** A nota ainda pede alguma ação? Não pede quando: já está lançada, foi cancelada, não foi recebida, ou já chegou e
+ *  não tem boleto (à vista) ou o boleto vai entrar sozinho quando a Receita mandar a nota completa. */
+export const precisaAtencao = (n: { achado: unknown; cancelada?: boolean; situacao: string; completa?: boolean; parcelas: unknown[] }) =>
+  !n.achado && !n.cancelada && n.situacao !== "nao_recebida" && !(n.situacao === "chegou" && (n.completa === false || !n.parcelas.length));

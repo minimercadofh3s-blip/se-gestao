@@ -1,6 +1,7 @@
 "use client";
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
+import { precisaAtencao } from "@/lib/conferirNotas";
 import { enviarXml, lancarEmBoletos, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
@@ -150,23 +151,41 @@ const ICONES: Record<Modo, React.ReactNode> = {
   pequena: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h4v4H3zM10 3h4v4h-4zM17 3h4v4h-4zM3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4zM3 17h4v4H3zM10 17h4v4h-4zM17 17h4v4h-4z" /></svg>,
 };
 
-export function ListaNotas({ notas, fornecedores, vazio }: { notas: NotaCartao[]; fornecedores: string[]; vazio: string }) {
+export function ListaNotas({ notas: todas, fornecedores, vazio }: { notas: NotaCartao[]; fornecedores: string[]; vazio: string }) {
   const modo = useSyncExternalStore(assinar, lerModo, () => "media" as Modo);
   const [aberta, setAberta] = useState<string | null>(null);
+  // Filtro rápido: todas, não lançadas (pedem ação) ou lançadas (já em Boletos/planilha, ou chegou à vista)
+  const [filtro, setFiltro] = useState<"todas" | "nao" | "sim" | "outras">("todas");
+  const naoLanc = todas.filter((n) => precisaAtencao(n));
+  const outras = todas.filter((n) => n.cancelada || n.situacao === "nao_recebida");
+  const lanc = todas.filter((n) => !precisaAtencao(n) && !n.cancelada && n.situacao !== "nao_recebida");
+  const notas = filtro === "nao" ? naoLanc : filtro === "sim" ? lanc : filtro === "outras" ? outras : todas;
+  const misturado = [naoLanc, lanc, outras].filter((g) => g.length).length > 1;
   const alternar = (c: string) => setAberta(aberta === c ? null : c);
   const cheia = (n: NotaCartao) => <div key={n.chave + "-aberta"} style={{ gridColumn: "1 / -1" }}><CartaoNota n={n} fornecedores={fornecedores} /></div>;
 
   return (
     <div className="cb" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div className="seg" style={{ alignSelf: "flex-end" }} role="group" aria-label="Jeito de ver as notas">
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: misturado || filtro !== "todas" ? "space-between" : "flex-end" }}>
+      {(misturado || filtro !== "todas") && (
+        <div className="seg" role="group" aria-label="Filtrar notas">
+          {([["todas", "Todas", todas.length], ["nao", "Não lançadas", naoLanc.length], ["sim", "Lançadas", lanc.length], ["outras", "Canceladas/não recebidas", outras.length]] as const)
+            .filter(([k, , q]) => k === "todas" || q > 0 || filtro === k)
+            .map(([k, rot, q]) => (
+              <button key={k} type="button" className={filtro === k ? "on" : ""} aria-pressed={filtro === k} onClick={() => { setFiltro(k); setAberta(null); }}>{rot} ({q})</button>
+            ))}
+        </div>
+      )}
+      <div className="seg" role="group" aria-label="Jeito de ver as notas">
         {(["lista", "media", "pequena"] as Modo[]).map((m) => (
           <button key={m} type="button" title={m === "lista" ? "Lista" : m === "media" ? "Grade média" : "Grade pequena"} className={modo === m ? "on" : ""} onClick={() => trocarModo(m)} aria-pressed={modo === m}>
             {ICONES[m]}{m === "lista" ? "Lista" : m === "media" ? "Média" : "Pequena"}
           </button>
         ))}
       </div>
+      </div>
 
-      {notas.length === 0 && <p className="sub2" style={{ margin: 0 }}>{vazio}</p>}
+      {notas.length === 0 && <p className="sub2" style={{ margin: 0 }}>{todas.length ? "Nenhuma nota nesse filtro." : vazio}</p>}
 
       {modo === "media" && notas.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 }}>

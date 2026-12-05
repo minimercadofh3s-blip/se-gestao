@@ -74,7 +74,4 @@ export async function mesesComNotas(lojaId: string): Promise<{ mes: string; qtd:
   return [...por].map(([mes, x]) => ({ mes, ...x })).sort((a, b) => b.mes.localeCompare(a.mes));
 }
 
-/** A nota ainda pede alguma ação? Não pede quando: já está lançada, foi cancelada, não foi recebida, ou já chegou e
- *  não tem boleto (à vista) ou o boleto vai entrar sozinho quando a Receita mandar a nota completa. */
-export const precisaAtencao = (n: { achado: unknown; cancelada?: boolean; situacao: string; completa?: boolean; parcelas: unknown[] }) =>
-  !n.achado && !n.cancelada && n.situacao !== "nao_recebida" && !(n.situacao === "chegou" && (n.completa === false || !n.parcelas.length));
+export { precisaAtencao } from "@/lib/conferirNotas";
