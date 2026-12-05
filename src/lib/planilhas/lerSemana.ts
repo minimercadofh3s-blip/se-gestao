@@ -4,9 +4,9 @@
 import type { Celula } from "./google";
 import { normal } from "./lerCompras";
 
-export type CompraDia = { fornecedor: string; venc: string; valor: number; aVista: boolean };
+export type CompraDia = { fornecedor: string; venc: string; valor: number; aVista: boolean; nota?: string };
 export type DiaSemana = { data: string; compras: CompraDia[] };
-export type DiaVence = { data: string; itens: { fornecedor: string; valor: number }[] };
+export type DiaVence = { data: string; itens: { fornecedor: string; valor: number; nota?: string }[] };
 export type SemanaCompras = { aba: string; segunda: string; dias: DiaSemana[]; vence: DiaVence[] };
 
 const MES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];

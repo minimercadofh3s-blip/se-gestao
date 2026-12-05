@@ -1,0 +1,44 @@
+// Junta às semanas da planilha (abas SEMANA) as notas fiscais marcadas como "Chegou" no site.
+// A nota entra no dia em que você deu o "Chegou" e as parcelas entram em "Vence na semana seguinte".
+// Se a mesma compra já estiver anotada na aba SEMANA, a nota não entra (não conta duas vezes).
+import { mais, type SemanaCompras } from "@/lib/planilhas/lerSemana";
+import { naSemana } from "@/lib/conferirNotas";
+import { proximoDiaUtil } from "@/lib/datas";
+import type { NotaTela } from "@/lib/notas";
+
+const diaBrasilia = (iso: string) => new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 10);
+const diasEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+/** Segunda-feira da semana da data. */
+const segundaDe = (d: string) => mais(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7));
+
+function semanaVazia(segunda: string): SemanaCompras {
+  return { aba: "Notas do site", segunda, dias: Array.from({ length: 6 }, (_, k) => ({ data: mais(segunda, k), compras: [] })), vence: Array.from({ length: 6 }, (_, k) => ({ data: mais(segunda, 7 + k), itens: [] })) };
+}
+
+export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[]): SemanaCompras[] {
+  const semanas = planilha.map((s) => ({ ...s, dias: s.dias.map((d) => ({ ...d, compras: [...d.compras] })), vence: s.vence.map((d) => ({ ...d, itens: [...d.itens] })) }));
+  const compras = planilha.flatMap((s) => s.dias.flatMap((d) => d.compras.map((c) => ({ data: d.data, fornecedor: c.fornecedor, valor: c.valor }))));
+  const pegar = (segunda: string) => {
+    let s = semanas.find((x) => x.segunda === segunda);
+    if (!s) { s = semanaVazia(segunda); semanas.push(s); }
+    return s;
+  };
+  for (const n of notas) {
+    if (n.situacao !== "chegou" || n.cancelada || !n.conferidaEm || naSemana(n, compras)) continue;
+    let dia = diaBrasilia(n.conferidaEm);
+    if (new Date(dia + "T12:00:00Z").getUTCDay() === 0) dia = mais(dia, -1); // domingo entra no sábado
+    const nome = n.nome ?? (n.fantasia || n.emitente);
+    const s = pegar(segundaDe(dia));
+    s.dias[diasEntre(s.segunda, dia)]?.compras.push({
+      fornecedor: nome, valor: n.valor, nota: n.numero, aVista: !n.parcelas.length,
+      venc: n.parcelas.length ? n.parcelas.map((p) => p.vencimento.slice(8, 10) + "/" + p.vencimento.slice(5, 7)).join(", ") : (n.formas[0] ?? "À vista"),
+    });
+    // Parcelas: no dia em que serão pagas, na semana anterior (bloco "Vence na semana seguinte")
+    for (const p of n.parcelas) {
+      const pagar = proximoDiaUtil(p.vencimento);
+      const w = pegar(mais(segundaDe(pagar), -7));
+      w.vence[diasEntre(mais(w.segunda, 7), pagar)]?.itens.push({ fornecedor: nome, valor: p.valor, nota: n.numero });
+    }
+  }
+  return semanas.sort((a, b) => a.segunda.localeCompare(b.segunda));
+}

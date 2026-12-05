@@ -47,7 +47,12 @@ export function conferir(n: NotaConferir, boletos: BoletoConferir[], compras: Co
     return { como: "valor", texto: "Lançada em Boletos (conferida pelo valor)" };
   }
   // 4) Anotada na aba SEMANA (compras do dia) com o mesmo valor, perto da emissão
-  const c = n.emissao ? compras.find((x) => mesmoFornecedor(n, x.fornecedor) && Math.abs(x.valor - n.valor) <= 1 && dias(x.data, n.emissao) <= 10) : undefined;
+  const c = naSemana(n, compras);
   if (c) return { como: "semana", texto: `Consta nas compras do dia ${c.data.slice(8, 10)}/${c.data.slice(5, 7)} (aba SEMANA)` };
   return null;
+}
+
+/** A nota está anotada na aba SEMANA da planilha (mesmo fornecedor, mesmo valor, até 10 dias da emissão)? */
+export function naSemana(n: NotaConferir, compras: CompraConferir[]): CompraConferir | undefined {
+  return n.emissao ? compras.find((x) => mesmoFornecedor(n, x.fornecedor) && Math.abs(x.valor - n.valor) <= 1 && dias(x.data, n.emissao) <= 10) : undefined;
 }

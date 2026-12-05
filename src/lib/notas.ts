@@ -6,7 +6,7 @@ import { conferir, type Achado, type NotaConferir } from "@/lib/conferirNotas";
 import { somarDias } from "@/lib/datas";
 import type { Parcela } from "@/lib/nfe";
 
-export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean };
+export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null };
 
 /** Notas desde `desde` (mais as pendentes antigas). Com `ate`, só as emitidas entre `desde` e `ate` (filtro por mês). */
 export async function carregarNotas(lojaId: string, desde: string, ate?: string): Promise<{ notas: NotaTela[]; fornecedores: string[]; erro: string | null }> {
@@ -30,7 +30,7 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
       chave: String(r.chave), numero: String(r.numero), emissao: String(r.emissao ?? ""), emitente: String(r.emitente), fantasia: String(r.fantasia ?? ""),
       nome: nomePor.get(String(r.cnpj_emitente)) ?? null, valor: Number(r.valor), parcelas: (r.parcelas ?? []) as Parcela[], situacao: r.situacao,
     };
-    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado: conferir(n, boletos, compras), criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false };
+    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado: conferir(n, boletos, compras), criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false, conferidaEm: r.conferida_em ? String(r.conferida_em) : null };
   });
   const fornecedores = [...new Set([...boletos.map((b) => b.fornecedor.toUpperCase().replace(/\s*\(.*$/, "").trim()), ...nomePor.values()])].filter(Boolean).sort();
   return { notas, fornecedores, erro: null };
