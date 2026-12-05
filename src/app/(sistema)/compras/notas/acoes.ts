@@ -71,26 +71,53 @@ export async function nomearFornecedor(cnpj: string, nome: string): Promise<Resp
   return { ok: true, texto: "Nome salvo." };
 }
 
+type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
+
+/** Lança as parcelas de uma nota em Boletos. Devolve quantas parcelas entraram, ou o motivo de não lançar. */
+async function lancarUma(supabase: Supa, lojaId: string, chave: string): Promise<{ parcelas: number } | { motivo: string }> {
+  const { data: n, error } = await supabase.from("notas_fiscais").select("*").eq("loja_id", lojaId).eq("chave", chave).maybeSingle();
+  if (error || !n) return { motivo: error ? erroTabela(error.message) : "Nota não encontrada." };
+  if (n.cancelada) return { motivo: "Nota cancelada pelo fornecedor." };
+  const parcelas = (n.parcelas ?? []) as Parcela[];
+  if (!parcelas.length) return { motivo: "Essa nota não traz vencimento: lance em Boletos à mão." };
+  const { data: ja } = await supabase.from("boletos").select("id").eq("loja_id", lojaId).eq("documento", n.numero).limit(1);
+  if (ja?.length) return { motivo: "Já existe boleto com o número dessa nota." };
+  const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", lojaId).eq("cnpj", n.cnpj_emitente).maybeSingle();
+  const fornecedor = String(nome?.nome ?? n.fantasia ?? n.emitente).toUpperCase();
+  const { error: e2 } = await supabase.from("boletos").insert(parcelas.map((p, i) => ({
+    loja_id: lojaId, fornecedor, documento: n.numero, vencimento: p.vencimento, valor: p.valor, forma: "Boleto",
+    observacao: `NF-e ${n.numero}${parcelas.length > 1 ? `, parcela ${i + 1}/${parcelas.length}` : ""} (lançada pelo XML)`,
+  })));
+  if (e2) return { motivo: "Não foi possível lançar: " + e2.message };
+  await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: new Date().toISOString() }).eq("loja_id", lojaId).eq("chave", chave);
+  return { parcelas: parcelas.length };
+}
+
 /** Lança as parcelas da nota em Boletos (só se ainda não houver boleto com o número dessa nota). */
 export async function lancarEmBoletos(chave: string): Promise<Resposta> {
   const l = await loja();
   if (!l) return { ok: false, texto: "Faça login novamente." };
-  const supabase = await supabaseServidor();
-  const { data: n, error } = await supabase.from("notas_fiscais").select("*").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
-  if (error || !n) return { ok: false, texto: error ? erroTabela(error.message) : "Nota não encontrada." };
-  const parcelas = (n.parcelas ?? []) as Parcela[];
-  if (!parcelas.length) return { ok: false, texto: "Essa nota não traz vencimento: lance em Boletos à mão." };
-  const { data: ja } = await supabase.from("boletos").select("id").eq("loja_id", l.id).eq("documento", n.numero).limit(1);
-  if (ja?.length) return { ok: false, texto: "Já existe boleto com o número dessa nota." };
-  const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", l.id).eq("cnpj", n.cnpj_emitente).maybeSingle();
-  const fornecedor = String(nome?.nome ?? n.fantasia ?? n.emitente).toUpperCase();
-  const { error: e2 } = await supabase.from("boletos").insert(parcelas.map((p, i) => ({
-    loja_id: l.id, fornecedor, documento: n.numero, vencimento: p.vencimento, valor: p.valor, forma: "Boleto",
-    observacao: `NF-e ${n.numero}${parcelas.length > 1 ? `, parcela ${i + 1}/${parcelas.length}` : ""} (lançada pelo XML)`,
-  })));
-  if (e2) return { ok: false, texto: "Não foi possível lançar: " + e2.message };
-  await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: new Date().toISOString() }).eq("loja_id", l.id).eq("chave", chave);
+  const r = await lancarUma(await supabaseServidor(), l.id, chave);
+  if ("motivo" in r) return { ok: false, texto: r.motivo };
   revalidatePath("/boletos");
   atualizar();
-  return { ok: true, texto: `${parcelas.length} parcela${parcelas.length > 1 ? "s lançadas" : " lançada"} em Boletos.` };
+  return { ok: true, texto: `${r.parcelas} parcela${r.parcelas > 1 ? "s lançadas" : " lançada"} em Boletos.` };
+}
+
+/** Lança de uma vez todas as notas escolhidas (as do mês que ainda não aparecem em Boletos nem na aba SEMANA). */
+export async function lancarTodasEmBoletos(chaves: string[]): Promise<Resposta> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  const lista = [...new Set(chaves)].filter((c) => /^\d{44}$/.test(c)).slice(0, 300);
+  if (!lista.length) return { ok: false, texto: "Nenhuma nota para lançar." };
+  const supabase = await supabaseServidor();
+  let notas = 0, parcelas = 0, puladas = 0;
+  for (const c of lista) {
+    const r = await lancarUma(supabase, l.id, c);
+    if ("motivo" in r) puladas++; else { notas++; parcelas += r.parcelas; }
+  }
+  revalidatePath("/boletos");
+  atualizar();
+  if (!notas) return { ok: false, texto: "Nenhuma nota foi lançada (já estavam em Boletos ou não têm vencimento)." };
+  return { ok: true, texto: `${notas} nota${notas > 1 ? "s" : ""} lançada${notas > 1 ? "s" : ""} em Boletos (${parcelas} parcela${parcelas > 1 ? "s" : ""})${puladas ? ` · ${puladas} pulada${puladas > 1 ? "s" : ""} (já lançada ou sem vencimento)` : ""}.` };
 }

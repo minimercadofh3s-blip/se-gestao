@@ -1,7 +1,7 @@
 "use client";
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useTransition } from "react";
-import { enviarXml, lancarEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
+import { enviarXml, lancarEmBoletos, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
 
@@ -84,5 +84,23 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
       )}
       <Msg r={r} />
     </div>
+  );
+}
+
+/** Botão "Lançar todas em Boletos" do mês: lança as notas com boleto que ainda não aparecem lançadas. */
+export function LancarTodas({ chaves, valor, vencidas, mes }: { chaves: string[]; valor: number; vencidas: number; mes: string }) {
+  const [r, setR] = useState<Resposta | null>(null);
+  const [rodando, iniciar] = useTransition();
+  if (!chaves.length) return null;
+  const pergunta = `Lançar ${chaves.length} nota${chaves.length > 1 ? "s" : ""} de ${mes} em Boletos (${brl(valor)})?`
+    + (vencidas ? `\n\nAtenção: ${vencidas} parcela${vencidas > 1 ? "s já venceram e vão" : " já venceu e vai"} aparecer como atrasada${vencidas > 1 ? "s" : ""}. Se já foram pagas, marque como pagas em Boletos.` : "")
+    + "\n\nNotas sem vencimento (à vista) ficam de fora.";
+  return (
+    <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <button className="btn" disabled={rodando} onClick={() => { if (confirm(pergunta)) iniciar(async () => setR(await lancarTodasEmBoletos(chaves))); }}>
+        {rodando ? "Lançando…" : `Lançar todas em Boletos (${chaves.length})`}
+      </button>
+      <Msg r={r} />
+    </span>
   );
 }

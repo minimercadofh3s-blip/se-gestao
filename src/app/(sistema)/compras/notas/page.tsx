@@ -2,7 +2,7 @@
 // É uma visão de gestão: não dá entrada em estoque (isso continua no sistema de caixa).
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CartaoNota, EnviarXml, type NotaCartao } from "@/components/NotasFiscais";
+import { CartaoNota, EnviarXml, LancarTodas, type NotaCartao } from "@/components/NotasFiscais";
 import { CartaoReceita, type CertTela } from "@/components/BuscaReceita";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { Kpi } from "@/components/ui";
@@ -54,6 +54,9 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
     const x = m.get(k) ?? { qtd: 0, valor: 0 };
     x.qtd++; x.valor += n.valor; m.set(k, x); return m;
   }, new Map<string, { qtd: number; valor: number }>())].sort((a, b) => b[1].valor - a[1].valor) : [];
+  // Para o "Lançar todas": notas do mês com boleto, ainda não lançadas, não canceladas e não marcadas como não recebidas
+  const paraLancar = doMes ? abertasVis.filter((n) => n.parcelas.length) : [];
+  const vencidas = paraLancar.reduce((t, n) => t + n.parcelas.filter((p) => p.vencimento < hoje).length, 0);
   const receita = await situacaoReceita(sessao.loja.id, ["dono", "gerente"].includes(sessao.loja.papel));
 
   return (
@@ -78,6 +81,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
         {doMes && (
           <div className="cb" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", paddingBottom: 0 }}>
             <SeletorMes meses={opcoes} atual={mes} base="/compras/notas?ver=mes&mes=" />
+            <LancarTodas chaves={paraLancar.map((n) => n.chave)} valor={soma(paraLancar.map((n) => n.valor))} vencidas={vencidas} mes={rotuloMes} />
             <span className="sub2">{validas.length} nota{validas.length === 1 ? "" : "s"} · {brl(soma(validas.map((n) => n.valor)))}{cartoes.length > validas.length ? ` · ${cartoes.length - validas.length} cancelada${cartoes.length - validas.length > 1 ? "s" : ""}` : ""}</span>
           </div>
         )}
