@@ -11,6 +11,7 @@ import { hojeISO, nomeMes, somarDias } from "@/lib/datas";
 import { SeletorMes } from "@/components/SeletorMes";
 import { lojaAtual } from "@/lib/dados";
 import { carregarNotas, diasDesde, mesesComNotas, precisaAtencao, type NotaTela } from "@/lib/notas";
+import { ehBonificacao } from "@/lib/conferirNotas";
 
 export default async function NotasFiscais({ searchParams }: PageProps<"/compras/notas">) {
   const sessao = await lojaAtual();
@@ -25,8 +26,8 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
     prazo: n.prazo ?? null, vencSugerido: n.vencSugerido ?? null, desconto: n.desconto,
     chegouEm: n.situacao === "chegou" && n.conferidaEm ? new Date(Date.parse(n.conferidaEm) - 3 * 3600_000).toISOString().slice(0, 10) : null,
   });
-  /** O que a nota vale de fato: valor da nota menos o desconto do fornecedor no boleto. */
-  const vale = (n: NotaCartao) => n.valor - (n.desconto ?? 0);
+  /** O que a nota vale de fato: valor da nota menos o desconto do fornecedor no boleto (bonificação não custa nada). */
+  const vale = (n: NotaCartao) => (ehBonificacao(n) ? 0 : n.valor - (n.desconto ?? 0));
   const emAberto = (n: NotaCartao) => precisaAtencao(n);
 
   // Pendentes (últimos 60 dias + antigas sem conferir): sempre, para o número da aba

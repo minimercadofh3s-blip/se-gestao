@@ -8,6 +8,8 @@ import { hojeISO } from "@/lib/datas";
 import { lancarNota } from "@/lib/lancarNota";
 import { mesmoFornecedor } from "@/lib/conferirNotas";
 
+type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
+
 export type Resposta = { ok: boolean; texto: string };
 const MAX = 2 * 1024 * 1024;
 const erroTabela = (m: string) => (/notas_fiscais|fornecedores_cnpj|bucket|schema cache|not find|not found/i.test(m) ? "Falta criar as notas fiscais no Supabase (etapa 11)." : m);
@@ -180,6 +182,19 @@ export async function ajustarBoletosDaNota(chave: string, mudanca: {
   return { ok: true, texto: "Boletos ajustados." };
 }
 
+/** Tira de Boletos as parcelas em aberto que o site lançou para essa nota (os boletos da planilha não são apagados). */
+async function tirarBoletosDoSite(supabase: Supa, lojaId: string, n: { numero: unknown; cnpj_emitente: unknown; fantasia: unknown; emitente: unknown }, chave: string): Promise<number> {
+  const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", lojaId).eq("cnpj", n.cnpj_emitente).maybeSingle();
+  const conf = { chave, numero: String(n.numero), emissao: "", emitente: String(n.emitente), fantasia: String(n.fantasia ?? ""), nome: nome?.nome ? String(nome.nome) : null, valor: 0, parcelas: [], situacao: "pendente" as const };
+  const { data: bs } = await supabase.from("boletos").select("id, fornecedor, observacao").eq("loja_id", lojaId).eq("documento", String(n.numero)).eq("pago", false);
+  const ids = (bs ?? []).filter((b) => String(b.observacao ?? "").startsWith("NF-e") && mesmoFornecedor(conf, String(b.fornecedor))).map((b) => b.id);
+  if (!ids.length) return 0;
+  const { error } = await supabase.from("boletos").delete().eq("loja_id", lojaId).in("id", ids);
+  revalidatePath("/boletos");
+  return error ? 0 : ids.length;
+}
+const tiradosTxt = (k: number) => (k ? ` · ${k} boleto${k > 1 ? "s tirados" : " tirado"} de Boletos` : "");
+
 /** O gestor dá baixa numa nota cancelada (ou desfaz). Ao cancelar, tira de Boletos as parcelas em aberto que o site lançou dessa nota. */
 export async function marcarCancelada(chave: string, cancelar: boolean): Promise<Resposta> {
   const l = await loja();
@@ -189,21 +204,24 @@ export async function marcarCancelada(chave: string, cancelar: boolean): Promise
   if (!n) return { ok: false, texto: "Nota não encontrada." };
   const { error } = await supabase.from("notas_fiscais").update({ cancelada: cancelar }).eq("loja_id", l.id).eq("chave", chave);
   if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };
-  let tirados = 0;
-  if (cancelar) {
-    const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", l.id).eq("cnpj", n.cnpj_emitente).maybeSingle();
-    const conf = { chave, numero: String(n.numero), emissao: "", emitente: String(n.emitente), fantasia: String(n.fantasia ?? ""), nome: nome?.nome ? String(nome.nome) : null, valor: 0, parcelas: [], situacao: "pendente" as const };
-    // Só os boletos em aberto lançados pelo site para esta nota (os da planilha não são apagados)
-    const { data: bs } = await supabase.from("boletos").select("id, fornecedor, observacao").eq("loja_id", l.id).eq("documento", String(n.numero)).eq("pago", false);
-    const ids = (bs ?? []).filter((b) => String(b.observacao ?? "").startsWith("NF-e") && mesmoFornecedor(conf, String(b.fornecedor))).map((b) => b.id);
-    if (ids.length) {
-      const { error: e2 } = await supabase.from("boletos").delete().eq("loja_id", l.id).in("id", ids);
-      if (!e2) tirados = ids.length;
-    }
-    revalidatePath("/boletos");
-  }
+  const tirados = cancelar ? await tirarBoletosDoSite(supabase, l.id, n, chave) : 0;
   atualizar();
-  return { ok: true, texto: cancelar ? `Nota marcada como cancelada${tirados ? ` · ${tirados} boleto${tirados > 1 ? "s tirados" : " tirado"} de Boletos` : ""}.` : "Nota voltou a valer." };
+  return { ok: true, texto: cancelar ? `Nota marcada como cancelada${tiradosTxt(tirados)}.` : "Nota voltou a valer." };
+}
+
+/** Bonificação (mercadoria grátis): a nota não se paga, sai das pendências e não entra em Boletos nem nas compras. */
+export async function marcarBonificacao(chave: string, sim: boolean): Promise<Resposta> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  const supabase = await supabaseServidor();
+  const { data: n } = await supabase.from("notas_fiscais").select("numero, cnpj_emitente, fantasia, emitente, formas").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
+  if (!n) return { ok: false, texto: "Nota não encontrada." };
+  const formas = ((n.formas ?? []) as string[]).filter((f) => f !== "Bonificação");
+  const { error } = await supabase.from("notas_fiscais").update({ formas: sim ? [...formas, "Bonificação"] : formas }).eq("loja_id", l.id).eq("chave", chave);
+  if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };
+  const tirados = sim ? await tirarBoletosDoSite(supabase, l.id, n, chave) : 0;
+  atualizar();
+  return { ok: true, texto: sim ? `Marcada como bonificação (não se paga)${tiradosTxt(tirados)}.` : "Não é mais bonificação." };
 }
 
 /** Itens da nota, lidos do XML guardado (só leitura). */

@@ -43,6 +43,8 @@ export function lerNfe(xml: string): NotaLida | null {
       ...todas(xml, "tPag").map((t) => PAG[t.trim()] ?? "Outros"),
       // indPag 1 = pagamento a prazo (no pagamento ou na identificação da nota); cobr/fat = fatura (cobrança)
       ...(todas(xml, "indPag").some((t) => t.trim() === "1") || /<(?:\w+:)?fat>/.test(xml) ? ["A prazo"] : []),
+      // Bonificação: natureza da operação diz "bonificação" ou todos os itens com CFOP 5910/6910 (remessa em bonificação)
+      ...(/bonifica/i.test(tag(ide, "natOp")) || (todas(xml, "CFOP").length > 0 && todas(xml, "CFOP").every((c) => ["5910", "6910"].includes(c.trim()))) ? ["Bonificação"] : []),
     ])],
   };
 }

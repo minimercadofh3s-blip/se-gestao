@@ -12,7 +12,8 @@ type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 export async function lancarNota(supabase: Supa, lojaId: string, chave: string, vencimentos?: string[], valores?: number[]): Promise<{ parcelas: number } | { motivo: string }> {
   const { data: n, error } = await supabase.from("notas_fiscais").select("*").eq("loja_id", lojaId).eq("chave", chave).maybeSingle();
   if (error || !n) return { motivo: error ? error.message : "Nota não encontrada." };
-  if (n.cancelada) return { motivo: "Nota cancelada pelo fornecedor." };
+  if (n.cancelada) return { motivo: "Nota cancelada." };
+  if (((n.formas ?? []) as string[]).includes("Bonificação")) return { motivo: "Nota de bonificação: não tem boleto." };
   const doXml = (n.parcelas ?? []) as Parcela[];
   const parcelas: Parcela[] = doXml.length ? doXml
     : vencimentos?.length && valores?.length === vencimentos.length ? vencimentos.map((v, i) => ({ numero: String(i + 1), vencimento: v, valor: Math.round(valores[i] * 100) / 100 }))

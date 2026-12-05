@@ -1,9 +1,9 @@
 "use client";
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
-import { notaAVista, precisaAtencao } from "@/lib/conferirNotas";
+import { ehBonificacao, notaAVista, precisaAtencao } from "@/lib/conferirNotas";
 import type { ItemNota } from "@/lib/nfe";
-import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, verItensDaNota, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
+import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, marcarBonificacao, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, verItensDaNota, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
 
@@ -41,6 +41,7 @@ const cnpjTxt = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{
 /** Etiqueta da situação da nota: [classe da etiqueta, texto]. */
 function situacaoDe(n: NotaCartao): [string, string] {
   return n.cancelada ? ["p-mute", "Nota cancelada"]
+    : ehBonificacao(n) ? ["p-ok", "Bonificação · não se paga"]
     : n.achado ? ["p-ok", n.achado]
     : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
     : n.situacao === "chegou" && n.completa === false ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · o boleto entra sozinho quando a Receita mandar a nota completa`]
@@ -52,7 +53,7 @@ function situacaoDe(n: NotaCartao): [string, string] {
 }
 /** Etiqueta curta, para a lista e a grade pequena. */
 function situacaoCurta(n: NotaCartao, mini = false): string {
-  return n.cancelada ? "Cancelada" : n.achado ? "Lançada" : n.situacao === "nao_recebida" ? "Não recebida"
+  return n.cancelada ? "Cancelada" : ehBonificacao(n) ? "Bonificação" : n.achado ? "Lançada" : n.situacao === "nao_recebida" ? "Não recebida"
     : n.situacao === "chegou" && n.completa === false ? "Chegou · aguarda nota" : n.situacao === "chegou" && notaAVista(n) ? "Chegou · à vista" : n.situacao === "chegou" && !n.parcelas.length ? "Falta vencimento" : n.situacao === "chegou" ? "Falta boleto" : n.dias <= 1 ? "Chegou?" : mini ? `Sem lançar · ${n.dias}d` : `${n.dias} dias sem lançar`;
 }
 const tituloDe = (n: NotaCartao) => n.nome ?? (n.fantasia || n.emitente);
@@ -72,9 +73,9 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   const fazer = (f: () => Promise<Resposta>) => iniciar(async () => setR(await f()));
   const [data, setData] = useState<string | null>(null); // escolhendo a data do "Chegou"
   // Só lança junto quando a nota tem boleto, ainda não chegou e não aparece lançada em lugar nenhum
-  const vaiLancar = n.parcelas.length > 0 && n.situacao === "pendente" && !n.achado && !n.cancelada;
+  const vaiLancar = n.parcelas.length > 0 && n.situacao === "pendente" && !n.achado && !n.cancelada && !ehBonificacao(n);
   // Nota completa sem duplicatas no XML (o fornecedor não informou o vencimento): deixa informar na mão
-  const semVencimento = !n.parcelas.length && !notaAVista(n) && !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
+  const semVencimento = !n.parcelas.length && !notaAVista(n) && !ehBonificacao(n) && !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
   const [venc, setVenc] = useState<string[] | null>(null); // escolhendo a condição de pagamento (datas das parcelas)
   const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
@@ -129,7 +130,7 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
         </div>
       )}
       {venc !== null && <EscolherCondicao chave={n.chave} valor={n.valor} emissao={n.emissao} inicio={venc} sugestao={n.vencSugerido ? { data: n.vencSugerido, prazo: n.prazo ?? 0 } : null} fechar={(x) => { setVenc(null); if (x) setR(x); }} />}
-      {!n.achado && !n.cancelada && data === null && (
+      {!n.achado && !n.cancelada && !ehBonificacao(n) && data === null && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {n.situacao !== "chegou" && n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => setData(hojeSP())}>✓ Chegou</button>}
           {n.situacao === "chegou" && <button className="btn-sec" disabled={rodando} onClick={() => setData(n.chegouEm ?? hojeSP())}>Mudar data</button>}
@@ -138,6 +139,13 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
           {n.situacao !== "pendente" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "pendente"))}>Desfazer</button>}
           <button className="btn-sec" disabled={rodando} style={{ color: "var(--bad)" }}
             onClick={() => { if (confirm(`Dar baixa na NF ${n.numero} como CANCELADA? Ela sai das pendências e não entra em Compras nem em Boletos.`)) fazer(() => marcarCancelada(n.chave, true)); }}>Nota cancelada</button>
+          <button className="btn-sec" disabled={rodando}
+            onClick={() => { if (confirm(`A NF ${n.numero} é BONIFICAÇÃO (mercadoria grátis, não se paga)? Ela sai das pendências e não entra em Boletos nem nas compras.`)) fazer(() => marcarBonificacao(n.chave, true)); }}>🎁 Bonificação</button>
+        </div>
+      )}
+      {ehBonificacao(n) && !n.cancelada && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarBonificacao(n.chave, false))}>Não é bonificação</button>
         </div>
       )}
       {n.cancelada && (
