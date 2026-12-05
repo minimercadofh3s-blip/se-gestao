@@ -259,34 +259,59 @@ const numeroDe = (n: NotaCartao) => Number(n.numero).toLocaleString("pt-BR");
 export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fechar }: {
   chave: string; valor: number; emissao: string; inicio: string[]; sugestao: { data: string; prazo: number } | null; fechar: (r: Resposta | null) => void;
 }) {
-  const [venc, setVenc] = useState<string[]>(inicio);
+  const txt = (v: number) => v.toFixed(2).replace(".", ",");
+  const num = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
+  /** Divide o total igual entre n parcelas (centavos que sobram na última). */
+  const iguais = (n: number) => { const c = Math.floor((valor / n) * 100) / 100; return Array.from({ length: n }, (_, i) => txt(i === n - 1 ? Math.round((valor - c * (n - 1)) * 100) / 100 : c)); };
+  const [linhas, setLinhas] = useState<{ venc: string; valor: string }[]>(
+    (inicio.length ? inicio : [""]).map((v, i, a) => ({ venc: v, valor: iguais(a.length)[i] })));
   const [rodando, iniciar] = useTransition();
   const fazer = (f: () => Promise<Resposta>) => iniciar(async () => fechar(await f()));
-  const linhas = venc.length ? venc : [""];
+  const soma = linhas.reduce((t, l) => t + (num(l.valor) || 0), 0);
+  /** Mudou o valor de uma parcela que não é a última: a última se ajusta para fechar o valor da nota. */
+  const mudarValor = (i: number, t: string) => setLinhas(linhas.map((x, k) => {
+    if (k === i) return { ...x, valor: t };
+    if (linhas.length > 1 && i < linhas.length - 1 && k === linhas.length - 1) {
+      const outras = linhas.reduce((tot, y, j) => tot + (j === linhas.length - 1 ? 0 : (j === i ? num(t) : num(y.valor)) || 0), 0);
+      const resto = Math.round((valor - outras) * 100) / 100;
+      return { ...x, valor: resto > 0 ? txt(resto) : x.valor };
+    }
+    return x;
+  }));
+  const usar = (datas: string[]) => setLinhas(datas.map((v, i) => ({ venc: v, valor: iguais(datas.length)[i] })));
+  const campo = { minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" } as const;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, background: "#fff7ed", borderRadius: 10, padding: 10 }}>
       <b style={{ fontSize: 13 }}>Condição de pagamento · {brl(valor)}</b>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {CONDICOES.map((c) => {
           const datas = c.dias.map((d) => maisDias(emissao, d));
-          const on = datas.join() === [...venc].sort().join();
-          return <button key={c.rotulo} type="button" className={on ? "btn" : "btn-sec"} style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setVenc(datas)}>{c.rotulo}</button>;
+          const on = datas.join() === linhas.map((l) => l.venc).join();
+          return <button key={c.rotulo} type="button" className={on ? "btn" : "btn-sec"} style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => usar(datas)}>{c.rotulo}</button>;
         })}
         <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} disabled={rodando} onClick={() => fazer(() => marcarAVista(chave))}>À vista</button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {linhas.map((v, i) => (
+        <span className="sub2" style={{ fontSize: 12 }}>Vencimento e valor de cada boleto. Se um boleto for mais caro, mude o valor: a última parcela se ajusta sozinha.</span>
+        {linhas.map((l, i) => (
           <span key={i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12.5, minWidth: 70 }}>{linhas.length > 1 ? `Parcela ${i + 1}` : "Vencimento"}</span>
-            <input type="date" value={v} onChange={(e) => setVenc(Object.assign([...linhas], { [i]: e.target.value }))}
-              style={{ minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" }} />
-            {venc.length > 0 && <span className="sub2" style={{ fontSize: 12 }}>{brl(valor / venc.length)}</span>}
+            <span style={{ fontSize: 12.5, minWidth: 22, fontWeight: 600 }}>{i + 1}ª</span>
+            <input type="date" value={l.venc} aria-label={`Vencimento da parcela ${i + 1}`} onChange={(e) => setLinhas(linhas.map((x, k) => (k === i ? { ...x, venc: e.target.value } : x)))} style={{ ...campo, width: 138, padding: "3px 6px" }} />
+            <input inputMode="decimal" value={l.valor} aria-label={`Valor da parcela ${i + 1}`} onChange={(e) => mudarValor(i, e.target.value)} style={{ ...campo, width: 78, padding: "3px 6px" }} />
           </span>
         ))}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }}
+            onClick={() => { const ult = linhas.at(-1)!.venc; setLinhas([...linhas, { venc: ult ? maisDias(ult, 7) : "", valor: "" }]); }}>+ Parcela</button>
+          {linhas.length > 1 && <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setLinhas(linhas.slice(0, -1))}>− Parcela</button>}
+          <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setLinhas(linhas.map((l, i) => ({ ...l, valor: iguais(linhas.length)[i] })))}>Dividir igual</button>
+        </div>
+        {Math.abs(soma - valor) > 0.05 && <span style={{ fontSize: 12, color: "var(--bad)", fontWeight: 600 }}>Soma das parcelas {brl(soma)} · valor da nota {brl(valor)}</span>}
       </div>
-      {sugestao && venc.length === 1 && venc[0] === sugestao.data && <span className="sub2" style={{ fontSize: 12 }}>Sugestão pelo prazo de costume desse fornecedor ({sugestao.prazo} dias). Confira no boleto.</span>}
+      {sugestao && linhas.length === 1 && linhas[0].venc === sugestao.data && <span className="sub2" style={{ fontSize: 12 }}>Sugestão pelo prazo de costume desse fornecedor ({sugestao.prazo} dias). Confira no boleto.</span>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <button className="btn" disabled={rodando || !venc.length || venc.some((v) => !v)} onClick={() => fazer(() => lancarComVencimentos(chave, venc))}>Lançar em Boletos</button>
+        <button className="btn" disabled={rodando || linhas.some((l) => !l.venc || !(num(l.valor) > 0))}
+          onClick={() => fazer(() => lancarComVencimentos(chave, linhas.map((l) => l.venc), linhas.map((l) => num(l.valor))))}>Lançar em Boletos</button>
         <button className="btn-sec" disabled={rodando} onClick={() => fechar(null)}>Cancelar</button>
       </div>
     </div>

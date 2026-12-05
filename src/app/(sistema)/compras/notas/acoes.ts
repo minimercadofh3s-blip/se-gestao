@@ -118,16 +118,16 @@ export async function lancarTodasEmBoletos(chaves: string[]): Promise<Resposta> 
 }
 
 /** Nota sem vencimento no XML: o gestor escolhe a condição (ex.: 28 dias, 14/28) e o site lança as parcelas. */
-export async function lancarComVencimentos(chave: string, vencimentos: string[]): Promise<Resposta> {
+export async function lancarComVencimentos(chave: string, vencimentos: string[], valores?: number[]): Promise<Resposta> {
   const l = await loja();
   if (!l) return { ok: false, texto: "Faça login novamente." };
-  const datas = [...new Set(vencimentos)].filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(0, 12);
-  if (!datas.length) return { ok: false, texto: "Escolha a data de vencimento." };
-  const r = await lancarNota(await supabaseServidor(), l.id, chave, datas);
+  if (!vencimentos.length || vencimentos.length > 12 || vencimentos.some((v) => !/^\d{4}-\d{2}-\d{2}$/.test(v))) return { ok: false, texto: "Escolha as datas de vencimento." };
+  if (valores && (valores.length !== vencimentos.length || valores.some((v) => !(v > 0)))) return { ok: false, texto: "Confira o valor de cada parcela." };
+  const r = await lancarNota(await supabaseServidor(), l.id, chave, vencimentos, valores);
   if ("motivo" in r) return { ok: false, texto: r.motivo };
   revalidatePath("/boletos");
   atualizar();
-  return { ok: true, texto: r.parcelas === 1 ? `Boleto lançado para ${datas[0].slice(8, 10)}/${datas[0].slice(5, 7)}.` : `${r.parcelas} parcelas lançadas em Boletos.` };
+  return { ok: true, texto: r.parcelas === 1 ? `Boleto lançado para ${vencimentos[0].slice(8, 10)}/${vencimentos[0].slice(5, 7)}.` : `${r.parcelas} parcelas lançadas em Boletos.` };
 }
 
 /** O gestor diz que a nota foi paga à vista (dinheiro, Pix...): não pede mais vencimento. */

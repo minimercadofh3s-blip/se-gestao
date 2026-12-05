@@ -22,6 +22,19 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
   const num = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
   const soma = bols.reduce((t, b) => t + (num(b.valorTxt) || 0), 0);
 
+  /** Mudou o valor de uma parcela: a última parcela em aberto se ajusta para fechar o valor da nota. */
+  const mudarValor = (i: number, t: string) => {
+    const ult = bols.map((b, k) => (b.pago ? -1 : k)).filter((k) => k >= 0).at(-1) ?? -1;
+    setBols(bols.map((x, k) => {
+      if (k === i) return { ...x, valorTxt: t };
+      if (k === ult && i !== ult) {
+        const outras = bols.reduce((tot, y, j) => tot + (j === ult ? 0 : (j === i ? num(t) : num(y.valorTxt)) || 0), 0);
+        const resto = Math.round((c.valor - outras) * 100) / 100;
+        return resto > 0 ? { ...x, valorTxt: txt(resto) } : x;
+      }
+      return x;
+    }));
+  };
   const salvar = () => iniciar(async () => {
     const partes: string[] = [];
     let ok = true;
@@ -58,12 +71,12 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
 
           {bols.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <b style={{ fontSize: 13 }}>{bols.length > 1 ? "Parcelas (vencimento e valor)" : "Boleto (vencimento e valor)"}</b>
+              <b style={{ fontSize: 13 }}>{bols.length > 1 ? "Parcelas (vencimento e valor · a última se ajusta sozinha)" : "Boleto (vencimento e valor)"}</b>
               {bols.map((b, i) => (
                 <span key={b.id ?? "novo" + i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                   <span style={{ fontSize: 12.5, minWidth: 22, fontWeight: 600 }} title={`Parcela ${i + 1}`}>{i + 1}ª</span>
                   <input type="date" value={b.vencimento} disabled={b.pago} onChange={(e) => setBols(bols.map((x, k) => (k === i ? { ...x, vencimento: e.target.value } : x)))} style={campo} />
-                  <input inputMode="decimal" value={b.valorTxt} disabled={b.pago} aria-label="Valor" onChange={(e) => setBols(bols.map((x, k) => (k === i ? { ...x, valorTxt: e.target.value } : x)))} style={{ ...campo, width: 84 }} />
+                  <input inputMode="decimal" value={b.valorTxt} disabled={b.pago} aria-label="Valor" onChange={(e) => mudarValor(i, e.target.value)} style={{ ...campo, width: 84 }} />
                   {b.pago ? <span className="pill p-ok">pago</span>
                     : bols.length > 1 && <button type="button" className="btn-sec" aria-label={`Tirar parcela ${i + 1}`} style={{ minHeight: 32, padding: "2px 8px" }}
                         onClick={() => { if (!b.id || confirm(`Tirar a parcela ${i + 1} (${b.valorTxt}) de Boletos?`)) { if (b.id) setRemovidos([...removidos, b.id]); setBols(bols.filter((_, k) => k !== i)); } }}>✕</button>}

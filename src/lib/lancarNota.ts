@@ -9,12 +9,14 @@ type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 
 /** Lança as parcelas de uma nota em Boletos. Devolve quantas parcelas entraram, ou o motivo de não lançar. */
 /** `vencimentos`: para nota que não traz as duplicatas no XML, divide o valor total em parcelas iguais nessas datas. */
-export async function lancarNota(supabase: Supa, lojaId: string, chave: string, vencimentos?: string[]): Promise<{ parcelas: number } | { motivo: string }> {
+export async function lancarNota(supabase: Supa, lojaId: string, chave: string, vencimentos?: string[], valores?: number[]): Promise<{ parcelas: number } | { motivo: string }> {
   const { data: n, error } = await supabase.from("notas_fiscais").select("*").eq("loja_id", lojaId).eq("chave", chave).maybeSingle();
   if (error || !n) return { motivo: error ? error.message : "Nota não encontrada." };
   if (n.cancelada) return { motivo: "Nota cancelada pelo fornecedor." };
   const doXml = (n.parcelas ?? []) as Parcela[];
-  const parcelas: Parcela[] = doXml.length ? doXml : vencimentos?.length ? dividir(Number(n.valor), vencimentos) : [];
+  const parcelas: Parcela[] = doXml.length ? doXml
+    : vencimentos?.length && valores?.length === vencimentos.length ? vencimentos.map((v, i) => ({ numero: String(i + 1), vencimento: v, valor: Math.round(valores[i] * 100) / 100 }))
+    : vencimentos?.length ? dividir(Number(n.valor), vencimentos) : [];
   if (!parcelas.length) return { motivo: "Essa nota não traz vencimento: lance em Boletos à mão." };
   const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", lojaId).eq("cnpj", n.cnpj_emitente).maybeSingle();
   const fornecedor = String(nome?.nome ?? n.fantasia ?? n.emitente).toUpperCase();
