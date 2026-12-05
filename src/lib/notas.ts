@@ -5,6 +5,7 @@ import { semanasDeCompras } from "@/lib/planilhas/semanaCompras";
 import { conferir, type Achado, type NotaConferir } from "@/lib/conferirNotas";
 import { somarDias } from "@/lib/datas";
 import type { Parcela } from "@/lib/nfe";
+import { lancarNota } from "@/lib/lancarNota";
 
 export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null };
 
@@ -44,6 +45,13 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
   for (const x of notas) if (!x.nome && aprendidos.has(x.cnpj)) { x.nome = aprendidos.get(x.cnpj)!; if (!x.achado) x.achado = conferir(x, boletos, compras); }
   if (aprendidos.size) {
     await supabase.from("fornecedores_cnpj").upsert([...aprendidos].filter(([c]) => /^\d{11,14}$/.test(c)).map(([cnpj, nome]) => ({ loja_id: lojaId, cnpj, nome })), { onConflict: "loja_id,cnpj", ignoreDuplicates: true });
+  }
+  // Nota que já chegou, tem boleto e ainda não aparece em Boletos: lança sozinha (ex.: "Chegou" dado antes da nota completa)
+  for (const x of notas) {
+    if (x.situacao === "chegou" && x.completa && x.parcelas.length && !x.cancelada && !x.achado) {
+      const r = await lancarNota(supabase, lojaId, x.chave).catch(() => null);
+      if (r && "parcelas" in r) x.achado = { como: "numero", texto: `Lançada em Boletos (${r.parcelas === 1 ? "1 parcela" : r.parcelas + " parcelas"}, ao confirmar a chegada)` };
+    }
   }
   const fornecedores = [...new Set([...boletos.map((b) => b.fornecedor.toUpperCase().replace(/\s*\(.*$/, "").trim()), ...nomePor.values()])].filter(Boolean).sort();
   return { notas, fornecedores, erro: null };
