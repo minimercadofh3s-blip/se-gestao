@@ -195,7 +195,14 @@ async function espelhar(supabase: Supa, lojaId: string, chaves: string[]): Promi
         }
       }
     }
-    for (const x of d.base) {
+    // A BASE DE NOTAS já tem essa nota lançada à mão (mesmo número e fornecedor)? Então não escreve de novo.
+    const chaveNome = chaveFornecedor(d.nome);
+    const jaNaBase = [...bases.values()].some((b) => b.linhas.some((l, r) => {
+      if (r === 0 || String(l?.[8] ?? "").includes(MARCA_BASE) || String(l?.[2] ?? "").replace(/\D/g, "") !== d.numero) return false;
+      const f = chaveFornecedor(String(l?.[1] ?? "").replace(/\(.*?\)/g, ""));
+      return f.length > 0 && (f === chaveNome || f.startsWith(chaveNome) || chaveNome.startsWith(f));
+    }));
+    for (const x of jaNaBase ? [] : d.base) {
       if (!bases.has(x.mes)) { avisos.push(`falta ligar a planilha de Compras de ${x.mes.slice(5)}/${x.mes.slice(0, 4)} (boleto da NF ${d.numero})`); continue; }
       acrescentar.set(x.mes, [...(acrescentar.get(x.mes) ?? []), x.linha]);
     }

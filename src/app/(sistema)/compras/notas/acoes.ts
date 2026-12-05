@@ -130,6 +130,19 @@ export async function lancarTodasEmBoletos(chaves: string[]): Promise<Resposta> 
   return { ok: true, texto: `${notas} nota${notas > 1 ? "s" : ""} lançada${notas > 1 ? "s" : ""} em Boletos (${parcelas} parcela${parcelas > 1 ? "s" : ""})${puladas ? ` · ${puladas} pulada${puladas > 1 ? "s" : ""} (já lançada ou sem vencimento)` : ""}${pl}.` };
 }
 
+/** Manda para a planilha de Compras (BASE DE NOTAS e aba SEMANA) as notas lançadas no site antes do espelho existir.
+ *  Pode rodar de novo sem duplicar: o site troca só o que ele mesmo escreveu e não repete o que já foi lançado à mão. */
+export async function enviarParaPlanilha(chaves: string[]): Promise<Resposta> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  const lista = [...new Set(chaves)].filter((c) => /^\d{44}$/.test(c)).slice(0, 300);
+  if (!lista.length) return { ok: false, texto: "Nenhuma nota para enviar." };
+  const t = await espelharNotas(await supabaseServidor(), l.id, lista);
+  revalidatePath("/compras");
+  atualizar();
+  return { ok: !t.startsWith("planilha não"), texto: t ? t[0].toUpperCase() + t.slice(1) + "." : "Nada a enviar: essas notas já estão na planilha." };
+}
+
 /** Nota sem vencimento no XML: o gestor escolhe a condição (ex.: 28 dias, 14/28) e o site lança as parcelas. */
 export async function lancarComVencimentos(chave: string, vencimentos: string[], valores?: number[]): Promise<Resposta> {
   const l = await loja();

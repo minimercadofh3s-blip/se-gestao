@@ -3,7 +3,7 @@
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { ehBonificacao, ehRemessa, notaAVista, precisaAtencao, semCusto } from "@/lib/conferirNotas";
 import type { ItemNota } from "@/lib/nfe";
-import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, marcarBonificacao, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, verItensDaNota, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
+import { enviarXml, lancarComVencimentos, lancarEmBoletos, enviarParaPlanilha, marcarAVista, marcarBonificacao, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, verItensDaNota, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
 
@@ -171,6 +171,22 @@ export function LancarTodas({ chaves, valor, vencidas, mes }: { chaves: string[]
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
       <button className="btn" disabled={rodando} onClick={() => { if (confirm(pergunta)) iniciar(async () => setR(await lancarTodasEmBoletos(chaves))); }}>
         {rodando ? "Lançando…" : `Lançar todas em Boletos (${chaves.length})`}
+      </button>
+      <Msg r={r} />
+    </span>
+  );
+}
+
+/** "Enviar para a planilha": as notas que chegaram no mês vão para a BASE DE NOTAS e a aba SEMANA (sem duplicar). */
+export function EnviarParaPlanilha({ chaves, mes }: { chaves: string[]; mes: string }) {
+  const [r, setR] = useState<Resposta | null>(null);
+  const [rodando, iniciar] = useTransition();
+  if (!chaves.length) return null;
+  const pergunta = `Conferir as ${chaves.length} nota${chaves.length > 1 ? "s" : ""} de ${mes} que chegaram e mandar para a planilha de Compras as que ainda não estão lá?\n\nO que já foi lançado à mão na planilha não é repetido nem apagado.`;
+  return (
+    <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <button className="btn-sec" disabled={rodando} onClick={() => { if (confirm(pergunta)) iniciar(async () => setR(await enviarParaPlanilha(chaves))); }}>
+        {rodando ? "Enviando…" : "Enviar para a planilha"}
       </button>
       <Msg r={r} />
     </span>

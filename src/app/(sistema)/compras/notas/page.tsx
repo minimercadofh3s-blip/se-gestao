@@ -2,7 +2,7 @@
 // É uma visão de gestão: não dá entrada em estoque (isso continua no sistema de caixa).
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { EnviarXml, LancarTodas, ListaNotas, type NotaCartao } from "@/components/NotasFiscais";
+import { EnviarParaPlanilha, EnviarXml, LancarTodas, ListaNotas, type NotaCartao } from "@/components/NotasFiscais";
 import { CartaoReceita, type CertTela } from "@/components/BuscaReceita";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { Kpi } from "@/components/ui";
@@ -87,6 +87,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
           <div className="cb" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", paddingBottom: 0 }}>
             <SeletorMes meses={opcoes} atual={mes} base="/compras/notas?ver=mes&mes=" />
             <LancarTodas chaves={paraLancar.map((n) => n.chave)} valor={soma(paraLancar.map((n) => n.valor))} vencidas={vencidas} mes={rotuloMes} />
+            <EnviarParaPlanilha chaves={validas.filter((n) => n.situacao === "chegou" && !semCusto(n)).map((n) => n.chave)} mes={rotuloMes} />
             <span className="sub2">{validas.length} nota{validas.length === 1 ? "" : "s"} · {brl(soma(validas.map(vale)))}{cartoes.length > validas.length ? ` · ${cartoes.length - validas.length} cancelada${cartoes.length - validas.length > 1 ? "s" : ""}` : ""}</span>
           </div>
         )}
