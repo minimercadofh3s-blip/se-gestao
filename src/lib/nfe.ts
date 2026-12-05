@@ -18,6 +18,9 @@ const todas = (xml: string, nome: string) => [...xml.matchAll(new RegExp(`<(?:\\
 const num = (s: string) => { const n = Number(s.replace(",", ".")); return Number.isFinite(n) ? n : 0; };
 export const soDigitos = (s: string) => s.replace(/\D/g, "");
 
+/** CFOP de remessa que não é compra: comodato, vasilhame/sacaria, demonstração e conserto. */
+const CFOP_REMESSA = new Set(["5908", "6908", "5920", "6920", "5912", "6912", "5915", "6915"]);
+
 /** Formas de pagamento da NF-e (campo tPag). */
 const PAG: Record<string, string> = {
   "01": "Dinheiro", "02": "Cheque", "03": "Cartão de crédito", "04": "Cartão de débito", "05": "Crédito loja",
@@ -45,6 +48,9 @@ export function lerNfe(xml: string): NotaLida | null {
       ...(todas(xml, "indPag").some((t) => t.trim() === "1") || /<(?:\w+:)?fat>/.test(xml) ? ["A prazo"] : []),
       // Bonificação: natureza da operação diz "bonificação" ou todos os itens com CFOP 5910/6910 (remessa em bonificação)
       ...(/bonifica/i.test(tag(ide, "natOp")) || (todas(xml, "CFOP").length > 0 && todas(xml, "CFOP").every((c) => ["5910", "6910"].includes(c.trim()))) ? ["Bonificação"] : []),
+      // Remessa que não é compra: comodato (freezer), vasilhame/garrafeira, demonstração, conserto
+      ...(!/bonifica/i.test(tag(ide, "natOp")) && (/comodato|vasilhame|demonstra|conserto/i.test(tag(ide, "natOp"))
+        || (todas(xml, "CFOP").length > 0 && todas(xml, "CFOP").every((c) => CFOP_REMESSA.has(c.trim())))) ? ["Remessa"] : []),
     ])],
   };
 }

@@ -72,13 +72,17 @@ export function naSemana(n: NotaConferir, compras: CompraConferir[]): CompraConf
 /** A nota ainda pede alguma ação? Não pede quando: já está lançada, foi cancelada, não foi recebida, ou já chegou e
  *  não tem boleto (à vista) ou o boleto vai entrar sozinho quando a Receita mandar a nota completa. */
 export const precisaAtencao = (n: { achado: unknown; cancelada?: boolean; situacao: string; completa?: boolean; parcelas: unknown[]; formas: string[] }) =>
-  !ehBonificacao(n) && !n.achado && !n.cancelada && n.situacao !== "nao_recebida" && !(n.situacao === "chegou" && (n.completa === false || notaAVista(n)));
+  !semCusto(n) && !n.achado && !n.cancelada && n.situacao !== "nao_recebida" && !(n.situacao === "chegou" && (n.completa === false || notaAVista(n)));
 
 /** Formas que são pagamento na hora (à vista). Boleto, "A prazo", "Outros" e nota sem forma NÃO contam como à vista. */
 const NA_HORA = new Set(["À vista", "Dinheiro", "Pix", "Cartão de débito", "Cartão de crédito", "Vale alimentação", "Vale refeição", "Cheque"]);
 /** A nota foi paga à vista? Só se não tem parcelas e todas as formas de pagamento são "na hora". */
 export const notaAVista = (n: { parcelas: unknown[]; formas: string[] }) =>
-  !n.parcelas.length && n.formas.length > 0 && n.formas.every((f) => NA_HORA.has(f));
+  !n.parcelas.length && n.formas.some((f) => f !== "Compra") && n.formas.every((f) => f === "Compra" || NA_HORA.has(f));
 
 /** Nota de bonificação (mercadoria grátis do fornecedor): não se paga, não entra em Boletos nem nas compras. */
 export const ehBonificacao = (n: { formas: string[] }) => n.formas.includes("Bonificação");
+/** Nota de remessa (freezer em comodato, vasilhame, demonstração, conserto): não é compra e não se paga. */
+export const ehRemessa = (n: { formas: string[] }) => n.formas.includes("Remessa");
+/** Bonificação ou remessa: não entra em Boletos, nas compras da semana nem nas somas. */
+export const semCusto = (n: { formas: string[] }) => ehBonificacao(n) || ehRemessa(n);

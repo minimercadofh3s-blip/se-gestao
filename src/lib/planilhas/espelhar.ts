@@ -81,7 +81,7 @@ async function espelhar(supabase: Supa, lojaId: string, chaves: string[]): Promi
       .map((b) => ({ id: String(b.id), fornecedor: String(b.fornecedor), vencimento: String(b.vencimento), pagar_em: b.pagar_em ? String(b.pagar_em) : null, valor: Number(b.valor), pago: Boolean(b.pago), forma: String(b.forma ?? "Boleto"), observacao: String(b.observacao ?? "") }))
       .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
     const formas = (n.formas ?? []) as string[];
-    const ativa = n.situacao === "chegou" && !n.cancelada && !formas.includes("Bonificação") && !!n.conferida_em;
+    const ativa = n.situacao === "chegou" && !n.cancelada && !formas.includes("Bonificação") && !formas.includes("Remessa") && !!n.conferida_em;
     const desejo: Desejo = { numero, nome: meus[0]?.fornecedor.toUpperCase() ?? nomeBase, chegou: "", base: [], compra: null, vence: [] };
     desejos.push(desejo);
     if (!ativa) continue; // cancelada, bonificação, não recebida ou desfeita: só tira o que o site tinha escrito

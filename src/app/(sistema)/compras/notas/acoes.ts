@@ -230,13 +230,17 @@ export async function marcarBonificacao(chave: string, sim: boolean): Promise<Re
   const supabase = await supabaseServidor();
   const { data: n } = await supabase.from("notas_fiscais").select("numero, cnpj_emitente, fantasia, emitente, formas").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
   if (!n) return { ok: false, texto: "Nota não encontrada." };
-  const formas = ((n.formas ?? []) as string[]).filter((f) => f !== "Bonificação");
+  // Desfazer tira também a marca de remessa (comodato/vasilhame) que o site pôs sozinho
+  // ("Compra" marca que o gestor disse que é compra: o site não põe "Remessa" de novo sozinho)
+  const tinhaRemessa = ((n.formas ?? []) as string[]).includes("Remessa");
+  const formas = ((n.formas ?? []) as string[]).filter((f) => f !== "Bonificação" && f !== "Compra" && (sim || f !== "Remessa"));
+  if (!sim && tinhaRemessa) formas.push("Compra");
   const { error } = await supabase.from("notas_fiscais").update({ formas: sim ? [...formas, "Bonificação"] : formas }).eq("loja_id", l.id).eq("chave", chave);
   if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };
   const tirados = sim ? await tirarBoletosDoSite(supabase, l.id, n, chave) : 0;
   const pl = await espelho(l.id, [chave]);
   atualizar();
-  return { ok: true, texto: (sim ? `Marcada como bonificação (não se paga)${tiradosTxt(tirados)}` : "Não é mais bonificação") + pl + "." };
+  return { ok: true, texto: (sim ? `Marcada como bonificação (não se paga)${tiradosTxt(tirados)}` : "Voltou a ser compra") + pl + "." };
 }
 
 /** Itens da nota, lidos do XML guardado (só leitura). */

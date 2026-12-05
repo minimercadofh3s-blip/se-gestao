@@ -2,7 +2,7 @@
 // A nota entra no dia em que você deu o "Chegou" e as parcelas entram em "Vence na semana seguinte".
 // Se a mesma compra já estiver anotada na aba SEMANA, a nota não entra (não conta duas vezes).
 import { mais, type SemanaCompras } from "@/lib/planilhas/lerSemana";
-import { ehBonificacao, mesmoFornecedor, naSemana, notaAVista } from "@/lib/conferirNotas";
+import { semCusto, mesmoFornecedor, naSemana, notaAVista } from "@/lib/conferirNotas";
 import { proximoDiaUtil } from "@/lib/datas";
 import type { NotaTela } from "@/lib/notas";
 
@@ -27,7 +27,7 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], bo
     return s;
   };
   for (const n of notas) {
-    if (n.situacao !== "chegou" || n.cancelada || ehBonificacao(n) || !n.conferidaEm) continue;
+    if (n.situacao !== "chegou" || n.cancelada || semCusto(n) || !n.conferidaEm) continue;
     let dia = diaBrasilia(n.conferidaEm);
     if (new Date(dia + "T12:00:00Z").getUTCDay() === 0) dia = mais(dia, -1); // domingo entra no sábado
     const nome = n.nome ?? (n.fantasia || n.emitente);

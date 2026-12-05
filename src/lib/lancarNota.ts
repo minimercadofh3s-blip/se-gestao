@@ -14,6 +14,7 @@ export async function lancarNota(supabase: Supa, lojaId: string, chave: string, 
   if (error || !n) return { motivo: error ? error.message : "Nota não encontrada." };
   if (n.cancelada) return { motivo: "Nota cancelada." };
   if (((n.formas ?? []) as string[]).includes("Bonificação")) return { motivo: "Nota de bonificação: não tem boleto." };
+  if (((n.formas ?? []) as string[]).includes("Remessa")) return { motivo: "Nota de remessa (comodato/vasilhame): não é compra." };
   const doXml = (n.parcelas ?? []) as Parcela[];
   const parcelas: Parcela[] = doXml.length ? doXml
     : vencimentos?.length && valores?.length === vencimentos.length ? vencimentos.map((v, i) => ({ numero: String(i + 1), vencimento: v, valor: Math.round(valores[i] * 100) / 100 }))

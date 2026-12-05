@@ -4,9 +4,12 @@ import { supabaseServidor } from "@/lib/supabase/servidor";
 import { semanasDeCompras } from "@/lib/planilhas/semanaCompras";
 import { conferir, mesmoFornecedor, type Achado, type NotaConferir } from "@/lib/conferirNotas";
 import { somarDias } from "@/lib/datas";
-import type { Parcela } from "@/lib/nfe";
+import { lerNfe, type Parcela } from "@/lib/nfe";
 import { lancarNota } from "@/lib/lancarNota";
 import { espelharNotas } from "@/lib/planilhas/espelhar";
+
+/** Notas já conferidas (remessa/bonificação no XML) neste servidor, para não baixar o XML de novo a cada tela. */
+const jaConferidas = new Map<string, Set<string>>();
 
 export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null; prazo?: number | null; vencSugerido?: string | null;
   /** Desconto do fornecedor no boleto: valor da nota menos o total dos boletos lançados dela (0 se não teve). */
@@ -56,6 +59,21 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
   if (aprendidos.size) {
     await supabase.from("fornecedores_cnpj").upsert([...aprendidos].filter(([c]) => /^\d{11,14}$/.test(c)).map(([cnpj, nome]) => ({ loja_id: lojaId, cnpj, nome })), { onConflict: "loja_id,cnpj", ignoreDuplicates: true });
   }
+  // Notas antigas (lidas antes do site reconhecer remessa/bonificação): confere o XML uma vez das que estão pendentes
+  const conferidas = jaConferidas.get(lojaId) ?? new Set<string>();
+  jaConferidas.set(lojaId, conferidas);
+  const arquivoDe = new Map((data ?? []).map((r) => [String(r.chave), r.arquivo ? String(r.arquivo) : null]));
+  const rever = notas.filter((x) => x.completa && !x.cancelada && x.situacao === "pendente" && !x.achado && !conferidas.has(x.chave)
+    && !x.formas.some((f) => f === "Remessa" || f === "Bonificação" || f === "Compra") && arquivoDe.get(x.chave)).slice(0, 40);
+  await Promise.all(rever.map(async (x) => {
+    conferidas.add(x.chave);
+    const { data: arq } = await supabase.storage.from("notas").download(arquivoDe.get(x.chave)!);
+    const lida = arq ? lerNfe(await arq.text()) : null;
+    const marca = lida?.formas.find((f) => f === "Remessa" || f === "Bonificação");
+    if (!marca) return;
+    x.formas = [...x.formas, marca];
+    await supabase.from("notas_fiscais").update({ formas: x.formas }).eq("loja_id", lojaId).eq("chave", x.chave);
+  }));
   // Prazo de costume de cada fornecedor (dias da emissão até o 1º vencimento, nas notas que trazem as parcelas):
   // serve de sugestão quando a nota do fornecedor vem sem o vencimento no XML
   const prazos = new Map<string, number[]>();
