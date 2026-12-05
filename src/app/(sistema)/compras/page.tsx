@@ -1,79 +1,107 @@
-// Compras › Notas do mês: quanto já comprei, quanto ainda posso comprar (CMV provisionado) e por fornecedor.
-// Compras do dia vêm do Fluxo de Caixa; notas e boletos, das planilhas de Compras (aba BASE DE NOTAS).
+// Compras › Semana: igual às abas "SEMANA" da planilha de Compras do mês.
+// Em cima, o que foi comprado em cada dia (segunda a sábado); embaixo, o que vence em cada dia da semana seguinte.
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Kpi, Prog } from "@/components/ui";
-import { brl, pc, soma } from "@/lib/formato";
-import { boletosDaLoja, fechamentosDaLoja, lojaAtual, vendaTotalDosMeses } from "@/lib/dados";
-import { ddmm, hojeISO, nomeMes, somarDias } from "@/lib/datas";
-import { diasDoMes, mediaMeses, resumoCmv } from "@/lib/fluxo";
-import { somarMes } from "@/lib/meses";
+import { Kpi, Pill } from "@/components/ui";
+import { brl, soma } from "@/lib/formato";
+import { ddmm, hojeISO, quandoFoi } from "@/lib/datas";
+import { lojaAtual } from "@/lib/dados";
+import { semanasDeCompras } from "@/lib/planilhas/semanaCompras";
+import { mais, type SemanaCompras } from "@/lib/planilhas/lerSemana";
 
-export default async function Notas() {
+const DIA = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
+
+function escolher(semanas: SemanaCompras[], hoje: string, pedida?: string) {
+  if (pedida) { const s = semanas.find((x) => x.segunda === pedida); if (s) return s; }
+  return semanas.find((s) => s.segunda <= hoje && hoje <= mais(s.segunda, 6))
+    ?? [...semanas].reverse().find((s) => s.segunda <= hoje) ?? semanas[0];
+}
+
+export default async function SemanaCompras({ searchParams }: PageProps<"/compras">) {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
-  const lojaId = sessao.loja.id;
+  const sp = await searchParams;
   const hoje = hojeISO();
-  const mes = hoje.slice(0, 7);
-  const dias = diasDoMes(mes);
-  const inicio = dias[0], fim = dias[dias.length - 1];
-  const anteriores = [somarMes(mes, -3), somarMes(mes, -2), somarMes(mes, -1)];
-  const [doMes, boletos, totais] = await Promise.all([
-    fechamentosDaLoja(lojaId, inicio, fim),
-    boletosDaLoja(lojaId, inicio, somarDias(fim, 5)),
-    vendaTotalDosMeses(lojaId, anteriores),
-  ]);
-  const doMesB = boletos.filter((b) => b.vencimento >= inicio && b.vencimento <= fim);
-  const r = resumoCmv(mediaMeses(totais), doMes, soma(doMesB.map((b) => b.valor)), dias.filter((d) => d >= hoje).length);
-
-  const porForn = new Map<string, { n: number; total: number; aberto: number }>();
-  for (const b of doMesB) {
-    const k = b.fornecedor.toUpperCase();
-    const v = porForn.get(k) ?? { n: 0, total: 0, aberto: 0 };
-    v.n++; v.total += b.valor; if (!b.pago) v.aberto += b.valor;
-    porForn.set(k, v);
+  const { semanas, lidoEm, erro } = await semanasDeCompras(sessao.loja.id);
+  if (!semanas.length) {
+    return <div className="card"><div className="soon"><h3>Semana de compras indisponível</h3><p>{erro ?? "Não achei abas SEMANA nas planilhas de Compras."}</p></div></div>;
   }
-  const fornecedores = [...porForn.entries()].sort((a, b) => b[1].total - a[1].total);
-  const maxF = Math.max(1, ...fornecedores.map((f) => f[1].total));
-
-  const semanas: { de: string; ate: string; compras: number }[] = [];
-  for (const d of dias) {
-    const dow = new Date(d + "T12:00:00Z").getUTCDay();
-    if (!semanas.length || dow === 1) semanas.push({ de: d, ate: d, compras: 0 });
-    const s = semanas[semanas.length - 1];
-    s.ate = d;
-    s.compras += doMes.find((f) => f.data === d)?.compras ?? 0;
-  }
-  const nome = nomeMes(inicio);
+  const s = escolher(semanas, hoje, typeof sp.semana === "string" ? sp.semana : undefined);
+  const i = semanas.indexOf(s);
+  const ant = semanas[i - 1], prox = semanas[i + 1];
+  const todas = s.dias.flatMap((d) => d.compras);
+  const total = soma(todas.map((c) => c.valor));
+  const aVista = soma(todas.filter((c) => c.aVista).map((c) => c.valor));
+  const vence = soma(s.vence.flatMap((d) => d.itens.map((x) => x.valor)));
+  const fimSemana = mais(s.segunda, 5);
 
   return (
     <div className="grid">
-      <Kpi icone="cart" rotulo={"Compras de " + nome} valor={brl(r.compras)} detalhe="compras realizadas (Fluxo de Caixa)" />
-      <Kpi icone="wallet" rotulo="Provisão do mês" valor={brl(r.provisao)} detalhe={"venda prevista " + brl(r.vendaPrevista) + " × 70%"} />
-      <Kpi icone="check" rotulo="Ainda posso comprar" valor={brl(r.aindaPossoComprar)}
-        detalhe={<><Prog pct={r.pctUsada * 100} style={{ width: "100%" }} />{pc(r.pctUsada)} da provisão usada</>} cor={r.aindaPossoComprar < 0 ? "r" : "g"} />
-      <Kpi icone="cal" rotulo="Média por dia permitida" valor={r.mediaPorDia === null ? "—" : brl(r.mediaPorDia)} detalhe={"até " + ddmm(fim)} />
-
-      <div className="card c7">
-        <div className="ch"><h2>Notas por fornecedor</h2><span className="sub2">boletos que vencem em {nome}</span></div>
-        <div className="scroll"><table>
-          <thead><tr><th>Fornecedor</th><th className="hide-s" /><th className="n">Notas</th><th className="n">Em aberto</th><th className="n">Total</th></tr></thead>
-          <tbody>{fornecedores.map(([f, v]) => (
-            <tr key={f}><td><b>{f}</b></td><td className="hide-s" style={{ width: "28%" }}><Prog pct={(v.total / maxF) * 100} /></td>
-              <td className="n">{v.n}</td><td className="n">{v.aberto ? brl(v.aberto) : <span style={{ color: "var(--ok)" }}>pago</span>}</td><td className="n">{brl(v.total)}</td></tr>
-          ))}</tbody>
-          <tfoot><tr><td>Total</td><td className="hide-s" /><td className="n">{doMesB.length}</td><td className="n">{brl(soma(doMesB.filter((b) => !b.pago).map((b) => b.valor)))}</td><td className="n">{brl(soma(doMesB.map((b) => b.valor)))}</td></tr></tfoot>
-        </table></div>
+      <div className="card c12" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "12px 16px" }}>
+        {ant ? <Link className="btn-sec" href={"/compras?semana=" + ant.segunda} scroll={false}>‹ Anterior</Link> : <span className="btn-sec" style={{ opacity: 0.4 }}>‹ Anterior</span>}
+        <div style={{ flex: 1, minWidth: 160, textAlign: "center" }}>
+          <b style={{ fontSize: 16 }}>Semana de {ddmm(s.segunda)} a {ddmm(fimSemana)}</b>
+          <div className="sub2">{s.aba} da planilha de Compras</div>
+        </div>
+        {prox ? <Link className="btn-sec" href={"/compras?semana=" + prox.segunda} scroll={false}>Próxima ›</Link> : <span className="btn-sec" style={{ opacity: 0.4 }}>Próxima ›</span>}
       </div>
 
-      <div className="card c5">
-        <div className="ch"><h2>Compras por semana</h2><span className="sub2">compras realizadas</span></div>
-        <div className="scroll"><table>
-          <tbody>{semanas.map((s) => (
-            <tr key={s.de}><td>{ddmm(s.de)} a {ddmm(s.ate)}</td><td className="n">{s.compras ? brl(s.compras) : <span style={{ color: "var(--mute)" }}>—</span>}</td></tr>
-          ))}</tbody>
-          <tfoot><tr><td>Total</td><td className="n">{brl(r.compras)}</td></tr></tfoot>
-        </table></div>
+      <Kpi icone="cart" rotulo="Comprado na semana" valor={brl(total)} detalhe={todas.length + (todas.length === 1 ? " compra" : " compras")} />
+      <Kpi icone="card" rotulo="A prazo (boleto)" valor={brl(total - aVista)} detalhe="vai vencer nas próximas semanas" />
+      <Kpi icone="cash" rotulo="À vista" valor={brl(aVista)} detalhe="dinheiro, Pix, sangria e cartão" />
+      <Kpi icone="cal" rotulo="Vence na semana seguinte" valor={brl(vence)} detalhe={"de " + ddmm(mais(s.segunda, 7)) + " a " + ddmm(mais(s.segunda, 12))} cor="y" />
+
+      <div className="card c12">
+        <div className="ch"><h2>O que comprei na semana</h2><span className="sub2">por dia · total {brl(total)}</span></div>
+        <div className="cb" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 12 }}>
+          {s.dias.map((d, k) => {
+            const t = soma(d.compras.map((c) => c.valor));
+            return (
+              <div key={d.data} style={{ border: d.data === hoje ? "2px solid var(--brand)" : "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", background: "#fff7ed" }}>
+                  <b>{DIA[k]} {ddmm(d.data)}{d.data === hoje ? " · hoje" : ""}</b>
+                  <b style={{ color: "var(--brand2)" }}>{brl(t)}</b>
+                </div>
+                {d.compras.length === 0 && <div className="sub2" style={{ padding: "10px 12px" }}>Nenhuma compra</div>}
+                {d.compras.map((c, j) => (
+                  <div key={j} style={{ display: "flex", gap: 8, padding: "8px 12px", borderTop: "1px solid var(--line)" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: "anywhere" }}>{c.fornecedor}</div>
+                      <Pill tipo={c.aVista ? "p-mute" : "p-info"} style={{ marginTop: 3 }}>{c.aVista ? c.venc.toLowerCase() : "vence " + c.venc}</Pill>
+                    </div>
+                    <b style={{ whiteSpace: "nowrap" }}>{brl(c.valor)}</b>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
       </div>
+
+      <div className="card c12">
+        <div className="ch"><h2>Vence na semana seguinte</h2><span className="sub2">{ddmm(mais(s.segunda, 7))} a {ddmm(mais(s.segunda, 12))} · total {brl(vence)} · <Link href="/boletos">ver em Boletos</Link></span></div>
+        <div className="cb" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 12 }}>
+          {s.vence.map((d, k) => {
+            const t = soma(d.itens.map((x) => x.valor));
+            return (
+              <div key={d.data + k} style={{ border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: "var(--soft)" }}>
+                  <b>{DIA[k]} {ddmm(d.data)}</b><b>{brl(t)}</b>
+                </div>
+                {d.itens.length === 0 && <div className="sub2" style={{ padding: "10px 12px" }}>Nada vence</div>}
+                {d.itens.map((x, j) => (
+                  <div key={j} style={{ display: "flex", gap: 8, padding: "7px 12px", borderTop: "1px solid var(--line)", fontSize: 13.5 }}>
+                    <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{x.fornecedor}</span>
+                    <span style={{ whiteSpace: "nowrap" }}>{brl(x.valor)}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <p className="sub2 c12" style={{ margin: 0 }}>Lido das planilhas de Compras em {quandoFoi(lidoEm)} (o site lê de novo a cada 5 minutos). Para mudar, edite a aba SEMANA da planilha.</p>
     </div>
   );
 }

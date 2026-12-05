@@ -10,6 +10,7 @@ import { esquecerComparativo } from "@/lib/planilhas/comparativo";
 import { esquecerPainel } from "@/lib/planilhas/painel";
 import { esquecerDre } from "@/lib/planilhas/dre";
 import { esquecerInventario } from "@/lib/planilhas/inventario";
+import { esquecerSemanas } from "@/lib/planilhas/semanaCompras";
 
 /** Botão "Atualizar das planilhas": lê todas as planilhas ligadas agora. */
 export async function atualizarDasPlanilhas(): Promise<ResultadoLeitura> {
@@ -21,6 +22,7 @@ export async function atualizarDasPlanilhas(): Promise<ResultadoLeitura> {
   esquecerPainel();
   esquecerDre();
   esquecerInventario();
+  esquecerSemanas();
   const r = await lerPlanilhas(sessao.loja.id);
   revalidatePath("/", "layout");
   return r;

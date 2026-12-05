@@ -4,8 +4,8 @@ import { Titulo } from "@/components/ui";
 export default function ComprasLayout({ children }: LayoutProps<"/compras">) {
   return (
     <>
-      <Titulo titulo="Compras" sub="Notas das planilhas de Compras · roteiro e teto da planilha Teto de Gasto · CMV de 70%" />
-      <SubAbas semMargemTopo abas={[["/compras", "Notas do mês", "list"], ["/compras/roteiro", "Roteiro de compras", "cal"], ["/compras/teto", "Teto da semana", "pct"]]} />
+      <Titulo titulo="Compras" sub="Semana de compras, fornecedores, roteiro e teto · planilhas de Compras e Teto de Gasto" />
+      <SubAbas semMargemTopo abas={[["/compras", "Semana", "cal"], ["/compras/fornecedores", "Fornecedores", "users"], ["/compras/roteiro", "Roteiro", "list"], ["/compras/teto", "Teto da semana", "pct"], ["/compras/mes", "Mês e provisão", "wallet"]]} />
       {children}
     </>
   );

@@ -8,6 +8,18 @@ import type { Roteiro as RoteiroMes } from "@/lib/planilhas/lerRoteiro";
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nomeMes = (m: string) => MESES[Number(m.slice(5, 7)) - 1];
 
+/** Separa o roteiro em grupos pela coluna Tipo: Fixas, Variáveis, A prazo (14/28 dias) e À vista. */
+const ORDEM = ["Fixas", "Variáveis", "A prazo (14 e 28 dias)", "À vista", "Outros"];
+function grupos(itens: RoteiroMes["semanas"][number]["itens"]) {
+  const nome = (t: string) => {
+    const x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    return x.startsWith("fix") ? "Fixas" : x.startsWith("var") ? "Variáveis" : /dias|prazo/.test(x) ? "A prazo (14 e 28 dias)" : /vista/.test(x) ? "À vista" : "Outros";
+  };
+  const m = new Map<string, typeof itens>();
+  for (const i of itens) { const g = nome(i.tipo ?? ""); m.set(g, [...(m.get(g) ?? []), i]); }
+  return [...m].sort((a, b) => ORDEM.indexOf(a[0]) - ORDEM.indexOf(b[0]));
+}
+
 export function Roteiro({ roteiros, mesInicial, semanaInicial }: { roteiros: RoteiroMes[]; mesInicial: string; semanaInicial: number }) {
   const [mes, setMes] = useState(mesInicial);
   const R = roteiros.find((r) => r.mes === mes) ?? roteiros[roteiros.length - 1];
@@ -37,25 +49,36 @@ export function Roteiro({ roteiros, mesInicial, semanaInicial }: { roteiros: Rot
           <div><h2>{titulo} · {detalhes[0]}</h2>{detalhes.length > 1 && <div className="sub2" style={{ marginTop: 2 }}>{detalhes.slice(1).join(" · ")}</div>}</div>
           <div className="seg">{R.semanas.map((w) => <button key={w.n} className={w.n === W.n ? "on" : ""} onClick={() => setN(w.n)}>Semana {w.n}</button>)}</div>
         </div>
-        <div className="scroll"><table>
-          <thead><tr><th>Quando</th><th>Fornecedor</th><th className="hide-s">Prazo · pagamento</th><th className="n">Comprar até</th><th className="n">Comprei</th><th className="n">Situação</th></tr></thead>
-          <tbody>
-            {W.itens.map((i, k) => {
-              const d = i.comprei == null ? null : i.comprarAte - i.comprei;
-              return (
-                <tr key={k}>
-                  <td>{i.quando}</td>
-                  <td><b>{i.fornecedor}</b><span className="s">{[i.categoria, i.tipo].filter(Boolean).join(" · ")}{i.observacao ? " · " + i.observacao : ""}</span></td>
-                  <td className="hide-s">{i.prazo}<span className="s">{i.comoPaga}</span></td>
-                  <td className="n">{brl(i.comprarAte)}</td>
-                  <td className="n">{i.comprei == null ? <span style={{ color: "var(--mute)" }}>—</span> : brl(i.comprei)}</td>
-                  <td className="n">{d == null ? <Pill tipo="p-mute">A comprar</Pill> : d >= 0 ? <Pill tipo="p-ok">Sobrou {brl(d)}</Pill> : <Pill tipo="p-bad">Passou {brl(-d)}</Pill>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot><tr><td colSpan={2}>Total da semana {W.n}</td><td className="hide-s" /><td className="n">{brl(plan)}</td><td className="n">{brl(comp)}</td><td /></tr></tfoot>
-        </table></div>
+        <div className="cb" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))", gap: 12 }}>
+          {grupos(W.itens).map(([g, itens]) => {
+            const gp = soma(itens.map((i) => i.comprarAte)), gc = soma(itens.map((i) => i.comprei ?? 0));
+            return (
+              <div key={g} style={{ border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 12px", background: "#fff7ed", flexWrap: "wrap" }}>
+                  <b>{g}</b>
+                  <span className="sub2">comprei <b style={{ color: gc > gp ? "var(--bad)" : "var(--ink)" }}>{brl(gc)}</b> de {brl(gp)}</span>
+                </div>
+                {itens.map((i, k) => {
+                  const d = i.comprei == null ? null : i.comprarAte - i.comprei;
+                  return (
+                    <div key={k} style={{ padding: "8px 12px", borderTop: "1px solid var(--line)" }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+                        <b style={{ flex: 1, minWidth: 0 }}>{i.fornecedor}</b>
+                        <span style={{ whiteSpace: "nowrap", fontSize: 13 }}>{i.comprei == null ? "—" : brl(i.comprei)} <span className="sub2">/ {brl(i.comprarAte)}</span></span>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", marginTop: 3, flexWrap: "wrap" }}>
+                        <span className="sub2">{[i.quando, i.prazo, i.comoPaga].filter(Boolean).join(" · ")}</span>
+                        {d == null ? <Pill tipo="p-mute">A comprar</Pill> : d >= 0 ? <Pill tipo="p-ok">Sobrou {brl(d)}</Pill> : <Pill tipo="p-bad">Passou {brl(-d)}</Pill>}
+                      </div>
+                      {i.observacao && <div className="sub2" style={{ marginTop: 3, fontSize: 12 }}>{i.observacao}</div>}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+        <div className="cb" style={{ paddingTop: 0, display: "flex", justifyContent: "space-between", fontWeight: 700 }}><span>Total da semana {W.n}</span><span>{brl(comp)} de {brl(plan)}</span></div>
         {W.nota && <p className="sub2" style={{ padding: "10px 20px 16px", margin: 0 }}>{W.nota}</p>}
       </div>
 
