@@ -9,6 +9,7 @@ import { CAS_ICP_BRASIL } from "./icpBrasil";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lerNfe, soDigitos } from "@/lib/nfe";
 import { lancarNota } from "@/lib/lancarNota";
+import { espelharNotas } from "@/lib/planilhas/espelhar";
 import { abrirPfx, decifrar, SenhaErrada, type Certificado } from "./pfx";
 import { ACAO_DIST, ACAO_EVENTO, URL_DIST, URL_EVENTO, lerEvento, lerResumo, lerRetornoDist, lerRetornoEvento, pedidoCiencia, pedidoDistribuicao } from "./xml";
 
@@ -140,7 +141,10 @@ async function guardar(supabase: Supa, lojaId: string, cnpj: string, docs: Retur
       }, { onConflict: "loja_id,chave" });
       if (!ja) novas++;
       // Você já tinha dado "Chegou" quando só havia o resumo: agora que chegaram os vencimentos, lança o boleto
-      if (ja?.situacao === "chegou" && ja.completa === false && n.parcelas.length) await lancarNota(supabase, lojaId, n.chave);
+      if (ja?.situacao === "chegou" && ja.completa === false && n.parcelas.length) {
+        const r = await lancarNota(supabase, lojaId, n.chave);
+        if ("parcelas" in r) await espelharNotas(supabase, lojaId, [n.chave]);
+      }
     } else if (d.schema.startsWith("resEvento") || d.schema.startsWith("procEvento")) {
       const e = lerEvento(d.xml);
       if (e && (e.tipo === "110111" || e.tipo === "110112")) await supabase.from("notas_fiscais").update({ cancelada: true }).eq("loja_id", lojaId).eq("chave", e.chave);

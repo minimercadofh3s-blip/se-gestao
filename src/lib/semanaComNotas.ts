@@ -27,15 +27,21 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], bo
     return s;
   };
   for (const n of notas) {
-    if (n.situacao !== "chegou" || n.cancelada || ehBonificacao(n) || !n.conferidaEm || naSemana(n, compras)) continue;
+    if (n.situacao !== "chegou" || n.cancelada || ehBonificacao(n) || !n.conferidaEm) continue;
     let dia = diaBrasilia(n.conferidaEm);
     if (new Date(dia + "T12:00:00Z").getUTCDay() === 0) dia = mais(dia, -1); // domingo entra no sábado
     const nome = n.nome ?? (n.fantasia || n.emitente);
-    const s = pegar(segundaDe(dia));
     const bols = boletos.filter((b) => b.documento === n.numero && (b.fornecedor.toUpperCase() === nome.toUpperCase() || mesmoFornecedor(n, b.fornecedor)))
       .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
     const parcelas = bols.length ? bols.map((b) => ({ vencimento: b.vencimento, valor: b.valor })) : n.parcelas;
     const aVista = !bols.length && notaAVista(n);
+    const site = { chave: n.chave, valorNota: n.valor, chegou: dia, emissao: n.emissao, boletos: bols.map(({ id, vencimento, valor, pago }) => ({ id, vencimento, valor, pago })), semBoleto: !parcelas.length && !aVista };
+    // O site já escreveu essa compra na aba SEMANA ("(NF 123 · site)"): a linha da planilha ganha o ajuste do site
+    const marca = `(NF ${n.numero} · site)`;
+    const naPlanilha = semanas.flatMap((x) => x.dias.flatMap((d) => d.compras)).find((c) => c.fornecedor.includes(marca));
+    if (naPlanilha) { naPlanilha.site = site; naPlanilha.nota = n.numero; continue; }
+    if (naSemana(n, compras)) continue;
+    const s = pegar(segundaDe(dia));
     // Desconto do fornecedor no boleto: a compra vale o que vai ser pago (total dos boletos), não o valor cheio da nota
     const totalBoletos = Math.round(bols.reduce((t, b) => t + b.valor, 0) * 100) / 100;
     const valor = bols.length && totalBoletos < n.valor - 0.005 ? totalBoletos : n.valor;
@@ -43,7 +49,7 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], bo
       fornecedor: nome, valor, nota: n.numero, aVista,
       venc: parcelas.length ? parcelas.map((p) => p.vencimento.slice(8, 10) + "/" + p.vencimento.slice(5, 7)).join(", ")
         : aVista ? n.formas.join(", ") : n.completa ? "? (toque para informar)" : "? (aguardando a nota completa)",
-      site: { chave: n.chave, valorNota: n.valor, chegou: dia, emissao: n.emissao, boletos: bols.map(({ id, vencimento, valor, pago }) => ({ id, vencimento, valor, pago })), semBoleto: !parcelas.length && !aVista },
+      site,
     });
     // Parcelas: no dia em que serão pagas, na semana anterior (bloco "Vence na semana seguinte")
     for (const p of parcelas) {

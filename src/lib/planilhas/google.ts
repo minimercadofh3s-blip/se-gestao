@@ -1,10 +1,12 @@
 import "server-only";
-// Leitura das planilhas do Google com a conta de serviço "leitor" (só leitura).
+// Leitura das planilhas do Google com a conta de serviço "leitor" (e escrita, para espelhar no site o que é lançado).
 // A chave fica só na variável de ambiente GOOGLE_SERVICE_ACCOUNT_JSON (Vercel), nunca no código.
 import { createSign } from "node:crypto";
 
 type Conta = { client_email: string; private_key: string };
-let tokenGuardado: { token: string; vale: number } | null = null;
+const tokens = new Map<string, { token: string; vale: number }>();
+const LER = "https://www.googleapis.com/auth/spreadsheets.readonly";
+const ESCREVER = "https://www.googleapis.com/auth/spreadsheets";
 
 export class FaltaChaveGoogle extends Error {}
 
@@ -22,12 +24,13 @@ function conta(): Conta {
 
 const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64url");
 
-async function token(): Promise<string> {
-  if (tokenGuardado && tokenGuardado.vale > Date.now() + 60_000) return tokenGuardado.token;
+async function token(escopo = LER): Promise<string> {
+  const g = tokens.get(escopo);
+  if (g && g.vale > Date.now() + 60_000) return g.token;
   const c = conta();
   const agora = Math.floor(Date.now() / 1000);
   const corpo = b64(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." + b64(JSON.stringify({
-    iss: c.client_email, scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+    iss: c.client_email, scope: escopo,
     aud: "https://oauth2.googleapis.com/token", iat: agora, exp: agora + 3600,
   }));
   const assinatura = createSign("RSA-SHA256").update(corpo).sign(c.private_key.replace(/\\n/g, "\n"));
@@ -39,7 +42,7 @@ async function token(): Promise<string> {
   });
   if (!r.ok) throw new Error("O Google recusou a chave (" + r.status + "). Confira a chave colocada na Vercel.");
   const j = (await r.json()) as { access_token: string; expires_in: number };
-  tokenGuardado = { token: j.access_token, vale: Date.now() + j.expires_in * 1000 };
+  tokens.set(escopo, { token: j.access_token, vale: Date.now() + j.expires_in * 1000 });
   return j.access_token;
 }
 
@@ -69,4 +72,23 @@ export async function lerFaixas(id: string, faixas: string[], formatado = false)
   faixas.forEach((f) => q.append("ranges", f));
   const j = await pedir<{ valueRanges: { values?: Celula[][] }[] }>(id + "/values:batchGet?" + q.toString());
   return j.valueRanges.map((v) => v.values ?? []);
+}
+
+/** Escreve na planilha (POST no caminho dado, ex.: "<id>/values:batchUpdate"). Precisa da conta com acesso de Editor. */
+export async function escreverGoogle<T = unknown>(caminho: string, corpo: unknown): Promise<T> {
+  const r = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + caminho, {
+    method: "POST",
+    headers: { authorization: "Bearer " + (await token(ESCREVER)), "content-type": "application/json" },
+    body: JSON.stringify(corpo),
+    cache: "no-store",
+  });
+  if (r.status === 403) throw new Error("o site não tem permissão para editar a planilha (a pasta SE Gestão precisa estar compartilhada como Editor com o leitor-planilhas)");
+  if (!r.ok) throw new Error("o Google recusou a escrita (" + r.status + ")");
+  return (await r.json()) as T;
+}
+
+/** Abas da planilha com o número interno (sheetId), para apagar linhas. */
+export async function abasComId(id: string): Promise<{ titulo: string; sheetId: number }[]> {
+  const j = await pedir<{ sheets: { properties: { title: string; sheetId: number } }[] }>(id + "?fields=sheets.properties(title,sheetId)");
+  return j.sheets.map((s) => ({ titulo: s.properties.title, sheetId: s.properties.sheetId }));
 }

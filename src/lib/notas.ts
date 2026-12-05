@@ -6,6 +6,7 @@ import { conferir, mesmoFornecedor, type Achado, type NotaConferir } from "@/lib
 import { somarDias } from "@/lib/datas";
 import type { Parcela } from "@/lib/nfe";
 import { lancarNota } from "@/lib/lancarNota";
+import { espelharNotas } from "@/lib/planilhas/espelhar";
 
 export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null; prazo?: number | null; vencSugerido?: string | null;
   /** Desconto do fornecedor no boleto: valor da nota menos o total dos boletos lançados dela (0 se não teve). */
@@ -67,12 +68,14 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
     if (ds.length) { x.prazo = ds[Math.floor(ds.length / 2)]; x.vencSugerido = somarDias(x.emissao, x.prazo); }
   }
   // Nota que já chegou, tem boleto e ainda não aparece em Boletos: lança sozinha (ex.: "Chegou" dado antes da nota completa)
+  const lancadasAgora: string[] = [];
   for (const x of notas) {
     if (x.situacao === "chegou" && x.completa && x.parcelas.length && !x.cancelada && !x.achado) {
       const r = await lancarNota(supabase, lojaId, x.chave).catch(() => null);
-      if (r && "parcelas" in r) x.achado = { como: "numero", texto: `Lançada em Boletos (${r.parcelas === 1 ? "1 parcela" : r.parcelas + " parcelas"}, ao confirmar a chegada)` };
+      if (r && "parcelas" in r) { lancadasAgora.push(x.chave); x.achado = { como: "numero", texto: `Lançada em Boletos (${r.parcelas === 1 ? "1 parcela" : r.parcelas + " parcelas"}, ao confirmar a chegada)` }; }
     }
   }
+  if (lancadasAgora.length) await espelharNotas(supabase, lojaId, lancadasAgora);
   const fornecedores = [...new Set([...boletos.map((b) => b.fornecedor.toUpperCase().replace(/\s*\(.*$/, "").trim()), ...nomePor.values()])].filter(Boolean).sort();
   return { notas, fornecedores, erro: null };
 }
