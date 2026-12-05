@@ -42,6 +42,11 @@ export function conferir(n: NotaConferir, boletos: BoletoConferir[], compras: Co
   if (n.parcelas.length && n.parcelas.every((p) => doFornecedor.some((b) => Math.abs(b.valor - p.valor) <= 0.05 && dias(b.vencimento, p.vencimento) <= 5))) {
     return { como: "parcelas", texto: "Lançada em Boletos (conferida pelos valores e vencimentos)" };
   }
+  // 2b) Mesmo sem bater o nome do fornecedor: todas as parcelas com o valor exato (centavos) e vencimento até 3 dias
+  //     (nota de pelo menos R$ 100; o nome na planilha muitas vezes é diferente da razão social da nota)
+  if (n.parcelas.length && n.valor >= 100 && n.parcelas.every((p) => boletos.some((b) => Math.abs(b.valor - p.valor) <= 0.01 && dias(b.vencimento, p.vencimento) <= 3))) {
+    return { como: "parcelas", texto: "Lançada em Boletos (mesmos valores e vencimentos)" };
+  }
   // 3) Sem parcelas na nota: um boleto do fornecedor com o valor total
   if (!n.parcelas.length && n.emissao && doFornecedor.some((b) => Math.abs(b.valor - n.valor) <= 1 && b.vencimento >= n.emissao && dias(b.vencimento, n.emissao) <= 60)) {
     return { como: "valor", texto: "Lançada em Boletos (conferida pelo valor)" };

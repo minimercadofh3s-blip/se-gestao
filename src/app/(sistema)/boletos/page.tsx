@@ -28,7 +28,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
   const em7 = somarDias(hoje, 7);
   const [boletos, ligadas] = await Promise.all([boletosDaLoja(sessao.loja.id, inicio, fim), planilhasDaLoja(sessao.loja.id)]);
   const compras = ligadas.filter((p) => p.tipo.startsWith("compras-"));
-  const mesesParaLigar = [somarMes(mesAtual, 1), mesAtual, somarMes(mesAtual, -1)];
+  const mesesParaLigar = Array.from({ length: 14 }, (_, i) => somarMes(mesAtual, 1 - i)); // mês que vem até 12 meses atrás
 
   const total = soma(boletos.map((b) => b.valor));
   const pago = soma(boletos.filter((b) => b.pago).map((b) => b.valor));

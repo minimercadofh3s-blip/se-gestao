@@ -28,8 +28,8 @@ export function PlanilhasCompras({ ligadas, mesesParaLigar }: { ligadas: Ligada[
           ))}
         </ul>
         <form action={ligar} className="pl-form">
-          <b>Começou a planilha de um mês novo?</b>
-          <span className="sub2">Crie a planilha dentro da pasta SE Gestão no Drive, escolha o mês e cole o link dela aqui.</span>
+          <b>Ligar a planilha de um mês</b>
+          <span className="sub2">Mês novo ou mês antigo (ex.: outubro): a planilha precisa estar dentro da pasta SE Gestão no Drive. Escolha o mês e cole o link dela aqui.</span>
           <div className="pl-campos">
             <select name="mes" defaultValue={mesesParaLigar[0]}>
               {mesesParaLigar.map((m) => <option key={m} value={m}>{nome(m)}</option>)}
