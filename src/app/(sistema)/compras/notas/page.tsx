@@ -22,6 +22,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
     chave: n.chave, cnpj: n.cnpj, numero: n.numero, emissao: n.emissao, emitente: n.emitente, fantasia: n.fantasia, nome: n.nome,
     valor: n.valor, parcelas: n.parcelas, itens: n.itens, formas: n.formas, situacao: n.situacao, achado: n.achado?.texto ?? null,
     dias: n.emissao ? diasDesde(n.emissao, hoje) : 0, cancelada: n.cancelada, completa: n.completa,
+    chegouEm: n.situacao === "chegou" && n.conferidaEm ? new Date(Date.parse(n.conferidaEm) - 3 * 3600_000).toISOString().slice(0, 10) : null,
   });
   const emAberto = (n: NotaCartao) => !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
 

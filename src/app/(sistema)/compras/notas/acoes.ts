@@ -9,7 +9,7 @@ import { hojeISO, proximoDiaUtil } from "@/lib/datas";
 export type Resposta = { ok: boolean; texto: string };
 const MAX = 2 * 1024 * 1024;
 const erroTabela = (m: string) => (/notas_fiscais|fornecedores_cnpj|bucket|schema cache|not find|not found/i.test(m) ? "Falta criar as notas fiscais no Supabase (etapa 11)." : m);
-const atualizar = () => { revalidatePath("/compras/notas"); revalidatePath("/"); };
+const atualizar = () => { revalidatePath("/compras/notas"); revalidatePath("/compras"); revalidatePath("/"); };
 
 async function loja() {
   const s = await lojaAtual();
@@ -48,15 +48,22 @@ export async function enviarXml(_antes: Resposta | null, form: FormData): Promis
   return { ok: !erros.length || novas + repetidas > 0, texto: [partes.join(" · "), ...erros].filter(Boolean).join(" · ") || "Nada foi lido." };
 }
 
-export async function marcarSituacao(chave: string, situacao: "pendente" | "chegou" | "nao_recebida"): Promise<Resposta> {
+export async function marcarSituacao(chave: string, situacao: "pendente" | "chegou" | "nao_recebida", data?: string): Promise<Resposta> {
   const l = await loja();
   if (!l) return { ok: false, texto: "Faça login novamente." };
   if (!["pendente", "chegou", "nao_recebida"].includes(situacao)) return { ok: false, texto: "Situação inválida." };
+  // "Chegou" com data escolhida: é o dia em que a compra entra em Compras › Semana
+  let quando = new Date().toISOString();
+  if (situacao === "chegou" && data) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data > hojeISO()) return { ok: false, texto: "Escolha uma data até hoje." };
+    quando = `${data}T12:00:00-03:00`;
+  }
   const supabase = await supabaseServidor();
-  const { error } = await supabase.from("notas_fiscais").update({ situacao, conferida_em: situacao === "pendente" ? null : new Date().toISOString() }).eq("loja_id", l.id).eq("chave", chave);
+  const { error } = await supabase.from("notas_fiscais").update({ situacao, conferida_em: situacao === "pendente" ? null : quando }).eq("loja_id", l.id).eq("chave", chave);
   if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };
+  revalidatePath("/compras");
   atualizar();
-  return { ok: true, texto: "Salvo." };
+  return { ok: true, texto: situacao === "chegou" && data ? `Chegou em ${data.slice(8, 10)}/${data.slice(5, 7)}/${data.slice(0, 4)}.` : "Salvo." };
 }
 
 /** Nome que a loja usa para o fornecedor desse CNPJ (o site lembra nas próximas notas). */
@@ -96,7 +103,7 @@ async function lancarUma(supabase: Supa, lojaId: string, chave: string): Promise
     };
   }));
   if (e2) return { motivo: "Não foi possível lançar: " + e2.message };
-  await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: new Date().toISOString() }).eq("loja_id", lojaId).eq("chave", chave);
+  if (n.situacao !== "chegou") await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: new Date().toISOString() }).eq("loja_id", lojaId).eq("chave", chave);
   return { parcelas: parcelas.length };
 }
 

@@ -28,7 +28,7 @@ export function EnviarXml() {
 export type NotaCartao = {
   chave: string; cnpj: string; numero: string; emissao: string; emitente: string; fantasia: string; nome: string | null;
   valor: number; parcelas: { vencimento: string; valor: number }[]; itens: number; formas: string[];
-  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean;
+  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean; chegouEm?: string | null;
 };
 
 const brl = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -40,11 +40,13 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   const [nome, setNome] = useState("");
   const [rodando, iniciar] = useTransition();
   const fazer = (f: () => Promise<Resposta>) => iniciar(async () => setR(await f()));
+  const [data, setData] = useState<string | null>(null); // escolhendo a data do "Chegou"
+  const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
   const [tipo, texto] = n.cancelada ? ["p-mute", "Cancelada pelo fornecedor"]
     : n.achado ? ["p-ok", n.achado]
     : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
-    : n.situacao === "chegou" ? ["p-warn", "Chegou · falta lançar em Boletos"]
+    : n.situacao === "chegou" ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · falta lançar em Boletos`]
     : n.dias <= 1 ? ["p-warn", n.dias === 0 ? "Emitida hoje · chegou?" : "Emitida ontem · chegou?"]
     : ["p-bad", `Emitida há ${n.dias} dias e não lançada`];
   const titulo = n.nome ?? (n.fantasia || n.emitente);
@@ -74,9 +76,22 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
         </div>
       )}
 
-      {!n.achado && !n.cancelada && (
+      {n.situacao === "chegou" && n.chegouEm && n.achado && (
+        <div className="sub2" style={{ fontSize: 12.5 }}>Chegou em {br(n.chegouEm)} · <button className="lnk" style={{ background: "none", border: 0, padding: 0, color: "var(--brand2)", fontWeight: 600, cursor: "pointer" }} onClick={() => setData(n.chegouEm!)}>mudar data</button></div>
+      )}
+      {data !== null && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: "#fff7ed", borderRadius: 10, padding: 8 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>Chegou no dia:</span>
+          <input type="date" value={data} max={hojeSP()} onChange={(e) => setData(e.target.value)}
+            style={{ minHeight: 36, border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px" }} />
+          <button className="btn" disabled={rodando || !data} onClick={() => { const d = data; setData(null); fazer(() => marcarSituacao(n.chave, "chegou", d)); }}>Confirmar</button>
+          <button className="btn-sec" disabled={rodando} onClick={() => setData(null)}>Cancelar</button>
+        </div>
+      )}
+      {!n.achado && !n.cancelada && data === null && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {n.situacao !== "chegou" && n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "chegou"))}>✓ Chegou</button>}
+          {n.situacao !== "chegou" && n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => setData(hojeSP())}>✓ Chegou</button>}
+          {n.situacao === "chegou" && <button className="btn-sec" disabled={rodando} onClick={() => setData(n.chegouEm ?? hojeSP())}>Mudar data</button>}
           {n.situacao !== "nao_recebida" && n.parcelas.length > 0 && <button className="btn" disabled={rodando} onClick={() => fazer(() => lancarEmBoletos(n.chave))}>Lançar em Boletos</button>}
           {n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "nao_recebida"))}>Não recebi</button>}
           {n.situacao !== "pendente" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "pendente"))}>Desfazer</button>}
