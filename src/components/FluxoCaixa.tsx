@@ -1,5 +1,6 @@
 "use client";
 // Banco › Fluxo de caixa: tabela do mês (igual à planilha) e formulário do fechamento do dia.
+import Link from "next/link";
 import { Fragment, useActionState, useEffect, useMemo, useState } from "react";
 import { salvarFechamento, type Resultado } from "@/app/(sistema)/banco/acoes";
 import { Pill } from "./ui";
@@ -96,8 +97,9 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
       {editando ? (
         <Formulario key={editando} dia={editando} f={linhaEditando?.f ?? null} hoje={hoje} fechar={fechar} />
       ) : (
-        <div className="c12" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div className="c12" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setEditando(hoje)}>+ Lançar fechamento do dia</button>
+          <Link className="btn-sec" href="/banco/foto" style={{ minHeight: 42, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>📷 Fechamento por foto</Link>
           {aviso && <span className="pill p-ok">{aviso}</span>}
         </div>
       )}

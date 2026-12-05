@@ -271,3 +271,36 @@ table.fluxo tr.det{display:none}
 .chk-painel{display:flex;align-items:center;gap:12px;padding:14px 16px;text-decoration:none;color:var(--ink)}
 .chk-painel>div{flex:1;min-width:0}.chk-painel p{margin:2px 0 0;color:var(--mute);font-size:13px}
 .chk-painel .n{color:var(--brand);font-weight:700;white-space:nowrap}
+
+/* Fechamento por foto */
+.ff-passos{display:flex;gap:8px;list-style:none;margin:0;padding:14px 16px;flex-wrap:wrap}
+.ff-passos li{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--mute);font-weight:600}
+.ff-passos li b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--soft);border:1px solid var(--line);font-size:13px}
+.ff-passos li.on{color:var(--ink)}.ff-passos li.on b{background:var(--brand);border-color:var(--brand);color:#fff}
+.ff-passos li.feito b{background:var(--okSoft);color:var(--ok);border-color:transparent}
+.ff-passos li+li::before{content:"";width:18px;height:1px;background:var(--line);margin-right:2px}
+.ff-cb{display:flex;flex-direction:column;gap:12px}
+.ff-p{margin:0;color:var(--ink2)}
+.ff-dica{margin:0;font-size:12.5px;color:var(--mute)}
+.ff-docs{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ff-docs li{display:flex;flex-direction:column;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.ff-docs li span{font-size:12.5px;color:var(--mute)}
+.ff-avisos{margin:0;padding:10px 12px 10px 28px;background:var(--warnSoft);color:var(--warn);border-radius:10px;font-size:13px}
+.ff-botoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ff-botoes .btn,.ff-botoes .btn-sec{min-height:44px;padding:10px 18px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center}
+.ff-thumbs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.ff-thumbs li{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--soft);display:flex;flex-direction:column}
+.ff-thumbs img,.ff-pdf{width:100%;height:96px;object-fit:cover;display:grid;place-items:center;font-weight:700;color:var(--brand)}
+.ff-thumbs small{font-size:11px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
+.ff-thumbs button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:16px;line-height:1}
+.ff-form{padding:0}
+.ff-duvida input{border-color:var(--warn);background:var(--warnSoft)}
+.ff-aviso{color:var(--warn);font-weight:600;font-size:12px}
+.ff-nota{font-weight:400;font-size:12px;color:var(--mute);white-space:pre-line}
+.ff-sang{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ff-sang li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.ff-sang li div{display:flex;flex-direction:column}.ff-sang li span{font-size:12.5px;color:var(--mute)}
+.ff-sang select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px;background:var(--card);color:var(--ink);min-height:42px;max-width:100%}
+.ff-expl{margin:0;white-space:pre-wrap;font:inherit;font-size:13px;color:var(--ink2);background:var(--soft);border-radius:10px;padding:10px 12px}
+.ff-coment{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
+.ff-coment textarea{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:16px;background:var(--card);color:var(--ink);resize:vertical}
