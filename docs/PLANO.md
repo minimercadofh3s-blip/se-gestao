@@ -95,3 +95,16 @@ Usos no site:
 - **avisar quando a maquininha cobrar taxa maior que a combinada**;
 - mostrar no mês quanto foi de taxa, tarifa bancária e aluguel de máquina (e levar para a DRE).
 Hoje várias dessas regras estão fixas no código (D+1, D+30, 70%, 65%); passam a vir dessa tela.
+
+## 7. Ideias para deixar o site mais produtivo (05/12/2026, para conversar)
+
+- **Compras › "Pode comprar":** a conta da aba Fluxo Semanal (planilha Teto de Gasto) feita pelo site:
+  - quanto ainda cabe em variáveis na semana;
+  - "se pedir hoje, o boleto vence dia X e cabe até R$ Y".
+- **Tela "Hoje" no Painel:**
+  - um resumo de 1 minuto: o que pagar, o que vence amanhã e o que falta lançar (fechamento, notas);
+  - quanto ainda pode comprar e os prazos dos funcionários.
+- **Mesmo ajuste do Fechamento diário** nas telas que ainda escondem colunas no celular (Curva ABC, Conciliação, Previsão de saldo).
+- **Atalhos rápidos (botão +)** em qualquer tela: lançar fechamento, nota de compra, boleto e holerite.
+- **Aviso no celular** (notificação) de boleto vencendo hoje e de compra que passou do roteiro.
+- **Logo:** escolher entre S.E e S-E e o símbolo, com a frase "Gestão e Controle do seu Negócio".
