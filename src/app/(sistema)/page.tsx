@@ -5,7 +5,11 @@
 // 4. Pendências: lista curta, o mais grave primeiro, cada item com o botão que resolve.
 import { redirect } from "next/navigation";
 import type { ItemAtencao } from "@/components/painel/Atencao";
-import { PainelTela } from "@/components/painel/PainelTela";
+import { PainelTela, type ItemDado } from "@/components/painel/PainelTela";
+import { montarHoraHora } from "@/lib/horaHora";
+import { avaliarMetas, FOCOS } from "@/lib/metas";
+import { guardarPrevisaoSemana, metasDoMes } from "@/lib/metasDados";
+import { paraGuardar, segundaDa, semanaDaPrevisao } from "@/lib/capacidade";
 import { brl } from "@/lib/formato";
 import { ddmm, somarDias } from "@/lib/datas";
 import { fechamentosDaLoja, lojaAtual, resumoDoDia } from "@/lib/dados";
@@ -44,8 +48,10 @@ async function prazosDoPainel(hoje: string): Promise<Prazo[]> {
   }
 }
 
+const nomeMesLongo = (mes: string) => ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][Number(mes.slice(5, 7)) - 1];
 const seguro = <T,>(p: Promise<T>, padrao: T) => p.catch(() => padrao);
 
+const horaNumero = () => Number(new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }));
 const horaAgora = () => new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
 function saudacao() {
   const h = Number(new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }));
@@ -60,25 +66,53 @@ export default async function Painel() {
   const mes = hoje.slice(0, 7);
   const ontem = somarDias(hoje, -1);
 
-  const [fech, prev, pl, comp, prazos, notas, chk] = await Promise.all([
+  const [fech, prev, pl, comp, prazos, notas, chk, mt] = await Promise.all([
     seguro(fechamentosDaLoja(loja.id, somarMes(mes, -1) + "-01", hoje), []),
-    seguro(previsaoDaLoja(loja, hoje, 10), null),
+    seguro(previsaoDaLoja(loja, hoje, 14), null),
     seguro(painelDaLoja(loja.cnpj), null),
     seguro(comparativoDaLoja(loja.cnpj), null),
     ["dono", "gerente"].includes(loja.papel) ? prazosDoPainel(hoje) : Promise.resolve([] as Prazo[]),
     notasDoPainel(loja.id, hoje),
     montarChecklist(loja, hoje).catch(() => null),
+    seguro(metasDoMes(loja.id, mes), { metas: null, falta: false }),
   ]);
 
+  const comparativo = comp?.dados?.base.map((b) => ({ data: b.data, fat: b.fat, cli: b.cli })) ?? null;
   const p = montarPainel({
-    hoje, fechamentos: fech,
-    comparativo: comp?.dados?.base.map((b) => ({ data: b.data, fat: b.fat, cli: b.cli })) ?? null,
+    hoje, fechamentos: fech, comparativo,
     margem: pl?.dados?.margem ?? null, margemLidaEm: pl?.lidoEm,
     alertasOntem: (pl?.dados?.alertas ?? []).filter((a) => a.data === ontem).length,
     previsao: prev ? { saldo: prev.saldo, dias: prev.dias, baseOutras: prev.baseOutras } : null,
     abertos: abertos.map((b) => ({ pagarEm: b.pagarEm, valor: b.valor })),
   });
   const atrasados = abertos.filter((b) => b.pagarEm < hoje);
+
+  // ── Hoje hora a hora ──
+  const hora = horaNumero();
+  const ph = pl?.dados?.porHora;
+  const hh = ph ? montarHoraHora({ hoje, hora, inicio: ph.inicio, dias: ph.dias }) : null;
+
+  // ── Metas do mês ──
+  const av = avaliarMetas({ hoje, metas: mt.metas, dados: { fechamentos: fech, comparativo, margem: pl?.dados?.margem ?? null } });
+  const definidas = !!mt.metas && Object.keys(mt.metas.valores).length > 0;
+
+  // ── Capacidade de pagamento: esta semana e a que vem (a desta semana fica guardada para o fechamento) ──
+  const seg = segundaDa(hoje);
+  const semanas = prev ? [semanaDaPrevisao(prev.dias, seg, prev.saldo.saldo), semanaDaPrevisao(prev.dias, somarDias(seg, 7), prev.saldo.saldo)] : [];
+  if (semanas[0] && !mt.falta) await seguro(guardarPrevisaoSemana(loja.id, seg, paraGuardar(semanas[0])), undefined);
+
+  // ── Faixa "Dados": o que está em dia e, se não está, como resolver ──
+  const dados: ItemDado[] = [];
+  if (!hh) dados.push({ ok: false, texto: "Venda por hora não ligada" });
+  else if (hh.parou) dados.push({ ok: false, texto: `Venda por hora parou às ${hh.ultimaHora}h. O computador da loja está ligado?`, link: { href: "#hora", texto: "Como resolver" } });
+  else if (hh.temHoje) dados.push({ ok: true, texto: `Venda hora a hora · até ${hh.ultimaHora}h` });
+  else dados.push({ ok: hora < 8, texto: hora < 8 ? "Venda de hoje chega a partir das 7h" : "Venda de hoje ainda não chegou. O computador da loja está ligado?" });
+  dados.push(p.lancado ? { ok: true, texto: "Fechamento de ontem" } : { ok: false, texto: "Fechamento de ontem não lançado", link: { href: "/banco/fluxo", texto: "Lançar" } });
+  const margemOntem = (pl?.dados?.margem ?? []).some((m) => m.data === ontem && m.margemReal != null);
+  dados.push(margemOntem ? { ok: true, texto: "Margem de ontem" } : { ok: false, texto: "Margem de ontem não chegou (rotina das 19h10 no computador da loja)" });
+  if (!saldo) dados.push({ ok: false, texto: "Saldo do Itaú não informado", link: { href: "/#saldo", texto: "Informar" } });
+  else dados.push(saldo.data < somarDias(hoje, -1) ? { ok: false, texto: `Saldo Itaú é de ${ddmm(saldo.data)}`, link: { href: "/#saldo", texto: "Atualizar" } } : { ok: true, texto: `Saldo Itaú · ${ddmm(saldo.data)}` });
+  if (mt.falta) dados.push({ ok: false, texto: "Metas: falta criar a tabela no banco", link: { href: "/vendas/metas", texto: "Como resolver" } });
 
   // ── Pendências (o mais grave primeiro) ──
   const itens: ItemAtencao[] = pendencias.filter((x) => !/saldo/i.test(x.titulo) || !/desatualizado/i.test(x.titulo)).map((x) => ({
@@ -101,6 +135,8 @@ export default async function Painel() {
   return (
     <PainelTela
       nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} p={p} itens={itens} conta={LOJA.banco.conta}
+      hh={hh} semanas={semanas} dados={dados}
+      metas={{ nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null }}
       saldo={saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null}
     />
   );

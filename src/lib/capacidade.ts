@@ -30,9 +30,12 @@ export function semanaDaPrevisao(dias: DiaPrevisao[], ini: string, saldoAntes: n
   const menor = ds.length ? ds.reduce((a, b) => (b.saldo < a.saldo ? b : a)) : null;
   let tom: Semana["tom"], frase: string;
   if (!ds.length) { tom = "atencao"; frase = "Sem previsão para esta semana: informe o saldo do Itaú."; }
-  else if (folga >= 0) {
+  else if (folga >= 0 && folga >= entra * 0.05) {
     tom = "bom";
     frase = `O que entra paga tudo o que está lançado e ainda sobram ${brl(folga)}. Dá para assumir mais compromissos até esse valor.`;
+  } else if (folga >= 0) {
+    tom = "atencao";
+    frase = `Fecha no limite: o que entra paga o que está lançado, mas sobram só ${brl(folga)}. Novas compras a prazo para esta semana vão sair do saldo do banco.`;
   } else if ((menor?.saldo ?? 0) >= 0) {
     tom = "atencao";
     frase = `Os pagamentos passam ${brl(-folga)} do que entra, mas o saldo do banco cobre: o menor saldo fica em ${brl(menor!.saldo)} (${ddmm(menor!.data)}). Evite novos boletos para esta semana.`;

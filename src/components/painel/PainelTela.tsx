@@ -4,8 +4,36 @@ import { SaldoBanco } from "@/components/SaldoBanco";
 import { Indicador } from "./Indicador";
 import { Colunas, LinhaSaldo, MiniGrafico } from "./Graficos";
 import { Atencao, type ItemAtencao } from "./Atencao";
+import { MetasPainel } from "./MetasPainel";
 import { brl } from "@/lib/formato";
+import { ddmm } from "@/lib/datas";
 import type { montarPainel } from "@/lib/painelHome";
+import type { montarHoraHora } from "@/lib/horaHora";
+import type { LinhaMeta } from "@/lib/metas";
+import type { Semana } from "@/lib/capacidade";
+
+export type ItemDado = { texto: string; ok: boolean; link?: { href: string; texto: string } };
+export type MetasDoPainel = { nome: string; linhas: LinhaMeta[]; resumo: string | null; foco: string | null; definidas: boolean };
+
+/** Capacidade de pagamento de uma semana: entra × comprometido, folga e a frase do que fazer. */
+function Capacidade({ s, titulo }: { s: Semana; titulo: string }) {
+  const total = Math.max(s.entra, s.comprometido + s.outras, 1);
+  return (
+    <div className={"card c6 cap cap-" + s.tom}>
+      <div className="ch"><h2>{titulo}</h2><span className="sub2">{s.rotulo}</span></div>
+      <div className="cap-v"><span>{s.folga >= 0 ? "Folga" : "Passa do que entra"}</span><b className={s.folga >= 0 ? "bom" : "ruim"}>{brl(Math.abs(s.folga))}</b></div>
+      <div className="cap-barras" aria-hidden="true">
+        <div><span>Entra no banco</span><i className="cap-e" style={{ width: (s.entra / total) * 100 + "%" }} /><b>{brl(s.entra)}</b></div>
+        <div><span>Comprometido</span><i className="cap-s" style={{ width: (s.comprometido / total) * 100 + "%" }} /><b>{brl(s.comprometido)}</b></div>
+        {s.outras > 0 && <div><span>Outras saídas</span><i className="cap-o" style={{ width: (s.outras / total) * 100 + "%" }} /><b>{brl(s.outras)}</b></div>}
+      </div>
+      <p className="cap-f">{s.frase}</p>
+      <p className="sub2 cap-nota">
+        Comprometido = boletos {brl(s.boletos)} + compras fixas {brl(s.fixas)}.{s.estimado ? " Entradas dos dias ainda não vendidos pela média de cada dia da semana." : ""}{s.desde ? ` Previsão a partir de ${ddmm(s.desde)} (data do saldo).` : ""}
+      </p>
+    </div>
+  );
+}
 
 const DIAS_SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -15,10 +43,11 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta }: {
+export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta, hh, metas, semanas, dados }: {
   nome: string; hoje: string; hora: string; saudacao: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
+  hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
 }) {
   const [vOntem, vMes, ...vendas] = p.vendas;
   const totFormas = p.formas.reduce((s, f) => s + f.valor, 0);
@@ -48,11 +77,53 @@ export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta 
             <p className="hero-data">{dataPorExtenso(hoje)} · atualizado às {hora}</p>
           </div>
         </div>
-        <div className="hero-ks">
+        <div className="hero-ks tres">
+          <div className="hero-k">
+            <Link className="hero-rot" href="#hora">Hoje até {hh?.temHoje ? hh.hora + "h" : "agora"} ›</Link>
+            {hh?.temHoje ? (
+              <>
+                <div className="hero-v">{brl(hh.vendido)}</div>
+                <div className="hero-d">
+                  {hh.variacaoTxt && <span className={"hero-delta " + ((hh.variacao ?? 0) < 0 ? "ruim" : "")}>{(hh.variacao ?? 0) >= 0 ? "▲" : "▼"} {hh.variacaoTxt} vs {hh.nomeAnt}</span>}
+                  <span>no mesmo horário</span>
+                </div>
+                {hh.previsao && <div className="hero-d hero-prev">Pelo seu jeito de vender, o dia deve fechar em ≈ {brl(Math.round(hh.previsao / 10) * 10)}</div>}
+              </>
+            ) : (
+              <div className="hero-falta">{hh ? "A venda de hoje ainda não chegou." : "Planilha de venda por hora não ligada."}</div>
+            )}
+          </div>
           {destaque(vOntem)}
           {destaque(vMes)}
         </div>
       </section>
+
+      <div className="card c12 dados-faixa" aria-label="Situação dos dados">
+        <b>Dados:</b>
+        {dados.map((d) => (
+          <span key={d.texto} className={"dz" + (d.ok ? "" : " w")}><i />{d.texto}{d.link && <Link href={d.link.href}> {d.link.texto} ›</Link>}</span>
+        ))}
+      </div>
+
+      <h2 className="painel-sec c12">Metas do mês</h2>
+      <MetasPainel {...metas} />
+
+      <h2 className="painel-sec c12">Capacidade de pagamento</h2>
+      {semanas[0] && <Capacidade s={semanas[0]} titulo="Esta semana" />}
+      {semanas[1] && <Capacidade s={semanas[1]} titulo="Semana que vem" />}
+      {!semanas.length && <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Informe o saldo do Itaú para calcular a capacidade de pagamento.</p></div>}
+
+      {hh && (
+        <div className="card c12" id="hora">
+          <div className="ch">
+            <h2>Venda de hoje, hora a hora</h2>
+            <span className="sub2">{hh.pico != null ? `pico: ${hh.pico}h · mais fraca: ${hh.fraca}h (últimos 28 dias)` : ""}</span>
+          </div>
+          <div className="legenda"><span><i className="lg-col" />hoje</span><span><i className="lg-ref" />{hh.nomeAnt}</span></div>
+          {hh.parou && <p className="entrada-msg erro" style={{ margin: "0 0 8px" }}>A venda parou de chegar desde as {hh.ultimaHora ?? "?"}h. <b>Como resolver:</b> confira se o computador da loja está ligado, com o Chrome e o Claude abertos, e se o retaguarda não saiu do login.</p>}
+          <Colunas colunas={hh.colunas} titulo="Venda de hoje por hora, com o mesmo dia da semana passada" altura={200} />
+        </div>
+      )}
 
       <h2 className="painel-sec c12">Vendas e margem</h2>
       {vendas.map((d) => <Indicador key={d.rotulo} {...d} largura="c3" />)}

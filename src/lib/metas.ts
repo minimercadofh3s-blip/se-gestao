@@ -88,6 +88,7 @@ export type LinhaMeta = {
   chave: ChaveMeta; nome: string;
   atual: string; meta: string | null;
   progresso: number | null;           // 0..1 (barra); para "menor é melhor", 1 = dentro do limite
+  marca?: number;                     // 0..1: onde a barra "deveria estar" hoje (pelo dia do mês)
   estado: "bom" | "atencao" | "ruim" | "";
   frase: string;                      // a situação em uma linha
   vsAnt: Comparacao | null;           // mesmo período do mês passado
@@ -97,6 +98,7 @@ export type LinhaMeta = {
 };
 
 function comparar(c: ChaveMeta, a: number | null, b: number | null, nomeAnt: string): Comparacao | null {
+  if (c === "caixa" && a === 0 && b != null) return { texto: b ? `nenhuma falta (${nomeAnt}: ${brl(b)})` : `igual a ${nomeAnt}`, bom: b ? true : null };
   if (a == null || b == null || (!b && INFO_META[c].tipo !== "%")) return null;
   const { tipo, sobe } = INFO_META[c];
   const dif = tipo === "%" ? a - b : a / b - 1;
@@ -165,6 +167,7 @@ export function avaliarMetas({ hoje, metas, dados }: { hoje: string; metas: Meta
       if (meta) {
         const proj = projVenda ?? atual;
         l.progresso = atual / meta;
+        l.marca = projVenda ? Math.min(1, (meta * (atual / projVenda)) / meta) : (dia - 1) / dias.length;
         if (proj >= meta) { l.estado = "bom"; l.frase = `No ritmo para bater: a projeção é ${brl(proj)} (${Math.round((proj / meta) * 100)}% da meta).`; }
         else {
           const falta = meta - atual, porDia = restantes ? falta / restantes : falta;
@@ -210,6 +213,7 @@ export function avaliarMetas({ hoje, metas, dados }: { hoje: string; metas: Meta
       if (meta != null) {
         const esperado = meta * (agora!.dias / dias.length);
         l.progresso = meta ? atual / meta : null;
+        l.marca = agora!.dias / dias.length;
         l.estado = atual >= esperado ? "bom" : atual >= esperado * 0.8 ? "atencao" : "ruim";
         l.frase = `${brl(atual)} de ${brl(meta)}. Pelo dia do mês, o esperado até aqui era ${brl(esperado)}.`;
       } else l.frase = atual >= 0 ? "Sobrando dinheiro no mês até aqui." : "As saídas do mês passaram das vendas até aqui.";

@@ -18,16 +18,18 @@ export function montarHoraHora({ hoje, hora, inicio, dias }: { hoje: string; hor
   const n = dias[0]?.horas.length ?? 14;
   const ate = Math.max(-1, Math.min(n - 1, hora - inicio)); // índice da hora atual (a hora em andamento conta)
   const acum = (d: VendaHora | undefined, i: number) => (d ? soma(d.horas.slice(0, i + 1)) : 0);
-  const vendido = acum(dHoje, ate), antMesmoHorario = acum(ant, ate);
+  // Compara só até a última hora que já chegou (a hora em andamento pode ainda não estar na planilha).
+  const ultima = dHoje ? dHoje.horas.reduce((u, v, i) => (v > 0 ? i : u), -1) : -1;
+  const corte = ultima >= 0 ? Math.min(ate, ultima) : ate;
+  const vendido = acum(dHoje, corte), antMesmoHorario = acum(ant, corte);
 
   // Parte do dia que costuma estar vendida até esta hora (últimos 4 mesmos dias da semana).
   const iguais = [7, 14, 21, 28].map((k) => de.get(somarDias(hoje, -k))).filter((d): d is VendaHora => !!d && d.total > 0);
-  const partes = iguais.map((d) => acum(d, ate) / d.total).filter((p) => p > 0);
+  const partes = iguais.map((d) => acum(d, corte) / d.total).filter((p) => p > 0);
   const parte = partes.length ? soma(partes) / partes.length : null;
   const previsao = parte && vendido && parte < 0.98 ? vendido / parte : null;
 
   // A venda parou de chegar? (loja aberta e as últimas horas sem nada, quando normalmente vende)
-  const ultima = dHoje ? dHoje.horas.reduce((u, v, i) => (v > 0 ? i : u), -1) : -1;
   const esperado = (i: number) => (iguais.length ? soma(iguais.map((d) => d.horas[i] ?? 0)) / iguais.length : 0);
   const horasSem = ultima < ate ? Array.from({ length: ate - ultima }, (_, k) => ultima + 1 + k) : [];
   const parou = ate >= 1 && horasSem.length >= 2 && soma(horasSem.map(esperado)) > 300;
@@ -49,7 +51,7 @@ export function montarHoraHora({ hoje, hora, inicio, dias }: { hoje: string; hor
   });
 
   return {
-    temHoje: !!dHoje && vendido > 0, vendido, hora: Math.min(hora, inicio + n - 1), nomeAnt, antMesmoHorario,
+    temHoje: !!dHoje && vendido > 0, vendido, hora: inicio + corte, nomeAnt, antMesmoHorario,
     variacao: vendido && antMesmoHorario ? vendido / antMesmoHorario - 1 : null,
     variacaoTxt: vendido && antMesmoHorario ? pct(vendido / antMesmoHorario - 1) : null,
     previsao, parou, ultimaHora: ultima >= 0 ? inicio + ultima : null,
