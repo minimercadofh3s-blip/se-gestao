@@ -1,6 +1,6 @@
 "use client";
 // Banco › Fluxo de caixa: tabela do mês (igual à planilha) e formulário do fechamento do dia.
-import Link from "next/link";
+import { FechamentoCaixa } from "./FechamentoCaixa";
 import { Fragment, useActionState, useEffect, useMemo, useState } from "react";
 import { salvarFechamento, type Resultado } from "@/app/(sistema)/banco/acoes";
 import { Pill } from "./ui";
@@ -77,6 +77,8 @@ function Formulario({ dia, f, hoje, fechar }: { dia: string; f: Fechamento | nul
 
 export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: string }) {
   const [editando, setEditando] = useState<string | null>(null);
+  /** Dia aberto no lançamento guiado (copiando das notinhas). */
+  const [guiado, setGuiado] = useState<string | null>(null);
   const [aviso, setAviso] = useState("");
   const tot = useMemo(() => {
     const fs = linhas.flatMap((l) => (l.f ? [l.f] : []));
@@ -94,12 +96,13 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
 
   return (
     <>
-      {editando ? (
+      {guiado ? (
+        <FechamentoCaixa key={guiado} hoje={hoje} dia={guiado} fechar={() => { setGuiado(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      ) : editando ? (
         <Formulario key={editando} dia={editando} f={linhaEditando?.f ?? null} hoje={hoje} fechar={fechar} />
       ) : (
         <div className="c12" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setEditando(hoje)}>+ Lançar fechamento do dia</button>
-          <Link className="btn-sec" href="/banco/fechamento" style={{ minHeight: 42, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>📷 Fechamento Caixa</Link>
+          <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setGuiado(hoje)}>+ Lançar fechamento do dia</button>
           {aviso && <span className="pill p-ok">{aviso}</span>}
         </div>
       )}
@@ -124,7 +127,8 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
                 ["Conferido", f ? conferido(f) : 0], ["Sangria", f?.sangria ?? 0],
               ] as [string, number][]).filter((x) => x[1]);
               const cls = (futuro ? "futuro " : "") + (data === hoje ? "hoje " : "") + (!futuro ? "clicavel" : "");
-              const abrir = futuro ? undefined : () => { setEditando(data); window.scrollTo({ top: 0, behavior: "smooth" }); };
+              // Dia sem venda lançada abre o lançamento guiado; dia já fechado abre a correção.
+              const abrir = futuro ? undefined : () => { if (f?.vendaSistema) { setGuiado(null); setEditando(data); } else { setEditando(null); setGuiado(data); } window.scrollTo({ top: 0, behavior: "smooth" }); };
               return (
                 <Fragment key={data}>
                 <tr className={cls} onClick={abrir}>

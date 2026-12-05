@@ -3,9 +3,8 @@
 // Pix Cielo e máquina do Itaú). A foto/PDF fica aberta ao lado para copiar; o site soma as máquinas, separa os
 // vales, calcula a diferença (dinheiro e cartões) e escreve os comentários no estilo das notas da planilha.
 // Não usa IA e não tem custo. A foto não sai do aparelho.
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fechamentoDoDia, salvarFechamentoCaixa } from "@/app/(sistema)/banco/fechamento/acoes";
+import { fechamentoDoDia, salvarFechamentoCaixa } from "@/app/(sistema)/banco/acoesFechamento";
 import { notaContaVariavel, notaDiferenca, notaDinheiro, notaSangria, TIPOS_SANGRIA, type Sangria } from "@/lib/fechamentoNotas";
 import { brl } from "@/lib/formato";
 import { ddmmaaaa } from "@/lib/datas";
@@ -45,8 +44,9 @@ const SECOES: { id: string; titulo: string; papel: string; campos: [string, stri
   { id: "gaveta", titulo: "Dinheiro na gaveta", papel: "o que foi contado no fim do dia", campos: [["contado", "Dinheiro contado", ""]] },
 ];
 
-export function FechamentoCaixa({ hoje }: { hoje: string }) {
-  const [data, setData] = useState(hoje);
+/** Fica dentro do Fluxo de caixa: `fechar` volta para a tabela do mês. */
+export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: string; fechar: () => void }) {
+  const [data, setData] = useState(dia ?? hoje);
   const [v, setV] = useState<Record<string, string>>({});
   const [sangrias, setSangrias] = useState<LinhaSangria[]>([]);
   const [itens, setItens] = useState<Item[]>([]);
@@ -143,7 +143,7 @@ export function FechamentoCaixa({ hoje }: { hoje: string }) {
 
   function recomecar() {
     itens.forEach((i) => URL.revokeObjectURL(i.url));
-    setItens([]); setAberto(null); setV({}); setSangrias([]); setErro(""); setFim(null); setData(hoje);
+    setItens([]); setAberto(null); setV({}); setSangrias([]); setErro(""); setFim(null); setData(dia ?? hoje);
   }
 
   if (fim) return (
@@ -151,7 +151,7 @@ export function FechamentoCaixa({ hoje }: { hoje: string }) {
       <h3>Fechamento Caixa de {ddmmaaaa(data)} salvo</h3>
       <p>Diferença do dia: {(fim.dif > 0 ? "+" : "") + brl(fim.dif)} {fim.dif > 0 ? "(sobra)" : fim.dif < 0 ? "(falta)" : ""}. {fim.aviso && `(${fim.aviso})`}</p>
       <div className="ff-botoes" style={{ justifyContent: "center" }}>
-        <Link className="btn" href="/vendas">Ver no Fluxo de caixa</Link>
+        <button type="button" className="btn" onClick={fechar}>Ver na tabela do mês</button>
         <button type="button" className="btn-sec" onClick={recomecar}>Lançar outro dia</button>
       </div>
     </div></div>
@@ -172,9 +172,9 @@ export function FechamentoCaixa({ hoje }: { hoje: string }) {
   return (
     <>
       <div className="card c12">
-        <div className="ch"><h2>Fechamento Caixa</h2><Link className="btn-sec" href="/vendas" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Ver o mês</Link></div>
+        <div className="ch"><h2>Lançar fechamento do dia</h2><button type="button" className="btn-sec" onClick={fechar}>Fechar</button></div>
         <div className="cb ff-cb">
-          <p className="ff-p">Copie os números das notinhas do fim do dia, na ordem abaixo. O site soma as máquinas, separa os vales, explica a diferença e grava no Fluxo de caixa e na planilha, com os comentários.</p>
+          <p className="ff-p">Copie os números das notinhas do fim do dia, na ordem abaixo. O site soma as máquinas, separa os vales, explica a diferença e grava aqui no Fluxo de caixa e na planilha, com os comentários.</p>
           <div className="form-grade ff-form">
             <label className="c-4">Dia do fechamento<input type="date" max={hoje} value={data} onChange={(e) => setData(e.target.value || hoje)} /></label>
           </div>
