@@ -105,10 +105,10 @@ export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta,
         ))}
       </div>
 
-      <h2 className="painel-sec c12">Metas do mês</h2>
+      <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
       <MetasPainel {...metas} />
 
-      <h2 className="painel-sec c12">Capacidade de pagamento</h2>
+      <h2 className="painel-sec c12">Capacidade de pagamento <Link className="sec-link" href="/vendas/fechamentos">fechamento da semana ›</Link></h2>
       {semanas[0] && <Capacidade s={semanas[0]} titulo="Esta semana" />}
       {semanas[1] && <Capacidade s={semanas[1]} titulo="Semana que vem" />}
       {!semanas.length && <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Informe o saldo do Itaú para calcular a capacidade de pagamento.</p></div>}
