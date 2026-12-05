@@ -3,10 +3,14 @@
 // - "Lançar boleto": compra de mercadoria (fornecedor) — continua indo para a planilha de Compras;
 // - "Lançar conta de consumo": água, energia, telefone, internet, contabilidade, aluguel, impostos…
 //   Escolhendo a conta, a categoria é preenchida sozinha (pode mudar).
-import { useActionState, useEffect, useRef, useState } from "react";
+// Ao escolher o arquivo (foto ou PDF), o sistema lê o código de barras / QR Code do Pix / texto do PDF,
+// de graça e sem IA, e preenche os campos que conseguir. Os campos preenchidos ficam marcados para conferir.
+import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { lancarBoleto, type Resultado } from "@/app/(sistema)/boletos/acoes";
 import { CATEGORIAS, MERCADORIA } from "@/lib/categorias";
 import { reduzirFoto } from "@/lib/imagem";
+import { lerArquivoConta } from "@/lib/lerArquivoConta";
+import type { LeituraConta } from "@/lib/leituraConta";
 
 type Modo = "boleto" | "conta";
 const GRUPOS = CATEGORIAS.filter(([c]) => c !== MERCADORIA);
@@ -21,21 +25,58 @@ export function NovoBoleto() {
   const [aviso, setAviso] = useState("");
   const [categoria, setCategoria] = useState("Contas de consumo");
   const [preparando, setPreparando] = useState(false);
+  const [leitura, setLeitura] = useState("");
   const conta = modo === "conta";
 
-  /** Reduz a foto escolhida antes de enviar (troca o arquivo do campo pela versão menor). */
+  /** Coloca um valor no campo, se ele estiver vazio ou tiver sido preenchido pela leitura anterior. */
+  function preencher(nome: string, valor: string | undefined): boolean {
+    const el = form.current?.elements.namedItem(nome) as HTMLInputElement | HTMLSelectElement | null;
+    if (!el || !valor || (el.value && !el.classList.contains("auto"))) return false;
+    el.value = valor;
+    el.classList.add("auto");
+    return true;
+  }
+
+  function aplicar(l: LeituraConta) {
+    const feitos: string[] = [];
+    if (preencher("valor", l.valor?.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))) feitos.push("valor");
+    if (preencher("vencimento", l.vencimento)) feitos.push("vencimento");
+    if (preencher("fornecedor", l.empresa)) feitos.push(conta ? "empresa" : "fornecedor");
+    if (conta) {
+      if (preencher("conta", l.conta)) { feitos.push("conta"); const g = grupoDa(l.conta!); if (g) setCategoria(g); }
+      if (preencher("competencia", l.competencia)) feitos.push("mês de consumo");
+      if (preencher("documento", l.documento)) feitos.push("documento");
+    }
+    if (l.codigo) preencher("forma", "Boleto");
+    if (!feitos.length) { setLeitura("Não consegui ler este arquivo. Digite os campos (o arquivo vai junto do mesmo jeito)."); return; }
+    const faltam = ["valor", "vencimento"].filter((k) => !(form.current?.elements.namedItem(k) as HTMLInputElement | null)?.value);
+    setLeitura(`Preenchi pelo ${l.fontes.join(" e ")}: ${feitos.join(", ")}. Confira os campos marcados.`
+      + (faltam.length ? ` Falta digitar: ${faltam.join(" e ")}${l.codigo?.startsWith("8") && faltam.includes("vencimento") ? " (o código de barras de conta de consumo não traz a data)" : ""}.` : ""));
+  }
+
+  /** Lê o arquivo (código de barras, Pix, texto) e depois reduz a foto antes de enviar. */
   async function prepararArquivo(input: HTMLInputElement) {
     const f = input.files?.[0];
-    if (!f || !f.type.startsWith("image/")) return;
+    setLeitura("");
+    if (!f) return;
     setPreparando(true);
-    const menor = await reduzirFoto(f);
-    if (menor !== f) { const dt = new DataTransfer(); dt.items.add(menor); input.files = dt.files; }
+    setLeitura("Lendo o arquivo…");
+    aplicar(await lerArquivoConta(f));
+    if (f.type.startsWith("image/")) {
+      const menor = await reduzirFoto(f);
+      if (menor !== f) { const dt = new DataTransfer(); dt.items.add(menor); input.files = dt.files; }
+    }
     setPreparando(false);
   }
+
+  /** Quem digita no campo assume: tira a marca de "preenchido pela leitura". */
+  const tirarMarca = (e: FormEvent<HTMLFormElement>) => (e.target as HTMLElement).classList?.remove("auto");
 
   useEffect(() => {
     if (estado?.ok) {
       form.current?.reset();
+      form.current?.querySelectorAll(".auto").forEach((el) => el.classList.remove("auto"));
+      setTimeout(() => setLeitura(""), 0);
       const nome = form.current?.dataset.modo === "conta" ? "Conta lançada" : "Boleto lançado";
       const msg = estado.aviso ? `${nome} (${estado.aviso}).` : nome + ".";
       const t0 = setTimeout(() => setAviso(msg), 0);
@@ -57,9 +98,13 @@ export function NovoBoleto() {
     <div className="card c12">
       <div className="ch">
         <h2>{conta ? "Lançar conta de consumo" : "Lançar boleto (fornecedor)"}</h2>
-        <button className="btn-sec" type="button" onClick={() => setModo(null)}>Fechar</button>
+        <button className="btn-sec" type="button" onClick={() => { setModo(null); setLeitura(""); }}>Fechar</button>
       </div>
-      <form key={modo} ref={form} action={acao} className="form-grade" data-modo={modo}>
+      <form key={modo} ref={form} action={acao} className="form-grade" data-modo={modo} onInput={tirarMarca}>
+        <label className="c-12 arquivo-ler">{conta ? "Fatura (foto ou PDF)" : "Boleto (foto ou PDF)"}
+          <input name="anexo" type="file" accept="image/*,application/pdf" onChange={(e) => prepararArquivo(e.currentTarget)} />
+          <span className="sub2">{leitura || "Escolha o arquivo primeiro: o sistema lê o código de barras e preenche o que conseguir."}</span>
+        </label>
         {conta ? (
           <>
             <label className="c-4">Conta
@@ -88,10 +133,9 @@ export function NovoBoleto() {
         <label className="c-4">Forma
           <select name="forma" defaultValue="Boleto"><option>Boleto</option><option>Pix</option><option>Sangria</option><option>Dinheiro</option></select>
         </label>
-        <label className="c-8">Observação<input name="observacao" autoComplete="off" placeholder="Opcional" /></label>
-        <label className="c-4">{conta ? "Fatura (foto ou PDF)" : "Boleto (foto ou PDF)"}<input name="anexo" type="file" accept="image/*,application/pdf" onChange={(e) => prepararArquivo(e.currentTarget)} /></label>
+        <label className="c-12">Observação<input name="observacao" autoComplete="off" placeholder="Opcional" /></label>
         <div className="c-12" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <button className="btn" disabled={salvando || preparando} style={{ minHeight: 42, padding: "10px 22px", fontSize: 14 }}>{salvando ? "Salvando…" : conta ? "Salvar conta" : "Salvar boleto"}</button>
+          <button className="btn" disabled={salvando || preparando} style={{ minHeight: 42, padding: "10px 22px", fontSize: 14 }}>{salvando ? "Salvando…" : preparando ? "Lendo…" : conta ? "Salvar conta" : "Salvar boleto"}</button>
           {estado && !estado.ok && <span className="entrada-msg erro">{estado.erro}</span>}
           {aviso && <span className="pill p-ok">{aviso}</span>}
           <span className="sub2">
