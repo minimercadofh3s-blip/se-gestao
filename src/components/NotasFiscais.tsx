@@ -58,6 +58,8 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   const [rodando, iniciar] = useTransition();
   const fazer = (f: () => Promise<Resposta>) => iniciar(async () => setR(await f()));
   const [data, setData] = useState<string | null>(null); // escolhendo a data do "Chegou"
+  // Só lança junto quando a nota tem boleto, ainda não chegou e não aparece lançada em lugar nenhum
+  const vaiLancar = n.parcelas.length > 0 && n.situacao === "pendente" && !n.achado && !n.cancelada;
   const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
   const [tipo, texto] = situacaoDe(n);
@@ -96,8 +98,9 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
           <span style={{ fontSize: 13, fontWeight: 600 }}>Chegou no dia:</span>
           <input type="date" value={data} max={hojeSP()} onChange={(e) => setData(e.target.value)}
             style={{ minHeight: 36, border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px" }} />
-          <button className="btn" disabled={rodando || !data} onClick={() => { const d = data; setData(null); fazer(() => marcarSituacao(n.chave, "chegou", d)); }}>Confirmar</button>
+          <button className="btn" disabled={rodando || !data} onClick={() => { const d = data; setData(null); fazer(() => marcarSituacao(n.chave, "chegou", d, vaiLancar)); }}>Confirmar</button>
           <button className="btn-sec" disabled={rodando} onClick={() => setData(null)}>Cancelar</button>
+          {vaiLancar && <span className="sub2" style={{ fontSize: 12, flexBasis: "100%" }}>Ao confirmar, {n.parcelas.length > 1 ? `as ${n.parcelas.length} parcelas vão` : "o boleto vai"} para Boletos ({n.parcelas.map((p) => br(p.vencimento).slice(0, 5)).join(", ")}).</span>}
         </div>
       )}
       {!n.achado && !n.cancelada && data === null && (

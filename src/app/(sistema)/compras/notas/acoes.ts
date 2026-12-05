@@ -48,7 +48,7 @@ export async function enviarXml(_antes: Resposta | null, form: FormData): Promis
   return { ok: !erros.length || novas + repetidas > 0, texto: [partes.join(" · "), ...erros].filter(Boolean).join(" · ") || "Nada foi lido." };
 }
 
-export async function marcarSituacao(chave: string, situacao: "pendente" | "chegou" | "nao_recebida", data?: string): Promise<Resposta> {
+export async function marcarSituacao(chave: string, situacao: "pendente" | "chegou" | "nao_recebida", data?: string, lancar = false): Promise<Resposta> {
   const l = await loja();
   if (!l) return { ok: false, texto: "Faça login novamente." };
   if (!["pendente", "chegou", "nao_recebida"].includes(situacao)) return { ok: false, texto: "Situação inválida." };
@@ -61,9 +61,17 @@ export async function marcarSituacao(chave: string, situacao: "pendente" | "cheg
   const supabase = await supabaseServidor();
   const { error } = await supabase.from("notas_fiscais").update({ situacao, conferida_em: situacao === "pendente" ? null : quando }).eq("loja_id", l.id).eq("chave", chave);
   if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };
+  const quandoTxt = situacao === "chegou" && data ? `Chegou em ${data.slice(8, 10)}/${data.slice(5, 7)}/${data.slice(0, 4)}` : "Salvo";
+  // "Chegou" de nota com boleto (que ainda não aparece lançada): já lança as parcelas em Boletos
+  let extra = "";
+  if (situacao === "chegou" && lancar) {
+    const r = await lancarUma(supabase, l.id, chave);
+    extra = "motivo" in r ? ` · ${r.motivo}` : ` · ${r.parcelas} parcela${r.parcelas > 1 ? "s lançadas" : " lançada"} em Boletos`;
+    revalidatePath("/boletos");
+  }
   revalidatePath("/compras");
   atualizar();
-  return { ok: true, texto: situacao === "chegou" && data ? `Chegou em ${data.slice(8, 10)}/${data.slice(5, 7)}/${data.slice(0, 4)}.` : "Salvo." };
+  return { ok: true, texto: quandoTxt + extra + "." };
 }
 
 /** Nome que a loja usa para o fornecedor desse CNPJ (o site lembra nas próximas notas). */
