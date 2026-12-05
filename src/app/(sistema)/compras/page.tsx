@@ -10,6 +10,8 @@ import { semanasDeCompras } from "@/lib/planilhas/semanaCompras";
 import { mais, type SemanaCompras } from "@/lib/planilhas/lerSemana";
 import { carregarNotas } from "@/lib/notas";
 import { semanasComNotas } from "@/lib/semanaComNotas";
+import { CompraDoSite } from "@/components/CompraDoSite";
+import { supabaseServidor } from "@/lib/supabase/servidor";
 
 const DIA = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
 
@@ -27,7 +29,11 @@ export default async function SemanaCompras({ searchParams }: PageProps<"/compra
   const { semanas: daPlanilha, lidoEm, erro } = await semanasDeCompras(sessao.loja.id);
   // Notas fiscais marcadas como "Chegou" no site entram no dia em que chegaram (se ainda não estiverem na aba SEMANA)
   const { notas } = await carregarNotas(sessao.loja.id, mais(daPlanilha[0]?.segunda ?? hoje, -30)).catch(() => ({ notas: [] }));
-  const semanas = semanasComNotas(daPlanilha, notas);
+  // Boletos lançados pelo site (da nota): valem no lugar das parcelas do XML, já com os ajustes do gestor
+  const supabase = await supabaseServidor();
+  const { data: bol } = await supabase.from("boletos").select("id, fornecedor, documento, vencimento, valor, pago")
+    .eq("loja_id", sessao.loja.id).gte("vencimento", mais(daPlanilha[0]?.segunda ?? hoje, -30)).not("documento", "is", null).limit(3000);
+  const semanas = semanasComNotas(daPlanilha, notas, (bol ?? []).map((b) => ({ id: String(b.id), fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), vencimento: String(b.vencimento), valor: Number(b.valor), pago: Boolean(b.pago) })));
   if (!semanas.length) {
     return <div className="card"><div className="soon"><h3>Semana de compras indisponível</h3><p>{erro ?? "Não achei abas SEMANA nas planilhas de Compras."}</p></div></div>;
   }
@@ -68,7 +74,7 @@ export default async function SemanaCompras({ searchParams }: PageProps<"/compra
                   <b style={{ color: "var(--brand2)" }}>{brl(t)}</b>
                 </div>
                 {d.compras.length === 0 && <div className="sub2" style={{ padding: "10px 12px" }}>Nenhuma compra</div>}
-                {d.compras.map((c, j) => (
+                {d.compras.map((c, j) => c.site ? <CompraDoSite key={c.site.chave} c={{ ...c, site: c.site }} /> : (
                   <div key={j} style={{ display: "flex", gap: 8, padding: "8px 12px", borderTop: "1px solid var(--line)" }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: "anywhere" }}>{c.fornecedor}</div>

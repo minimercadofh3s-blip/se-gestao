@@ -141,3 +141,21 @@ export async function marcarAVista(chave: string): Promise<Resposta> {
   atualizar();
   return { ok: true, texto: "Marcada como paga à vista." };
 }
+
+/** Ajusta vencimento e valor dos boletos lançados de uma nota (Compras › Semana). */
+export async function ajustarBoletosDaNota(chave: string, itens: { id: string; vencimento: string; valor: number }[]): Promise<Resposta> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  if (!itens.length || itens.some((i) => !/^\d{4}-\d{2}-\d{2}$/.test(i.vencimento) || !(i.valor > 0))) return { ok: false, texto: "Confira as datas e os valores." };
+  const supabase = await supabaseServidor();
+  const { data: n } = await supabase.from("notas_fiscais").select("numero").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
+  if (!n) return { ok: false, texto: "Nota não encontrada." };
+  for (const i of itens) {
+    const { error } = await supabase.from("boletos").update({ vencimento: i.vencimento, valor: Math.round(i.valor * 100) / 100, pagar_em: null })
+      .eq("loja_id", l.id).eq("id", i.id).eq("documento", n.numero);
+    if (error) return { ok: false, texto: "Não foi possível salvar: " + error.message };
+  }
+  revalidatePath("/boletos");
+  atualizar();
+  return { ok: true, texto: itens.length > 1 ? "Boletos ajustados." : "Boleto ajustado." };
+}

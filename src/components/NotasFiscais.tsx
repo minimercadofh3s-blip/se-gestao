@@ -124,34 +124,7 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
           <button className="btn" disabled={rodando} onClick={() => setVenc(n.vencSugerido ? [n.vencSugerido] : [])}>Escolher condição</button>
         </div>
       )}
-      {venc !== null && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, background: "#fff7ed", borderRadius: 10, padding: 10 }}>
-          <b style={{ fontSize: 13 }}>Condição de pagamento · {brl(n.valor)}</b>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {CONDICOES.map((c) => {
-              const datas = c.dias.map((d) => maisDias(n.emissao, d));
-              const on = datas.join() === [...venc].sort().join();
-              return <button key={c.rotulo} type="button" className={on ? "btn" : "btn-sec"} style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setVenc(datas)}>{c.rotulo}</button>;
-            })}
-            <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} disabled={rodando} onClick={() => { setVenc(null); fazer(() => marcarAVista(n.chave)); }}>À vista</button>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {(venc.length ? venc : [""]).map((v, i) => (
-              <span key={i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12.5, minWidth: 70 }}>{venc.length > 1 ? `Parcela ${i + 1}` : "Vencimento"}</span>
-                <input type="date" value={v} onChange={(e) => setVenc(Object.assign([...(venc.length ? venc : [""])], { [i]: e.target.value }))}
-                  style={{ minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" }} />
-                {venc.length > 0 && <span className="sub2" style={{ fontSize: 12 }}>{brl(n.valor / venc.length)}</span>}
-              </span>
-            ))}
-          </div>
-          {n.vencSugerido && venc.length === 1 && venc[0] === n.vencSugerido && <span className="sub2" style={{ fontSize: 12 }}>Sugestão pelo prazo de costume desse fornecedor ({n.prazo} dias). Confira no boleto.</span>}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <button className="btn" disabled={rodando || !venc.length || venc.some((v) => !v)} onClick={() => { const v = venc; setVenc(null); fazer(() => lancarComVencimentos(n.chave, v)); }}>Lançar em Boletos</button>
-            <button className="btn-sec" disabled={rodando} onClick={() => setVenc(null)}>Cancelar</button>
-          </div>
-        </div>
-      )}
+      {venc !== null && <EscolherCondicao chave={n.chave} valor={n.valor} emissao={n.emissao} inicio={venc} sugestao={n.vencSugerido ? { data: n.vencSugerido, prazo: n.prazo ?? 0 } : null} fechar={(x) => { setVenc(null); if (x) setR(x); }} />}
       {!n.achado && !n.cancelada && data === null && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {n.situacao !== "chegou" && n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => setData(hojeSP())}>✓ Chegou</button>}
@@ -281,3 +254,41 @@ export function ListaNotas({ notas: todas, fornecedores, vazio }: { notas: NotaC
   );
 }
 const numeroDe = (n: NotaCartao) => Number(n.numero).toLocaleString("pt-BR");
+
+/** Escolha da condição de pagamento de uma nota sem boletos no XML: botões prontos (28 dias, 14/28...), datas à mão ou à vista. */
+export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fechar }: {
+  chave: string; valor: number; emissao: string; inicio: string[]; sugestao: { data: string; prazo: number } | null; fechar: (r: Resposta | null) => void;
+}) {
+  const [venc, setVenc] = useState<string[]>(inicio);
+  const [rodando, iniciar] = useTransition();
+  const fazer = (f: () => Promise<Resposta>) => iniciar(async () => fechar(await f()));
+  const linhas = venc.length ? venc : [""];
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, background: "#fff7ed", borderRadius: 10, padding: 10 }}>
+      <b style={{ fontSize: 13 }}>Condição de pagamento · {brl(valor)}</b>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {CONDICOES.map((c) => {
+          const datas = c.dias.map((d) => maisDias(emissao, d));
+          const on = datas.join() === [...venc].sort().join();
+          return <button key={c.rotulo} type="button" className={on ? "btn" : "btn-sec"} style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setVenc(datas)}>{c.rotulo}</button>;
+        })}
+        <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} disabled={rodando} onClick={() => fazer(() => marcarAVista(chave))}>À vista</button>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        {linhas.map((v, i) => (
+          <span key={i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12.5, minWidth: 70 }}>{linhas.length > 1 ? `Parcela ${i + 1}` : "Vencimento"}</span>
+            <input type="date" value={v} onChange={(e) => setVenc(Object.assign([...linhas], { [i]: e.target.value }))}
+              style={{ minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" }} />
+            {venc.length > 0 && <span className="sub2" style={{ fontSize: 12 }}>{brl(valor / venc.length)}</span>}
+          </span>
+        ))}
+      </div>
+      {sugestao && venc.length === 1 && venc[0] === sugestao.data && <span className="sub2" style={{ fontSize: 12 }}>Sugestão pelo prazo de costume desse fornecedor ({sugestao.prazo} dias). Confira no boleto.</span>}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <button className="btn" disabled={rodando || !venc.length || venc.some((v) => !v)} onClick={() => fazer(() => lancarComVencimentos(chave, venc))}>Lançar em Boletos</button>
+        <button className="btn-sec" disabled={rodando} onClick={() => fechar(null)}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
