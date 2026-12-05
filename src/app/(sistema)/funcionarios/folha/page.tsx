@@ -65,7 +65,7 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
       {quadro}
       <form className="card c12" method="get" style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", padding: 16 }}>
         <label className="campo">Mês da folha<input type="month" name="mes" defaultValue={mes} /></label>
-        <button className="btn btn-sec">Ver mês</button>
+        <button className="btn-sec">Ver mês</button>
         <span className="sub2">Mostrando a folha de <b>{nomeMes}</b>.</span>
       </form>
       {faltaTabela && <div className="card c12"><div className="cb"><p style={{ color: "var(--bad)", fontWeight: 600, margin: 0 }}>Para usar a Folha do mês, falta criar a folha no Supabase (etapa 8).</p></div></div>}

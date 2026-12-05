@@ -128,7 +128,7 @@ function Guia({ mes, tipo }: { mes: string; tipo: "fgts" | "inss" }) {
         <label className="campo" style={{ width: 140 }}>Valor (R$)
           <input name="valor" inputMode="decimal" placeholder="lê do PDF" />
         </label>
-        <button className="btn btn-sec" disabled={enviando}>{enviando ? "Enviando…" : "Salvar guia"}</button>
+        <button className="btn-sec" disabled={enviando}>{enviando ? "Enviando…" : "Salvar guia"}</button>
       </div>
       {r && <div className="cb" style={{ paddingTop: 0 }}><Msg r={r} /></div>}
     </form>
