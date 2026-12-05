@@ -262,9 +262,11 @@ export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fech
   const txt = (v: number) => v.toFixed(2).replace(".", ",");
   const num = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
   /** Divide o total igual entre n parcelas (centavos que sobram na última). */
-  const iguais = (n: number) => { const c = Math.floor((valor / n) * 100) / 100; return Array.from({ length: n }, (_, i) => txt(i === n - 1 ? Math.round((valor - c * (n - 1)) * 100) / 100 : c)); };
+  const iguais = (n: number, tot = valor) => { const c = Math.floor((tot / n) * 100) / 100; return Array.from({ length: n }, (_, i) => txt(i === n - 1 ? Math.round((tot - c * (n - 1)) * 100) / 100 : c)); };
   const [linhas, setLinhas] = useState<{ venc: string; valor: string }[]>(
     (inicio.length ? inicio : [""]).map((v, i, a) => ({ venc: v, valor: iguais(a.length)[i] })));
+  const [totalTxt, setTotalTxt] = useState(txt(valor)); // total a pagar nos boletos (menor que a nota se houve desconto)
+  const total = num(totalTxt) || 0;
   const [rodando, iniciar] = useTransition();
   const fazer = (f: () => Promise<Resposta>) => iniciar(async () => fechar(await f()));
   const soma = linhas.reduce((t, l) => t + (num(l.valor) || 0), 0);
@@ -272,14 +274,18 @@ export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fech
    *  (ex.: nota de 300, 1ª = 50 → 2ª e 3ª = 125 cada). As de antes não mudam. */
   const mudarValor = (i: number, t: string) => {
     const depois = linhas.length - 1 - i;
-    if (depois <= 0) { setLinhas(linhas.map((x, k) => (k === i ? { ...x, valor: t } : x))); return; }
+    if (depois <= 0) {
+      // Última parcela (ou boleto único): o total dos boletos passa a ser a soma (ex.: boleto com desconto)
+      const nova = linhas.map((x, k) => (k === i ? { ...x, valor: t } : x));
+      setLinhas(nova); setTotalTxt(txt(nova.reduce((tot, y) => tot + (num(y.valor) || 0), 0))); return;
+    }
     const ate = linhas.reduce((tot, y, j) => tot + (j < i ? num(y.valor) || 0 : j === i ? num(t) || 0 : 0), 0);
-    const falta = Math.round((valor - ate) * 100) / 100;
+    const falta = Math.round((total - ate) * 100) / 100;
     const cada = Math.floor((falta / depois) * 100) / 100;
     setLinhas(linhas.map((x, k) => k === i ? { ...x, valor: t }
       : k > i && falta > 0 ? { ...x, valor: txt(k === linhas.length - 1 ? Math.round((falta - cada * (depois - 1)) * 100) / 100 : cada) } : x));
   };
-  const usar = (datas: string[]) => setLinhas(datas.map((v, i) => ({ venc: v, valor: iguais(datas.length)[i] })));
+  const usar = (datas: string[]) => setLinhas(datas.map((v, i) => ({ venc: v, valor: iguais(datas.length, total || valor)[i] })));
   const campo = { minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" } as const;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, background: "#fff7ed", borderRadius: 10, padding: 10 }}>
@@ -305,9 +311,16 @@ export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fech
           <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }}
             onClick={() => { const ult = linhas.at(-1)!.venc; setLinhas([...linhas, { venc: ult ? maisDias(ult, 7) : "", valor: "" }]); }}>+ Parcela</button>
           {linhas.length > 1 && <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setLinhas(linhas.slice(0, -1))}>− Parcela</button>}
-          <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setLinhas(linhas.map((l, i) => ({ ...l, valor: iguais(linhas.length)[i] })))}>Dividir igual</button>
+          <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setLinhas(linhas.map((l, i) => ({ ...l, valor: iguais(linhas.length, total || valor)[i] })))}>Dividir igual</button>
         </div>
-        {Math.abs(soma - valor) > 0.05 && <span style={{ fontSize: 12, color: "var(--bad)", fontWeight: 600 }}>Soma das parcelas {brl(soma)} · valor da nota {brl(valor)}</span>}
+        <label style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 13, marginTop: 4 }}>
+          <b>Total dos boletos</b>
+          <input inputMode="decimal" value={totalTxt} aria-label="Total dos boletos" style={{ ...campo, width: 100, padding: "3px 6px" }}
+            onChange={(ev) => { setTotalTxt(ev.target.value); const t = num(ev.target.value); if (t > 0) setLinhas(linhas.map((l, i) => ({ ...l, valor: iguais(linhas.length, t)[i] }))); }} />
+        </label>
+        {valor - total > 0.005 && <span style={{ fontSize: 12.5, color: "var(--ok)", fontWeight: 600 }}>Desconto do fornecedor no boleto: {brl(valor - total)}</span>}
+        {total - valor > 0.005 && <span style={{ fontSize: 12.5, color: "var(--bad)", fontWeight: 600 }}>Boletos {brl(total - valor)} acima do valor da nota</span>}
+        {Math.abs(soma - total) > 0.05 && <span style={{ fontSize: 12, color: "var(--bad)", fontWeight: 600 }}>As parcelas somam {brl(soma)}, mas o total dos boletos é {brl(total)}</span>}
       </div>
       {sugestao && linhas.length === 1 && linhas[0].venc === sugestao.data && <span className="sub2" style={{ fontSize: 12 }}>Sugestão pelo prazo de costume desse fornecedor ({sugestao.prazo} dias). Confira no boleto.</span>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

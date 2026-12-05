@@ -21,18 +21,35 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
   const [rodando, iniciar] = useTransition();
   const num = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
   const soma = bols.reduce((t, b) => t + (num(b.valorTxt) || 0), 0);
+  // Total a pagar nos boletos: começa igual ao que está lançado; se o fornecedor deu desconto no boleto, fica menor que a nota
+  const [totalTxt, setTotalTxt] = useState(txt(c.site.boletos.length ? c.site.boletos.reduce((t, b) => t + b.valor, 0) : c.valor));
+  const total = num(totalTxt) || 0;
+  /** Reparte `quanto` igualmente entre as parcelas em aberto de `lista` (centavos na última). */
+  const repartir = (lista: typeof bols, quanto: number) => {
+    const abertas = lista.filter((b) => !b.pago).length;
+    if (!abertas || quanto <= 0) return lista;
+    const cada = Math.floor((quanto / abertas) * 100) / 100;
+    let k = 0;
+    return lista.map((b) => (b.pago ? b : { ...b, valorTxt: txt(++k === abertas ? Math.round((quanto - cada * (abertas - 1)) * 100) / 100 : cada) }));
+  };
+  const pagos = bols.filter((b) => b.pago).reduce((t, b) => t + num(b.valorTxt), 0);
 
   /** Mudou o valor de uma parcela: as parcelas em aberto DEPOIS dela dividem igualmente o que falta para fechar a nota. */
   const mudarValor = (i: number, t: string) => {
     const seguintes = bols.map((b, k) => (k > i && !b.pago ? k : -1)).filter((k) => k >= 0);
-    if (!seguintes.length) { setBols(bols.map((x, k) => (k === i ? { ...x, valorTxt: t } : x))); return; }
+    if (!seguintes.length) {
+      // Última parcela (ou boleto único): o total dos boletos passa a ser a soma (ex.: boleto com desconto)
+      const nova = bols.map((x, k) => (k === i ? { ...x, valorTxt: t } : x));
+      setBols(nova); setTotalTxt(txt(nova.reduce((tot, b) => tot + (num(b.valorTxt) || 0), 0))); return;
+    }
     const fixo = bols.reduce((tot, y, j) => tot + (seguintes.includes(j) ? 0 : (j === i ? num(t) : num(y.valorTxt)) || 0), 0);
-    const falta = Math.round((c.valor - fixo) * 100) / 100;
+    const falta = Math.round((total - fixo) * 100) / 100;
     const cada = Math.floor((falta / seguintes.length) * 100) / 100;
     const ult = seguintes.at(-1);
     setBols(bols.map((x, k) => k === i ? { ...x, valorTxt: t }
       : seguintes.includes(k) && falta > 0 ? { ...x, valorTxt: txt(k === ult ? Math.round((falta - cada * (seguintes.length - 1)) * 100) / 100 : cada) } : x));
   };
+  const descontoLancado = c.site.boletos.length ? c.valor - c.site.boletos.reduce((t, b) => t + b.valor, 0) : 0;
   const salvar = () => iniciar(async () => {
     const partes: string[] = [];
     let ok = true;
@@ -56,6 +73,7 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
           <div style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: "anywhere" }}>{c.fornecedor}</div>
           <span className={"pill " + (c.aVista ? "p-mute" : c.site.semBoleto ? "p-warn" : "p-info")} style={{ marginTop: 3 }}>{c.aVista ? c.venc.toLowerCase() : "vence " + c.venc}</span>
           <span className="pill p-ok" style={{ marginTop: 3, marginLeft: 4 }}>NF {c.nota} · pelo site ✎</span>
+          {descontoLancado > 0.005 && <span className="pill p-ok" style={{ marginTop: 3, marginLeft: 4 }}>desconto {brl(descontoLancado)}</span>}
         </div>
         <b style={{ whiteSpace: "nowrap" }}>{brl(c.valor)}</b>
       </button>
@@ -84,17 +102,18 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
                 <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }}
                   onClick={() => { const ult = bols.at(-1)!.vencimento; setBols([...bols, { vencimento: mais7(ult), valorTxt: "", pago: false }]); }}>+ Parcela</button>
                 <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }}
-                  onClick={() => {
-                    // Divide o que falta pagar igualmente entre as parcelas em aberto
-                    const pagos = bols.filter((b) => b.pago).reduce((t, b) => t + num(b.valorTxt), 0);
-                    const abertas = bols.filter((b) => !b.pago).length;
-                    if (!abertas) return;
-                    const cada = Math.floor(((c.valor - pagos) / abertas) * 100) / 100;
-                    let k = 0;
-                    setBols(bols.map((b) => (b.pago ? b : { ...b, valorTxt: txt(++k === abertas ? Math.round((c.valor - pagos - cada * (abertas - 1)) * 100) / 100 : cada) })));
-                  }}>Dividir igual</button>
+                  onClick={() => setBols(repartir(bols, Math.round((total - pagos) * 100) / 100))}>Dividir igual</button>
               </div>
-              {Math.abs(soma - c.valor) > 0.05 && <span style={{ fontSize: 12, color: "var(--bad)", fontWeight: 600 }}>Soma dos boletos {brl(soma)} · valor da nota {brl(c.valor)}</span>}
+              <label style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 13, marginTop: 4 }}>
+                <b>Total dos boletos</b>
+                <input inputMode="decimal" value={totalTxt} aria-label="Total dos boletos"
+                  onChange={(e) => { setTotalTxt(e.target.value); const t = num(e.target.value); if (t > 0) setBols(repartir(bols, Math.round((t - pagos) * 100) / 100)); }}
+                  style={{ ...campo, width: 100 }} />
+                <span className="sub2" style={{ fontSize: 12 }}>nota {brl(c.valor)}</span>
+              </label>
+              {c.valor - total > 0.005 && <span style={{ fontSize: 12.5, color: "var(--ok)", fontWeight: 600 }}>Desconto do fornecedor no boleto: {brl(c.valor - total)}</span>}
+              {total - c.valor > 0.005 && <span style={{ fontSize: 12.5, color: "var(--bad)", fontWeight: 600 }}>Boletos {brl(total - c.valor)} acima do valor da nota</span>}
+              {Math.abs(soma - total) > 0.05 && <span style={{ fontSize: 12, color: "var(--bad)", fontWeight: 600 }}>As parcelas somam {brl(soma)}, mas o total dos boletos é {brl(total)}</span>}
             </div>
           )}
 
