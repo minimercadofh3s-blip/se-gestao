@@ -99,7 +99,7 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
       ) : (
         <div className="c12" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setEditando(hoje)}>+ Lançar fechamento do dia</button>
-          <Link className="btn-sec" href="/banco/foto" style={{ minHeight: 42, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>📷 Fechamento por foto</Link>
+          <Link className="btn-sec" href="/banco/fechamento" style={{ minHeight: 42, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>📷 Fechamento Caixa</Link>
           {aviso && <span className="pill p-ok">{aviso}</span>}
         </div>
       )}

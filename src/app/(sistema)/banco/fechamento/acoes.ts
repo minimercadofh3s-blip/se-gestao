@@ -1,49 +1,21 @@
 "use server";
-// Fechamento por foto: lê os relatórios com o Claude e grava o fechamento (no site e na planilha Fluxo).
+// Fechamento Caixa: grava o fechamento do dia digitado na tela guiada (no site e na planilha Fluxo, com os comentários).
 import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
-import { FaltaChaveAnthropic, lerFechamento, type Arquivo, type LeituraFechamento } from "@/lib/lerFechamento";
 import { planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
 import { espelharFechamento, type CampoNota } from "@/lib/planilhas/espelharFluxo";
 
-const TIPOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-const LIMITE = 4 * 1024 * 1024;
+export type Existente = { temVenda: boolean } | null;
 
-export type Lido = { ok: boolean; erro?: string; leitura?: LeituraFechamento };
-
-export async function lerArquivos(form: FormData): Promise<Lido> {
-  const sessao = await lojaAtual();
-  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
-  const arquivos = form.getAll("arquivo").filter((a): a is File => a instanceof File && a.size > 0);
-  if (!arquivos.length) return { ok: false, erro: "Escolha pelo menos uma foto ou arquivo." };
-  if (arquivos.length > 10) return { ok: false, erro: "Mande no máximo 10 arquivos de uma vez." };
-  const ruim = arquivos.find((a) => !TIPOS.includes(a.type));
-  if (ruim) return { ok: false, erro: `O arquivo "${ruim.name}" não é foto (JPG, PNG) nem PDF.` };
-  if (arquivos.reduce((s, a) => s + a.size, 0) > LIMITE) return { ok: false, erro: "Os arquivos passam de 4 MB juntos. Mande menos de cada vez ou PDFs menores." };
-
-  const lista: Arquivo[] = await Promise.all(arquivos.map(async (a) => ({ tipo: a.type, base64: Buffer.from(await a.arrayBuffer()).toString("base64") })));
-  const dica = String(form.get("data") ?? "") || hojeISO();
-  try {
-    return { ok: true, leitura: await lerFechamento(lista, dica) };
-  } catch (e) {
-    if (e instanceof FaltaChaveAnthropic) return { ok: false, erro: e.message };
-    console.error("leitura do fechamento", e);
-    return { ok: false, erro: "Não consegui ler agora. Tente de novo em instantes. (" + (e instanceof Error ? e.message.slice(0, 160) : "erro") + ")" };
-  }
-}
-
-export type Existente = { compras: number; custoFixo: number; contaVariavel: number; temVenda: boolean } | null;
-
-/** O que já está lançado no dia (para não apagar compras e custo fixo). */
+/** Se o dia já tem fechamento com venda lançada (para avisar antes de substituir). */
 export async function fechamentoDoDia(data: string): Promise<Existente> {
   const sessao = await lojaAtual();
   if (!sessao?.loja || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
   const supabase = await supabaseServidor();
-  const { data: f } = await supabase.from("fechamentos").select("compras, custo_fixo, conta_variavel, venda_sistema")
-    .eq("loja_id", sessao.loja.id).eq("data", data).maybeSingle();
-  return f ? { compras: Number(f.compras), custoFixo: Number(f.custo_fixo), contaVariavel: Number(f.conta_variavel), temVenda: Number(f.venda_sistema) > 0 } : null;
+  const { data: f } = await supabase.from("fechamentos").select("venda_sistema").eq("loja_id", sessao.loja.id).eq("data", data).maybeSingle();
+  return f ? { temVenda: Number(f.venda_sistema) > 0 } : null;
 }
 
 export type Pedido = {
@@ -58,13 +30,13 @@ const ROTULO: Record<CampoNota, string> = {
   convenio: "Convênio", pix: "Pix", sangria: "Sangria", conta_variavel: "Conta variável", diferenca: "Diferença",
 };
 
-export async function salvarPorFoto(p: Pedido): Promise<Salvo> {
+export async function salvarFechamentoCaixa(p: Pedido): Promise<Salvo> {
   const sessao = await lojaAtual();
   if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.data)) return { ok: false, erro: "Informe a data do fechamento." };
   if (p.data > hojeISO()) return { ok: false, erro: "Não dá para lançar fechamento de um dia que ainda não chegou." };
   for (const v of Object.values(p.valores)) if (!Number.isFinite(v) || v < 0) return { ok: false, erro: "Confira os valores: nenhum pode ser negativo." };
-  if (!p.valores.venda_sistema) return { ok: false, erro: "Falta a venda do sistema." };
+  if (!p.valores.venda_sistema) return { ok: false, erro: "Falta a venda do sistema (total da sessão)." };
 
   const lojaId = sessao.loja.id;
   const supabase = await supabaseServidor();
@@ -77,7 +49,7 @@ export async function salvarPorFoto(p: Pedido): Promise<Salvo> {
   const { error } = await supabase.from("fechamentos").upsert(linha, { onConflict: "loja_id,data" });
   if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
 
-  // Espelho na planilha Fluxo de Caixa
+  // Espelho na planilha Fluxo de Caixa (valores + comentário em cada célula)
   let aviso = "";
   const fluxo = process.env.GOOGLE_SERVICE_ACCOUNT_JSON ? await planilhaDoFluxo(lojaId).catch(() => null) : null;
   if (fluxo) {
