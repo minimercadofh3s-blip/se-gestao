@@ -2,7 +2,7 @@
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { precisaAtencao } from "@/lib/conferirNotas";
-import { enviarXml, lancarEmBoletos, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
+import { enviarXml, lancarComVencimento, lancarEmBoletos, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
 
@@ -63,6 +63,9 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   const [data, setData] = useState<string | null>(null); // escolhendo a data do "Chegou"
   // Só lança junto quando a nota tem boleto, ainda não chegou e não aparece lançada em lugar nenhum
   const vaiLancar = n.parcelas.length > 0 && n.situacao === "pendente" && !n.achado && !n.cancelada;
+  // Nota completa sem duplicatas no XML (o fornecedor não informou o vencimento): deixa informar na mão
+  const semVencimento = n.completa !== false && !n.parcelas.length && !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
+  const [venc, setVenc] = useState<string | null>(null);
   const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
   const [tipo, texto] = situacaoDe(n);
@@ -104,6 +107,19 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
           <button className="btn" disabled={rodando || !data} onClick={() => { const d = data; setData(null); fazer(() => marcarSituacao(n.chave, "chegou", d, vaiLancar)); }}>Confirmar</button>
           <button className="btn-sec" disabled={rodando} onClick={() => setData(null)}>Cancelar</button>
           {vaiLancar && <span className="sub2" style={{ fontSize: 12, flexBasis: "100%" }}>Ao confirmar, {n.parcelas.length > 1 ? `as ${n.parcelas.length} parcelas vão` : "o boleto vai"} para Boletos ({n.parcelas.map((p) => br(p.vencimento).slice(0, 5)).join(", ")}).</span>}
+        </div>
+      )}
+      {semVencimento && venc === null && (
+        <div style={{ fontSize: 12.5 }} className="sub2">A nota não traz o vencimento do boleto. Paga com boleto?{" "}
+          <button style={{ background: "none", border: 0, padding: 0, color: "var(--brand2)", fontWeight: 600, cursor: "pointer" }} onClick={() => setVenc("")}>Informar vencimento</button>
+        </div>
+      )}
+      {venc !== null && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: "#fff7ed", borderRadius: 10, padding: 8 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>Vence em:</span>
+          <input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} style={{ minHeight: 36, border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px" }} />
+          <button className="btn" disabled={rodando || !venc} onClick={() => { const v = venc; setVenc(null); fazer(() => lancarComVencimento(n.chave, v)); }}>Lançar {brl(n.valor)}</button>
+          <button className="btn-sec" disabled={rodando} onClick={() => setVenc(null)}>Cancelar</button>
         </div>
       )}
       {!n.achado && !n.cancelada && data === null && (

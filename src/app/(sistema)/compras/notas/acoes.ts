@@ -116,3 +116,15 @@ export async function lancarTodasEmBoletos(chaves: string[]): Promise<Resposta> 
   if (!notas) return { ok: false, texto: "Nenhuma nota foi lançada (já estavam em Boletos ou não têm vencimento)." };
   return { ok: true, texto: `${notas} nota${notas > 1 ? "s" : ""} lançada${notas > 1 ? "s" : ""} em Boletos (${parcelas} parcela${parcelas > 1 ? "s" : ""})${puladas ? ` · ${puladas} pulada${puladas > 1 ? "s" : ""} (já lançada ou sem vencimento)` : ""}.` };
 }
+
+/** Nota sem vencimento no XML: lança 1 boleto com o valor total na data informada. */
+export async function lancarComVencimento(chave: string, vencimento: string): Promise<Resposta> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return { ok: false, texto: "Escolha a data de vencimento." };
+  const r = await lancarNota(await supabaseServidor(), l.id, chave, vencimento);
+  if ("motivo" in r) return { ok: false, texto: r.motivo };
+  revalidatePath("/boletos");
+  atualizar();
+  return { ok: true, texto: `Boleto lançado para ${vencimento.slice(8, 10)}/${vencimento.slice(5, 7)}/${vencimento.slice(0, 4)}.` };
+}
