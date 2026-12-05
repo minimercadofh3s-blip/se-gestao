@@ -1,6 +1,6 @@
 "use client";
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { enviarXml, lancarEmBoletos, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
@@ -35,6 +35,23 @@ const brl = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDi
 const br = (iso: string) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "—");
 const cnpjTxt = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : c);
 
+/** Etiqueta da situação da nota: [classe da etiqueta, texto]. */
+function situacaoDe(n: NotaCartao): [string, string] {
+  return n.cancelada ? ["p-mute", "Cancelada pelo fornecedor"]
+    : n.achado ? ["p-ok", n.achado]
+    : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
+    : n.situacao === "chegou" ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · falta lançar em Boletos`]
+    : n.dias <= 1 ? ["p-warn", n.dias === 0 ? "Emitida hoje · chegou?" : "Emitida ontem · chegou?"]
+    : ["p-bad", `Emitida há ${n.dias} dias e não lançada`];
+}
+/** Etiqueta curta, para a lista e a grade pequena. */
+function situacaoCurta(n: NotaCartao, mini = false): string {
+  return n.cancelada ? "Cancelada" : n.achado ? "Lançada" : n.situacao === "nao_recebida" ? "Não recebida"
+    : n.situacao === "chegou" ? "Falta boleto" : n.dias <= 1 ? "Chegou?" : mini ? `Sem lançar · ${n.dias}d` : `${n.dias} dias sem lançar`;
+}
+const tituloDe = (n: NotaCartao) => n.nome ?? (n.fantasia || n.emitente);
+const corDe = (tipo: string) => (tipo === "p-ok" ? "var(--ok)" : tipo === "p-bad" ? "var(--bad)" : tipo === "p-warn" ? "#f59e0b" : "var(--line)");
+
 export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: string[] }) {
   const [r, setR] = useState<Resposta | null>(null);
   const [nome, setNome] = useState("");
@@ -43,16 +60,11 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   const [data, setData] = useState<string | null>(null); // escolhendo a data do "Chegou"
   const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
-  const [tipo, texto] = n.cancelada ? ["p-mute", "Cancelada pelo fornecedor"]
-    : n.achado ? ["p-ok", n.achado]
-    : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
-    : n.situacao === "chegou" ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · falta lançar em Boletos`]
-    : n.dias <= 1 ? ["p-warn", n.dias === 0 ? "Emitida hoje · chegou?" : "Emitida ontem · chegou?"]
-    : ["p-bad", `Emitida há ${n.dias} dias e não lançada`];
-  const titulo = n.nome ?? (n.fantasia || n.emitente);
+  const [tipo, texto] = situacaoDe(n);
+  const titulo = tituloDe(n);
 
   return (
-    <div style={{ border: "1px solid var(--line)", borderLeft: `4px solid ${tipo === "p-ok" ? "var(--ok)" : tipo === "p-bad" ? "var(--bad)" : tipo === "p-warn" ? "#f59e0b" : "var(--line)"}`, borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+    <div style={{ border: "1px solid var(--line)", borderLeft: `4px solid ${corDe(tipo)}`, borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
         <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflowWrap: "anywhere" }}>{titulo}</b>
         <b style={{ whiteSpace: "nowrap", fontSize: 15 }}>{brl(n.valor)}</b>
@@ -119,3 +131,83 @@ export function LancarTodas({ chaves, valor, vencidas, mes }: { chaves: string[]
     </span>
   );
 }
+
+// ---- Jeito de ver as notas: lista, grade média (cartões completos) ou grade pequena. O site lembra a escolha no aparelho. ----
+type Modo = "lista" | "media" | "pequena";
+const CHAVE_MODO = "se-notas-visualizacao";
+const assinar = (cb: () => void) => { window.addEventListener("storage", cb); window.addEventListener(CHAVE_MODO, cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener(CHAVE_MODO, cb); }; };
+const lerModo = (): Modo => { const m = localStorage.getItem(CHAVE_MODO); return m === "lista" || m === "pequena" ? m : "media"; };
+const trocarModo = (m: Modo) => { localStorage.setItem(CHAVE_MODO, m); window.dispatchEvent(new Event(CHAVE_MODO)); };
+
+const ICONES: Record<Modo, React.ReactNode> = {
+  lista: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>,
+  media: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></svg>,
+  pequena: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h4v4H3zM10 3h4v4h-4zM17 3h4v4h-4zM3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4zM3 17h4v4H3zM10 17h4v4h-4zM17 17h4v4h-4z" /></svg>,
+};
+
+export function ListaNotas({ notas, fornecedores, vazio }: { notas: NotaCartao[]; fornecedores: string[]; vazio: string }) {
+  const modo = useSyncExternalStore(assinar, lerModo, () => "media" as Modo);
+  const [aberta, setAberta] = useState<string | null>(null);
+  const alternar = (c: string) => setAberta(aberta === c ? null : c);
+  const cheia = (n: NotaCartao) => <div key={n.chave + "-aberta"} style={{ gridColumn: "1 / -1" }}><CartaoNota n={n} fornecedores={fornecedores} /></div>;
+
+  return (
+    <div className="cb" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="seg" style={{ alignSelf: "flex-end" }} role="group" aria-label="Jeito de ver as notas">
+        {(["lista", "media", "pequena"] as Modo[]).map((m) => (
+          <button key={m} type="button" title={m === "lista" ? "Lista" : m === "media" ? "Grade média" : "Grade pequena"} className={modo === m ? "on" : ""} onClick={() => trocarModo(m)} aria-pressed={modo === m}>
+            {ICONES[m]}{m === "lista" ? "Lista" : m === "media" ? "Média" : "Pequena"}
+          </button>
+        ))}
+      </div>
+
+      {notas.length === 0 && <p className="sub2" style={{ margin: 0 }}>{vazio}</p>}
+
+      {modo === "media" && notas.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 }}>
+          {notas.map((n) => <CartaoNota key={n.chave} n={n} fornecedores={fornecedores} />)}
+        </div>
+      )}
+
+      {modo === "pequena" && notas.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 8 }}>
+          {notas.flatMap((n) => {
+            const [tipo] = situacaoDe(n);
+            const mini = (
+              <button key={n.chave} type="button" onClick={() => alternar(n.chave)} aria-expanded={aberta === n.chave}
+                style={{ textAlign: "left", background: aberta === n.chave ? "#fff7ed" : "var(--card)", border: "1px solid var(--line)", borderLeft: `4px solid ${corDe(tipo)}`, borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 3, cursor: "pointer", font: "inherit", color: "inherit", minWidth: 0 }}>
+                <b style={{ fontSize: 13, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflowWrap: "anywhere" }}>{tituloDe(n)}</b>
+                <b style={{ fontSize: 14 }}>{brl(n.valor)}</b>
+                <span className="sub2" style={{ fontSize: 11.5 }}>NF {numeroDe(n)} · {br(n.emissao).slice(0, 5)}</span>
+                <span className={"pill " + tipo} style={{ fontSize: 11, alignSelf: "flex-start", maxWidth: "100%", whiteSpace: "normal" }}>{situacaoCurta(n, true)}</span>
+              </button>
+            );
+            return aberta === n.chave ? [mini, cheia(n)] : [mini];
+          })}
+        </div>
+      )}
+
+      {modo === "lista" && notas.length > 0 && (
+        <div style={{ border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
+          {notas.map((n, i) => {
+            const [tipo] = situacaoDe(n);
+            return (
+              <div key={n.chave} style={{ borderTop: i ? "1px solid var(--line)" : 0 }}>
+                <button type="button" onClick={() => alternar(n.chave)} aria-expanded={aberta === n.chave}
+                  style={{ width: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 12px", padding: "9px 12px", border: 0, borderLeft: `4px solid ${corDe(tipo)}`, background: aberta === n.chave ? "#fff7ed" : "var(--card)", textAlign: "left", font: "inherit", color: "inherit", cursor: "pointer" }}>
+                  <span className="sub2" style={{ width: 44, fontSize: 12.5 }}>{br(n.emissao).slice(0, 5)}</span>
+                  <b style={{ flex: "1 1 160px", minWidth: 0, fontSize: 13.5, overflowWrap: "anywhere" }}>{tituloDe(n)}</b>
+                  <span className="sub2" style={{ fontSize: 12.5 }}>NF {numeroDe(n)}</span>
+                  <b style={{ whiteSpace: "nowrap", minWidth: 96, textAlign: "right" }}>{brl(n.valor)}</b>
+                  <span className={"pill " + tipo} style={{ fontSize: 11.5 }}>{situacaoCurta(n)}</span>
+                </button>
+                {aberta === n.chave && <div style={{ padding: 10, background: "#fffaf5" }}><CartaoNota n={n} fornecedores={fornecedores} /></div>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+const numeroDe = (n: NotaCartao) => Number(n.numero).toLocaleString("pt-BR");

@@ -2,7 +2,7 @@
 // É uma visão de gestão: não dá entrada em estoque (isso continua no sistema de caixa).
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CartaoNota, EnviarXml, LancarTodas, type NotaCartao } from "@/components/NotasFiscais";
+import { EnviarXml, LancarTodas, ListaNotas, type NotaCartao } from "@/components/NotasFiscais";
 import { CartaoReceita, type CertTela } from "@/components/BuscaReceita";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { Kpi } from "@/components/ui";
@@ -86,10 +86,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
             <span className="sub2">{validas.length} nota{validas.length === 1 ? "" : "s"} · {brl(soma(validas.map((n) => n.valor)))}{cartoes.length > validas.length ? ` · ${cartoes.length - validas.length} cancelada${cartoes.length - validas.length > 1 ? "s" : ""}` : ""}</span>
           </div>
         )}
-        <div className="cb" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 }}>
-          {lista.map((n) => <CartaoNota key={n.chave} n={n} fornecedores={fornecedores} />)}
-          {lista.length === 0 && <p className="sub2" style={{ margin: 0 }}>{doMes ? "Nenhuma nota emitida contra a loja nesse mês." : "Nenhuma nota esperando conferência. 👍"}</p>}
-        </div>
+        <ListaNotas notas={lista} fornecedores={fornecedores} vazio={doMes ? "Nenhuma nota emitida contra a loja nesse mês." : "Nenhuma nota esperando conferência. 👍"} />
       </div>
 
       {porFornecedor.length > 0 && (
