@@ -2,7 +2,7 @@
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { notaAVista, precisaAtencao } from "@/lib/conferirNotas";
-import { enviarXml, lancarComVencimento, lancarEmBoletos, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
+import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
 
@@ -56,6 +56,13 @@ function situacaoCurta(n: NotaCartao, mini = false): string {
 const tituloDe = (n: NotaCartao) => n.nome ?? (n.fantasia || n.emitente);
 const corDe = (tipo: string) => (tipo === "p-ok" ? "var(--ok)" : tipo === "p-bad" ? "var(--bad)" : tipo === "p-warn" ? "#f59e0b" : "var(--line)");
 
+/** Condições de pagamento mais comuns (dias depois da emissão). */
+const CONDICOES = [
+  { rotulo: "7 dias", dias: [7] }, { rotulo: "14 dias", dias: [14] }, { rotulo: "21 dias", dias: [21] }, { rotulo: "28 dias", dias: [28] },
+  { rotulo: "30 dias", dias: [30] }, { rotulo: "14/28", dias: [14, 28] }, { rotulo: "28/35", dias: [28, 35] }, { rotulo: "28/35/42", dias: [28, 35, 42] },
+];
+const maisDias = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+
 export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: string[] }) {
   const [r, setR] = useState<Resposta | null>(null);
   const [nome, setNome] = useState("");
@@ -65,8 +72,8 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   // Só lança junto quando a nota tem boleto, ainda não chegou e não aparece lançada em lugar nenhum
   const vaiLancar = n.parcelas.length > 0 && n.situacao === "pendente" && !n.achado && !n.cancelada;
   // Nota completa sem duplicatas no XML (o fornecedor não informou o vencimento): deixa informar na mão
-  const semVencimento = n.completa !== false && !n.parcelas.length && !notaAVista(n) && !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
-  const [venc, setVenc] = useState<string | null>(null);
+  const semVencimento = !n.parcelas.length && !notaAVista(n) && !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
+  const [venc, setVenc] = useState<string[] | null>(null); // escolhendo a condição de pagamento (datas das parcelas)
   const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
   const [tipo, texto] = situacaoDe(n);
@@ -113,17 +120,36 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
       )}
       {semVencimento && venc === null && (
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span className="sub2" style={{ fontSize: 12.5 }}>O fornecedor não colocou o vencimento na nota.</span>
-          <button className="btn" disabled={rodando} onClick={() => setVenc(n.vencSugerido ?? "")}>Informar vencimento</button>
+          <span className="sub2" style={{ fontSize: 12.5 }}>{n.completa === false ? "Por enquanto só veio o resumo da Receita (sem os boletos). Pode esperar a nota completa ou informar agora:" : "O fornecedor não colocou os boletos no XML. Como foi o pagamento?"}</span>
+          <button className="btn" disabled={rodando} onClick={() => setVenc(n.vencSugerido ? [n.vencSugerido] : [])}>Escolher condição</button>
         </div>
       )}
       {venc !== null && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: "#fff7ed", borderRadius: 10, padding: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Vence em:</span>
-          <input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} style={{ minHeight: 36, border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px" }} />
-          {n.vencSugerido && venc === n.vencSugerido && <span className="sub2" style={{ fontSize: 12, flexBasis: "100%" }}>Sugestão pelo prazo de costume desse fornecedor ({n.prazo} dias). Confira no boleto.</span>}
-          <button className="btn" disabled={rodando || !venc} onClick={() => { const v = venc; setVenc(null); fazer(() => lancarComVencimento(n.chave, v)); }}>Lançar {brl(n.valor)}</button>
-          <button className="btn-sec" disabled={rodando} onClick={() => setVenc(null)}>Cancelar</button>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, background: "#fff7ed", borderRadius: 10, padding: 10 }}>
+          <b style={{ fontSize: 13 }}>Condição de pagamento · {brl(n.valor)}</b>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {CONDICOES.map((c) => {
+              const datas = c.dias.map((d) => maisDias(n.emissao, d));
+              const on = datas.join() === [...venc].sort().join();
+              return <button key={c.rotulo} type="button" className={on ? "btn" : "btn-sec"} style={{ minHeight: 32, padding: "4px 10px" }} onClick={() => setVenc(datas)}>{c.rotulo}</button>;
+            })}
+            <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} disabled={rodando} onClick={() => { setVenc(null); fazer(() => marcarAVista(n.chave)); }}>À vista</button>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {(venc.length ? venc : [""]).map((v, i) => (
+              <span key={i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12.5, minWidth: 70 }}>{venc.length > 1 ? `Parcela ${i + 1}` : "Vencimento"}</span>
+                <input type="date" value={v} onChange={(e) => setVenc(Object.assign([...(venc.length ? venc : [""])], { [i]: e.target.value }))}
+                  style={{ minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" }} />
+                {venc.length > 0 && <span className="sub2" style={{ fontSize: 12 }}>{brl(n.valor / venc.length)}</span>}
+              </span>
+            ))}
+          </div>
+          {n.vencSugerido && venc.length === 1 && venc[0] === n.vencSugerido && <span className="sub2" style={{ fontSize: 12 }}>Sugestão pelo prazo de costume desse fornecedor ({n.prazo} dias). Confira no boleto.</span>}
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button className="btn" disabled={rodando || !venc.length || venc.some((v) => !v)} onClick={() => { const v = venc; setVenc(null); fazer(() => lancarComVencimentos(n.chave, v)); }}>Lançar em Boletos</button>
+            <button className="btn-sec" disabled={rodando} onClick={() => setVenc(null)}>Cancelar</button>
+          </div>
         </div>
       )}
       {!n.achado && !n.cancelada && data === null && (

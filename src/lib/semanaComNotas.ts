@@ -32,7 +32,7 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[]): S
     s.dias[diasEntre(s.segunda, dia)]?.compras.push({
       fornecedor: nome, valor: n.valor, nota: n.numero, aVista: notaAVista(n),
       venc: n.parcelas.length ? n.parcelas.map((p) => p.vencimento.slice(8, 10) + "/" + p.vencimento.slice(5, 7)).join(", ")
-        : notaAVista(n) ? n.formas.join(", ") : "? (informe o vencimento em Notas fiscais)",
+        : notaAVista(n) ? n.formas.join(", ") : n.completa ? "? (informe em Notas fiscais)" : "? (aguardando a nota completa)",
     });
     // Parcelas: no dia em que serão pagas, na semana anterior (bloco "Vence na semana seguinte")
     for (const p of n.parcelas) {

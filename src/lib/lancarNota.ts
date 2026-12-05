@@ -8,13 +8,13 @@ import { mesmoFornecedor } from "@/lib/conferirNotas";
 type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 
 /** Lança as parcelas de uma nota em Boletos. Devolve quantas parcelas entraram, ou o motivo de não lançar. */
-/** `vencimento`: para nota que não traz as duplicatas no XML, lança 1 boleto com o valor total nessa data. */
-export async function lancarNota(supabase: Supa, lojaId: string, chave: string, vencimento?: string): Promise<{ parcelas: number } | { motivo: string }> {
+/** `vencimentos`: para nota que não traz as duplicatas no XML, divide o valor total em parcelas iguais nessas datas. */
+export async function lancarNota(supabase: Supa, lojaId: string, chave: string, vencimentos?: string[]): Promise<{ parcelas: number } | { motivo: string }> {
   const { data: n, error } = await supabase.from("notas_fiscais").select("*").eq("loja_id", lojaId).eq("chave", chave).maybeSingle();
   if (error || !n) return { motivo: error ? error.message : "Nota não encontrada." };
   if (n.cancelada) return { motivo: "Nota cancelada pelo fornecedor." };
   const doXml = (n.parcelas ?? []) as Parcela[];
-  const parcelas: Parcela[] = doXml.length ? doXml : vencimento ? [{ numero: "1", vencimento, valor: Number(n.valor) }] : [];
+  const parcelas: Parcela[] = doXml.length ? doXml : vencimentos?.length ? dividir(Number(n.valor), vencimentos) : [];
   if (!parcelas.length) return { motivo: "Essa nota não traz vencimento: lance em Boletos à mão." };
   const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", lojaId).eq("cnpj", n.cnpj_emitente).maybeSingle();
   const fornecedor = String(nome?.nome ?? n.fantasia ?? n.emitente).toUpperCase();
@@ -45,3 +45,9 @@ export async function lancarNota(supabase: Supa, lojaId: string, chave: string, 
   return { parcelas: parcelas.length };
 }
 
+
+/** Divide o total em parcelas iguais (a diferença de centavos vai na última). */
+function dividir(total: number, datas: string[]): Parcela[] {
+  const cada = Math.floor((total / datas.length) * 100) / 100;
+  return [...datas].sort().map((vencimento, i) => ({ numero: String(i + 1), vencimento, valor: i === datas.length - 1 ? Math.round((total - cada * (datas.length - 1)) * 100) / 100 : cada }));
+}

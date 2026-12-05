@@ -117,14 +117,27 @@ export async function lancarTodasEmBoletos(chaves: string[]): Promise<Resposta> 
   return { ok: true, texto: `${notas} nota${notas > 1 ? "s" : ""} lançada${notas > 1 ? "s" : ""} em Boletos (${parcelas} parcela${parcelas > 1 ? "s" : ""})${puladas ? ` · ${puladas} pulada${puladas > 1 ? "s" : ""} (já lançada ou sem vencimento)` : ""}.` };
 }
 
-/** Nota sem vencimento no XML: lança 1 boleto com o valor total na data informada. */
-export async function lancarComVencimento(chave: string, vencimento: string): Promise<Resposta> {
+/** Nota sem vencimento no XML: o gestor escolhe a condição (ex.: 28 dias, 14/28) e o site lança as parcelas. */
+export async function lancarComVencimentos(chave: string, vencimentos: string[]): Promise<Resposta> {
   const l = await loja();
   if (!l) return { ok: false, texto: "Faça login novamente." };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return { ok: false, texto: "Escolha a data de vencimento." };
-  const r = await lancarNota(await supabaseServidor(), l.id, chave, vencimento);
+  const datas = [...new Set(vencimentos)].filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(0, 12);
+  if (!datas.length) return { ok: false, texto: "Escolha a data de vencimento." };
+  const r = await lancarNota(await supabaseServidor(), l.id, chave, datas);
   if ("motivo" in r) return { ok: false, texto: r.motivo };
   revalidatePath("/boletos");
   atualizar();
-  return { ok: true, texto: `Boleto lançado para ${vencimento.slice(8, 10)}/${vencimento.slice(5, 7)}/${vencimento.slice(0, 4)}.` };
+  return { ok: true, texto: r.parcelas === 1 ? `Boleto lançado para ${datas[0].slice(8, 10)}/${datas[0].slice(5, 7)}.` : `${r.parcelas} parcelas lançadas em Boletos.` };
+}
+
+/** O gestor diz que a nota foi paga à vista (dinheiro, Pix...): não pede mais vencimento. */
+export async function marcarAVista(chave: string): Promise<Resposta> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.from("notas_fiscais").update({ formas: ["À vista"] }).eq("loja_id", l.id).eq("chave", chave);
+  if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };
+  revalidatePath("/compras");
+  atualizar();
+  return { ok: true, texto: "Marcada como paga à vista." };
 }

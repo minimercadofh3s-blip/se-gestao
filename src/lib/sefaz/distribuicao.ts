@@ -81,12 +81,26 @@ export async function buscarNotasSefaz(lojaId: string, cnpjLoja: string | null):
       else proxima = new Date(Date.now() + HORA); // 656 (aguarde) ou outro erro: espera 1 hora
       break;
     }
-    // Ciência da operação (libera o XML completo); até 20 notas por lote
-    for (let i = 0; i < paraCiencia.length; i += 20) {
+    // Ciência da operação (libera o XML completo). Inclui as notas que ficaram só no resumo em buscas anteriores
+    // (ciência que falhou ou não foi enviada), para tentar de novo. Até 20 notas por lote.
+    const { data: pendentes } = await supabase.from("notas_fiscais").select("chave").eq("loja_id", lojaId).eq("origem", "sefaz")
+      .eq("completa", false).eq("cancelada", false).is("ciencia_em", null).gte("emissao", new Date(Date.now() - 85 * 864e5).toISOString().slice(0, 10)).limit(200);
+    for (const p of pendentes ?? []) if (!paraCiencia.includes(String(p.chave))) paraCiencia.push(String(p.chave));
+    let ok = 0;
+    const recusas = new Map<string, number>();
+    for (let i = 0; i < paraCiencia.length && Date.now() - inicio < 50_000; i += 20) {
       const lote = paraCiencia.slice(i, i + 20);
       const r = lerRetornoEvento(await postar(URL_EVENTO, ACAO_EVENTO, pedidoCiencia(cnpj, lote, cert.assinar, cert.certB64), cert));
       const feitas = r.eventos.filter((e) => ["135", "136", "573"].includes(e.cStat)).map((e) => e.chave);
+      ok += feitas.length;
+      for (const e of r.eventos) if (!["135", "136", "573"].includes(e.cStat)) recusas.set(`${e.cStat} ${e.motivo}`, (recusas.get(`${e.cStat} ${e.motivo}`) ?? 0) + 1);
+      if (!r.eventos.length && r.lote && r.lote !== "128") recusas.set(`${r.lote} ${r.motivo}`, (recusas.get(`${r.lote} ${r.motivo}`) ?? 0) + lote.length);
       if (feitas.length) await supabase.from("notas_fiscais").update({ ciencia_em: new Date().toISOString() }).eq("loja_id", lojaId).in("chave", feitas);
+    }
+    if (paraCiencia.length) {
+      status += ` · Ciência: ${ok} ok` + (recusas.size ? `, recusadas: ${[...recusas].map(([m, q]) => `${q}× ${m}`).join("; ")}` : "");
+      // Ciência feita agora: o XML completo fica disponível em poucos minutos → próxima busca mais cedo
+      if (ok) proxima = new Date(Math.min(proxima.getTime(), Date.now() + HORA));
     }
   } catch (e) {
     status = "Erro: " + (e as Error).message;
