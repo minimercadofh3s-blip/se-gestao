@@ -51,6 +51,7 @@ export function NovoBoleto() {
     if (!feitos.length) { setLeitura("Não consegui ler este arquivo. Digite os campos (o arquivo vai junto do mesmo jeito)."); return; }
     const faltam = ["valor", "vencimento"].filter((k) => !(form.current?.elements.namedItem(k) as HTMLInputElement | null)?.value);
     setLeitura(`Preenchi pelo ${l.fontes.join(" e ")}: ${feitos.join(", ")}. Confira os campos marcados.`
+      + (l.vencimentoLido && feitos.includes("vencimento") ? " Confira bem o vencimento: ele foi lido da imagem." : "")
       + (faltam.length ? ` Falta digitar: ${faltam.join(" e ")}${l.codigo?.startsWith("8") && faltam.includes("vencimento") ? " (o código de barras de conta de consumo não traz a data)" : ""}.` : ""));
   }
 
@@ -61,7 +62,7 @@ export function NovoBoleto() {
     if (!f) return;
     setPreparando(true);
     setLeitura("Lendo o arquivo…");
-    aplicar(await lerArquivoConta(f));
+    aplicar(await lerArquivoConta(f, setLeitura));
     if (f.type.startsWith("image/")) {
       const menor = await reduzirFoto(f);
       if (menor !== f) { const dt = new DataTransfer(); dt.items.add(menor); input.files = dt.files; }

@@ -8,6 +8,8 @@
 export type LeituraConta = {
   valor?: number;
   vencimento?: string;   // aaaa-mm-dd
+  /** true quando o vencimento veio da leitura do texto impresso (pode errar: conferir com atenção). */
+  vencimentoLido?: boolean;
   competencia?: string;  // aaaa-mm
   empresa?: string;
   conta?: string;
@@ -158,4 +160,22 @@ export function interpretarConta(p: { codigos: string[]; texto?: string; nomeArq
     r.competencia = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
   }
   return r;
+}
+
+/**
+ * Data de vencimento lida da imagem (texto impresso perto do código de barras).
+ * A leitura de imagem erra às vezes, então só aceita datas plausíveis (de 60 dias atrás a 120 dias à frente).
+ * Perto do código costumam estar a data de emissão e a de vencimento: o vencimento é a mais tarde das duas.
+ */
+export function vencimentoDoTextoLido(texto: string, hoje = new Date()): string | undefined {
+  const datas: string[] = [];
+  for (const m of texto.matchAll(/(\d{2})\s?\/?\s?(\d{2})\s?\/\s?(20\d{2})/g)) {
+    const [d, mes, a] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (d < 1 || d > 31 || mes < 1 || mes > 12) continue;
+    const data = new Date(Date.UTC(a, mes - 1, d));
+    if (data.getUTCDate() !== d) continue;
+    const dias = (+data - +hoje) / 86400000;
+    if (dias >= -60 && dias <= 120) datas.push(iso(data));
+  }
+  return datas.sort().at(-1);
 }
