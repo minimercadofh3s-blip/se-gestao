@@ -1,6 +1,6 @@
 import "server-only";
 // Planilha Teto de Gasto (roteiro de compras por semana). Lida direto do Google, com cópia de 5 minutos.
-import { abasDaPlanilha, lerFaixas } from "./google";
+import { abasGuardado, lerFaixasGuardado } from "./google";
 import { lerAbaRoteiro, mesDoRoteiro, type Roteiro } from "./lerRoteiro";
 import { proximoDiaUtil, somarDias } from "../datas";
 
@@ -19,8 +19,8 @@ export async function roteirosDaLoja(cnpj: string | null, hoje: string): Promise
   if (!id || !process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return null;
   if (guardado && guardado.chave === id && guardado.vale > Date.now()) return { roteiros: guardado.dados, lidoEm: guardado.lidoEm };
   try {
-    const abas = (await abasDaPlanilha(id)).map((t) => ({ t, mes: mesDoRoteiro(t, hoje) })).filter((a) => a.mes);
-    const conteudo = await lerFaixas(id, abas.map((a) => `'${a.t.replace(/'/g, "''")}'!A1:K200`));
+    const abas = (await abasGuardado(id)).map((t) => ({ t, mes: mesDoRoteiro(t, hoje) })).filter((a) => a.mes);
+    const conteudo = await lerFaixasGuardado(id, abas.map((a) => `'${a.t.replace(/'/g, "''")}'!A1:K200`));
     const dados = abas.map((a, i) => lerAbaRoteiro(a.mes!, conteudo[i])).sort((a, b) => (a.mes < b.mes ? -1 : 1));
     const lidoEm = new Date().toISOString();
     guardado = { chave: id, vale: Date.now() + 5 * 60_000, dados, lidoEm };

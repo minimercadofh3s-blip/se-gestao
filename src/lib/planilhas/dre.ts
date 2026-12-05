@@ -1,6 +1,6 @@
 import "server-only";
 // Planilhas DRE e Custos Fixos, lidas direto do Google com cópia de 5 minutos.
-import { abasDaPlanilha, lerFaixas } from "./google";
+import { abasGuardado, lerFaixasGuardado } from "./google";
 import { lerAbaCustosMes, lerBalanco, lerCustoPorFuncionario, lerCustosFixos, lerDre, type Balanco, type CustoFixo, type Dre, type Funcionario, type MesDeCustos } from "./lerDre";
 
 const PLANILHAS: Record<string, { dre: string; custos: string }> = {
@@ -23,11 +23,11 @@ export async function dreDaLoja(cnpj: string | null): Promise<{ dados?: DadosDre
   if (!ids || !process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return null;
   if (guardado && guardado.cnpj === cnpj && guardado.vale > Date.now()) return { dados: guardado.dados, lidoEm: guardado.lidoEm };
   try {
-    const abas = (await abasDaPlanilha(ids.custos)).filter((a) => /^[A-Za-zç]{3}\/\d{2}$/.test(a));
+    const abas = (await abasGuardado(ids.custos)).filter((a) => /^[A-Za-zç]{3}\/\d{2}$/.test(a));
     const q = (a: string) => "'" + a.replace(/'/g, "''") + "'";
     const [[dre], [bal, fixos, equipe, ...meses]] = await Promise.all([
-      lerFaixas(ids.dre, ["'DRE 2026'!A1:AS120"], true),
-      lerFaixas(ids.custos, ["'Balanço 2026'!A1:Z40", "'Custos fixos'!A1:H200", "'Custo por funcionário'!A1:P60", ...abas.map((a) => q(a) + "!A1:H120")], true),
+      lerFaixasGuardado(ids.dre, ["'DRE 2026'!A1:AS120"], true),
+      lerFaixasGuardado(ids.custos, ["'Balanço 2026'!A1:Z40", "'Custos fixos'!A1:H200", "'Custo por funcionário'!A1:P60", ...abas.map((a) => q(a) + "!A1:H120")], true),
     ]);
     const dados: DadosDre = {
       dre: lerDre(dre), balanco: lerBalanco(bal), fixos: lerCustosFixos(fixos), equipe: lerCustoPorFuncionario(equipe),

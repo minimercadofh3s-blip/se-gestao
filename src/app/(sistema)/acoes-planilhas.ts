@@ -1,6 +1,7 @@
 "use server";
 // Ações das planilhas do Google: ler agora e ligar a planilha de compras de um mês novo.
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { TAG_PLANILHAS } from "@/lib/planilhas/google";
 import { lojaAtual } from "@/lib/dados";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lerPlanilhas, type ResultadoLeitura } from "@/lib/planilhas/sincronizar";
@@ -23,6 +24,7 @@ export async function atualizarDasPlanilhas(): Promise<ResultadoLeitura> {
   esquecerDre();
   esquecerInventario();
   esquecerSemanas();
+  updateTag(TAG_PLANILHAS);
   const r = await lerPlanilhas(sessao.loja.id);
   revalidatePath("/", "layout");
   return r;

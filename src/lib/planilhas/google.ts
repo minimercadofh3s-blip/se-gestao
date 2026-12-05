@@ -2,6 +2,7 @@ import "server-only";
 // Leitura das planilhas do Google com a conta de serviço "leitor" (e escrita, para espelhar no site o que é lançado).
 // A chave fica só na variável de ambiente GOOGLE_SERVICE_ACCOUNT_JSON (Vercel), nunca no código.
 import { createSign } from "node:crypto";
+import { unstable_cache } from "next/cache";
 
 type Conta = { client_email: string; private_key: string };
 const tokens = new Map<string, { token: string; vale: number }>();
@@ -104,4 +105,24 @@ export async function notasDasFaixas(id: string, faixas: string[]): Promise<Map<
     if (linhas.some((l) => l.some(Boolean))) r.set(s.properties.title, linhas);
   }
   return r;
+}
+
+// ───────────── Cópia guardada (mais rápido) ─────────────
+// As planilhas que o site só LÊ ficam guardadas por 5 minutos no cache do Next.js, que vale para todos os
+// servidores da Vercel (a cópia na memória se perdia a cada servidor novo). O botão "Atualizar das planilhas"
+// apaga essa cópia na hora (updateTag com TAG_PLANILHAS). Não usar para planilhas que o site também escreve.
+export const TAG_PLANILHAS = "planilhas";
+const faixasGuardadas = unstable_cache(
+  async (id: string, faixas: string[], formatado: boolean) => lerFaixas(id, faixas, formatado),
+  ["planilhas-faixas-v1"], { revalidate: 300, tags: [TAG_PLANILHAS] },
+);
+const abasGuardadas = unstable_cache(async (id: string) => abasDaPlanilha(id), ["planilhas-abas-v1"], { revalidate: 300, tags: [TAG_PLANILHAS] });
+
+/** Igual a lerFaixas, com cópia guardada de 5 minutos (só para planilhas que o site não escreve). */
+export function lerFaixasGuardado(id: string, faixas: string[], formatado = false): Promise<Celula[][][]> {
+  return faixasGuardadas(id, faixas, formatado);
+}
+/** Igual a abasDaPlanilha, com cópia guardada de 5 minutos. */
+export function abasGuardado(id: string): Promise<string[]> {
+  return abasGuardadas(id);
 }

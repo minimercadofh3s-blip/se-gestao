@@ -1,6 +1,6 @@
 import "server-only";
 // Planilha "Relatórios e Painel", lida direto do Google com cópia de 5 minutos.
-import { lerFaixas } from "./google";
+import { lerFaixasGuardado } from "./google";
 import { lerAbc, lerAlertas, lerEstoqueParado, lerMargemDiaria, type Painel } from "./lerPainel";
 
 /** Planilha de relatórios por loja (CNPJ). */
@@ -19,7 +19,7 @@ export async function painelDaLoja(cnpj: string | null): Promise<{ dados?: Paine
   if (!id || !process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return null;
   if (guardado && guardado.cnpj === cnpj && guardado.vale > Date.now()) return { dados: guardado.dados, lidoEm: guardado.lidoEm };
   try {
-    const [m, a, abc, parado] = await lerFaixas(id, ["'Margem Diária'!A1:J1000", "'Alertas de Margem'!A1:I5000", "'Curva ABC'!A1:L1000", "'Estoque Parado (3 meses)'!A1:N2000"]);
+    const [m, a, abc, parado] = await lerFaixasGuardado(id, ["'Margem Diária'!A1:J1000", "'Alertas de Margem'!A1:I5000", "'Curva ABC'!A1:L1000", "'Estoque Parado (3 meses)'!A1:N2000"]);
     const dados: Painel = { margem: lerMargemDiaria(m), alertas: lerAlertas(a), ...lerAbc(abc), parado: lerEstoqueParado(parado) };
     const lidoEm = new Date().toISOString();
     guardado = { vale: Date.now() + 5 * 60_000, cnpj: cnpj!, dados, lidoEm };

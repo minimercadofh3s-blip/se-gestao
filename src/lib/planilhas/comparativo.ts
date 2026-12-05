@@ -1,6 +1,6 @@
 import "server-only";
 // Planilha "Vendas – Comparativo", lida direto do Google com cópia de 5 minutos.
-import { lerFaixas } from "./google";
+import { lerFaixasGuardado } from "./google";
 import { lerBase, lerDiario, lerMensal, type Comparativo } from "./lerComparativo";
 
 /** Planilha de comparativo de vendas por loja (CNPJ). */
@@ -19,7 +19,7 @@ export async function comparativoDaLoja(cnpj: string | null): Promise<{ dados?: 
   if (!id || !process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return null;
   if (guardado && guardado.cnpj === cnpj && guardado.vale > Date.now()) return { dados: guardado.dados, lidoEm: guardado.lidoEm };
   try {
-    const [diario, mensal, base] = await lerFaixas(id, ["'Diário'!A1:Q40", "Mensal!A1:H60", "'Base de Dados'!A1:H2000"]);
+    const [diario, mensal, base] = await lerFaixasGuardado(id, ["'Diário'!A1:Q40", "Mensal!A1:H60", "'Base de Dados'!A1:H2000"]);
     const dados: Comparativo = { ...lerDiario(diario), ...lerMensal(mensal), base: lerBase(base) };
     const lidoEm = new Date().toISOString();
     guardado = { vale: Date.now() + 5 * 60_000, cnpj: cnpj!, dados, lidoEm };

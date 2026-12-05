@@ -1,6 +1,6 @@
 import "server-only";
 // Planilhas de Conciliação Bancária Itaú (uma por mês), lidas direto do Google com cópia de 5 minutos.
-import { lerFaixas } from "./google";
+import { lerFaixasGuardado } from "./google";
 import { lerResumoConciliacao, type Conciliacao } from "./lerConciliacao";
 
 /** Conciliações da Loja 2 (Mercado Esperança · Santo André). Mês novo: acrescentar aqui. */
@@ -21,14 +21,13 @@ export async function conciliacoesDaLoja(cnpj: string | null): Promise<{ lista: 
   if (guardado && guardado.cnpj === cnpj && guardado.vale > Date.now()) return { lista: guardado.dados, lidoEm: guardado.lidoEm, erro: guardado.erro };
   const dados: Conciliacao[] = [];
   let erro: string | undefined;
-  for (const f of [...fontes].sort((a, b) => (a.mes < b.mes ? -1 : 1))) {
-    try {
-      const [linhas] = await lerFaixas(f.id, ["'Resumo do mês'!A1:L120"]);
-      dados.push(lerResumoConciliacao(f.mes, linhas));
-    } catch (e) {
-      erro = e instanceof Error ? e.message : "erro ao ler";
-    }
-  }
+  // Lê todos os meses ao mesmo tempo (antes era um de cada vez).
+  const ordem = [...fontes].sort((a, b) => (a.mes < b.mes ? -1 : 1));
+  const lidos = await Promise.allSettled(ordem.map((f) => lerFaixasGuardado(f.id, ["'Resumo do mês'!A1:L120"])));
+  lidos.forEach((r, i) => {
+    if (r.status === "fulfilled") dados.push(lerResumoConciliacao(ordem[i].mes, r.value[0]));
+    else erro = r.reason instanceof Error ? r.reason.message : "erro ao ler";
+  });
   const lidoEm = new Date().toISOString();
   guardado = { vale: Date.now() + 5 * 60_000, dados, lidoEm, erro, cnpj: cnpj! };
   return { lista: dados, lidoEm, erro };
