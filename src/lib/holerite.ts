@@ -1,0 +1,168 @@
+// Leitura de holerites em PDF (gratuita, sem IA): transforma o PDF em linhas e separa os valores por funcionário.
+// Funciona com PDF "de texto" (gerado pelo sistema do contador). PDF escaneado (foto) não tem texto para ler.
+
+export type Pedaco = { x: number; texto: string };
+export type Linha = { pagina: number; y: number; pedacos: Pedaco[]; texto: string };
+
+export type ValoresFolha = {
+  salario: number; horasExtras: number; domingos: number; beneficio: number; outrosProventos: number;
+  inss: number; irrf: number; outrosDescontos: number; liquido: number; fgts: number;
+};
+export const CAMPOS: [keyof ValoresFolha, string][] = [
+  ["salario", "Salário"], ["horasExtras", "Horas extras + DSR"], ["domingos", "Domingos (VR)"], ["beneficio", "Benefício (cesta)"],
+  ["outrosProventos", "Outros ganhos"], ["inss", "INSS (desconto)"], ["irrf", "IR (desconto)"], ["outrosDescontos", "Outros descontos"],
+  ["liquido", "Líquido pago"], ["fgts", "FGTS (loja)"],
+];
+export const vazio = (): ValoresFolha => ({ salario: 0, horasExtras: 0, domingos: 0, beneficio: 0, outrosProventos: 0, inss: 0, irrf: 0, outrosDescontos: 0, liquido: 0, fgts: 0 });
+
+export type Lido = { nome: string; achou: boolean; valores: ValoresFolha; avisos: string[] };
+
+export const normal = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+const DINHEIRO = /^-?\d{1,3}(?:\.\d{3})*,\d{2}-?$/;
+const paraNumero = (t: string) => {
+  const neg = t.startsWith("-") || t.endsWith("-");
+  const n = Number(t.replace(/-/g, "").replace(/\./g, "").replace(",", "."));
+  return neg ? -n : n;
+};
+const dinheiros = (l: Linha) => l.pedacos.filter((p) => DINHEIRO.test(p.texto.trim())).map((p) => ({ x: p.x, v: paraNumero(p.texto.trim()) }));
+/** Texto sem acentos e sem pontos ("F.G.T.S do Mês" vira "FGTS DO MES"). */
+const limpo = (s: string) => normal(s.replace(/\.(?=\S)/g, "").replace(/\./g, " "));
+const rotulo = (l: Linha) => limpo(l.pedacos.filter((p) => !DINHEIRO.test(p.texto.trim())).map((p) => p.texto).join(" "));
+
+/** Agrupa os pedaços de texto do PDF em linhas (mesma altura), da esquerda para a direita. */
+export function montarLinhas(itens: { pagina: number; x: number; y: number; texto: string }[]): Linha[] {
+  const ordenados = [...itens].filter((i) => i.texto.trim()).sort((a, b) => a.pagina - b.pagina || b.y - a.y || a.x - b.x);
+  const linhas: Linha[] = [];
+  for (const i of ordenados) {
+    const ult = linhas[linhas.length - 1];
+    if (ult && ult.pagina === i.pagina && Math.abs(ult.y - i.y) <= 2.5) ult.pedacos.push({ x: i.x, texto: i.texto.trim() });
+    else linhas.push({ pagina: i.pagina, y: i.y, pedacos: [{ x: i.x, texto: i.texto.trim() }], texto: "" });
+  }
+  for (const l of linhas) {
+    l.pedacos.sort((a, b) => a.x - b.x);
+    // separa "1.837,00" que vierem grudados a outro texto
+    l.pedacos = l.pedacos.flatMap((p) => p.texto.split(/\s{2,}/).map((t, k) => ({ x: p.x + k * 0.01, texto: t })));
+    l.texto = l.pedacos.map((p) => p.texto).join(" ");
+  }
+  return linhas;
+}
+
+/** Valor que está na mesma linha do rótulo, ou logo abaixo dele (na mesma coluna). */
+function valorDoRotulo(linhas: Linha[], i: number, re: RegExp): number | null {
+  const l = linhas[i];
+  const alvo = l.pedacos.find((p) => re.test(limpo(p.texto)));
+  if (!alvo) return null;
+  const aDireita = dinheiros(l).filter((d) => d.x > alvo.x);
+  if (aDireita.length) return aDireita[0].v;
+  const prox = linhas[i + 1];
+  if (!prox || prox.pagina !== l.pagina) return null;
+  const abaixo = dinheiros(prox).sort((a, b) => Math.abs(a.x - alvo.x) - Math.abs(b.x - alvo.x));
+  return abaixo.length && Math.abs(abaixo[0].x - alvo.x) < 90 ? abaixo[0].v : null;
+}
+
+const casaNome = (linha: string, nome: string) => {
+  const t = normal(nome).split(" ").filter((p) => p.length > 2);
+  return t.length > 0 && t.every((p) => new RegExp("\\b" + p + "\\b").test(linha));
+};
+
+/** Separa os holerites por funcionário (pelos nomes da equipe) e lê as verbas de cada um. */
+export function lerHolerites(linhas: Linha[], nomes: string[]): Lido[] {
+  // onde começa o holerite de cada pessoa
+  const inicios: { i: number; nome: string }[] = [];
+  linhas.forEach((l, i) => {
+    const n = normal(l.texto);
+    const nome = nomes.find((x) => casaNome(n, x));
+    if (nome && inicios[inicios.length - 1]?.nome !== nome) inicios.push({ i, nome });
+  });
+  return nomes.map((nome) => {
+    const k = inicios.findIndex((x) => x.nome === nome);
+    if (k < 0) return { nome, achou: false, valores: vazio(), avisos: ["Não achei este nome nos PDFs."] };
+    const fim = inicios[k + 1]?.i ?? linhas.length;
+    return { nome, achou: true, ...lerUm(linhas.slice(inicios[k].i, fim)) };
+  });
+}
+
+function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[] } {
+  const v = vazio();
+  const avisos: string[] = [];
+  let xVenc: number | null = null, xDesc: number | null = null;
+  let totVenc: number | null = null, totDesc: number | null = null, baseFgts: number | null = null;
+  let achouFgts = false;
+  for (let i = 0; i < linhas.length; i++) {
+    const l = linhas[i];
+    const r = rotulo(l);
+    const ds = dinheiros(l);
+    // cabeçalho das colunas
+    if (xVenc == null && /VENCIMENTOS|PROVENTOS/.test(r) && /DESCONTOS/.test(r)) {
+      const pv = l.pedacos.find((p) => /VENCIMENTOS|PROVENTOS/.test(normal(p.texto)));
+      const pd = l.pedacos.find((p) => /DESCONTOS/.test(normal(p.texto)));
+      if (pv && pd && pd.x > pv.x) { xVenc = pv.x; xDesc = pd.x; }
+      if (!ds.length) continue;
+    }
+    if (/TOTAL (DE |DOS )?(VENCIMENTOS|PROVENTOS)/.test(r)) totVenc ??= valorDoRotulo(linhas, i, /VENCIMENTOS|PROVENTOS/);
+    if (/TOTAL (DE |DOS )?DESCONTOS/.test(r)) totDesc ??= valorDoRotulo(linhas, i, /DESCONTOS/);
+    if (/LIQUIDO/.test(r)) { const x = valorDoRotulo(linhas, i, /LIQUIDO/); if (x != null && !v.liquido) v.liquido = x; continue; }
+    if (/FGTS (DO )?MES|VALOR (DO )?FGTS|DEPOSITO (DO )?FGTS/.test(r)) {
+      const x = valorDoRotulo(linhas, i, /FGTS (DO )?MES|VALOR (DO )?FGTS|DEPOSITO/);
+      if (x != null && !achouFgts) { v.fgts = x; achouFgts = true; }
+    }
+    if (/BASE.*FGTS|FGTS.*BASE/.test(r)) baseFgts ??= valorDoRotulo(linhas, i, /BASE.*FGTS|FGTS.*BASE/);
+    // linhas de verba: um texto (rubrica) e pelo menos um valor; ignora bases, totais e rodapé
+    if (!ds.length || /BASE|TOTAL|LIQUIDO|FGTS|SAL\.? ?CONTR|FAIXA/.test(r) || r.length < 3) continue;
+    const valor = ds[ds.length - 1];
+    const ehDesconto = xVenc != null && xDesc != null
+      ? Math.abs(valor.x - xDesc) < Math.abs(valor.x - xVenc)
+      : /INSS|IRRF|IMPOSTO|DESC|FALTA|ATRASO|ADIANT|VALE|CONTRIB/.test(r);
+    const n = Math.abs(valor.v);
+    if (ehDesconto) {
+      if (/INSS/.test(r)) v.inss += n;
+      else if (/IRRF|IMPOSTO DE RENDA|\bIR\b/.test(r)) v.irrf += n;
+      else v.outrosDescontos += n;
+    } else {
+      if (/HORA.*EXTRA|\bH ?E\b|\bHE\b|\bDSR\b|REPOUSO|ADICIONAL NOTURNO/.test(r)) v.horasExtras += n;
+      else if (/DOMINGO|\bVR\b|VALE REFEI|REFEICAO/.test(r)) v.domingos += n;
+      else if (/CESTA/.test(r)) v.beneficio += n;
+      else if (/SALARIO|DIAS (NORMAIS|TRABALHADOS)|HORAS NORMAIS|ORDENADO/.test(r) && !v.salario) v.salario = n;
+      else v.outrosProventos += n;
+    }
+  }
+  const somaVenc = v.salario + v.horasExtras + v.domingos + v.beneficio + v.outrosProventos;
+  const somaDesc = v.inss + v.irrf + v.outrosDescontos;
+  if (totVenc != null && Math.abs(totVenc - somaVenc) > 0.05) {
+    avisos.push(`Total de vencimentos do holerite (${totVenc.toFixed(2)}) não bate com a soma lida (${somaVenc.toFixed(2)}). Confira.`);
+    if (totVenc > somaVenc) v.outrosProventos += totVenc - somaVenc;
+  }
+  if (totDesc != null && Math.abs(totDesc - somaDesc) > 0.05) {
+    avisos.push(`Total de descontos do holerite (${totDesc.toFixed(2)}) não bate com a soma lida (${somaDesc.toFixed(2)}). Confira.`);
+    if (totDesc > somaDesc) v.outrosDescontos += totDesc - somaDesc;
+  }
+  if (!v.liquido) v.liquido = Math.max(0, (totVenc ?? somaVenc) - (totDesc ?? somaDesc));
+  if (!achouFgts) {
+    v.fgts = Math.round(0.08 * (baseFgts ?? (totVenc ?? somaVenc) - v.beneficio) * 100) / 100;
+    avisos.push("FGTS não veio escrito no holerite: calculei 8%.");
+  }
+  if (!v.salario) avisos.push("Não achei a linha do salário. Confira.");
+  return { valores: v, avisos };
+}
+
+/** Valor total de uma guia (FGTS ou INSS): procura "total" e pega o valor; senão, o maior valor do PDF. */
+export function lerValorGuia(linhas: Linha[]): number | null {
+  for (let i = 0; i < linhas.length; i++) {
+    const r = rotulo(linhas[i]);
+    if (/VALOR TOTAL|TOTAL A RECOLHER|VALOR A RECOLHER|TOTAL DO DOCUMENTO|VALOR DO DOCUMENTO|TOTAL A PAGAR/.test(r)) {
+      const x = valorDoRotulo(linhas, i, /TOTAL|RECOLHER|DOCUMENTO|PAGAR/);
+      if (x) return Math.abs(x);
+    }
+  }
+  const todos = linhas.flatMap((l) => dinheiros(l).map((d) => Math.abs(d.v)));
+  return todos.length ? Math.max(...todos) : null;
+}
+
+/** Custo real do mês para a loja: tudo o que a pessoa ganhou + benefício + FGTS + reservas de 13º e 1/3 de férias. */
+export function custoReal(v: ValoresFolha, recebe13: boolean, recebeFerias: boolean) {
+  const bruto = v.salario + v.horasExtras + v.domingos + v.beneficio + v.outrosProventos;
+  const remuneracao = v.salario + v.horasExtras;
+  const res13 = recebe13 ? remuneracao / 12 : 0;
+  const resFerias = recebeFerias ? remuneracao / 36 : 0;
+  return { bruto, reservas: res13 + resFerias, total: bruto + v.fgts + res13 + resFerias };
+}
