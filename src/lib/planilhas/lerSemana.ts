@@ -90,3 +90,9 @@ export function grupoFornecedor(nome: string): string {
   const t = normal(nome).replace(/\(.*?\)/g, "").split(/ - | – /)[0].replace(/\s+\d+\/\d+$/, "").replace(/\s+(NF|PEDIDO|ORC)\b.*$/, "").trim();
   return t || normal(nome);
 }
+
+/** "SDB (NF 1824780) 3x" → { nome: "SDB 3x", detalhe: "NF 1824780" }: o nome fica limpo e o detalhe vai para a linha de baixo. */
+export function separarFornecedor(f: string): { nome: string; detalhe: string } {
+  const m = /^(.*?)\s*\((.*)\)(.*)$/.exec(f.trim());
+  return m ? { nome: (m[1] + m[3]).trim() || f, detalhe: m[2].trim() } : { nome: f.trim(), detalhe: "" };
+}

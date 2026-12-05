@@ -4,7 +4,7 @@
 import { useState, useTransition } from "react";
 import { ajustarBoletosDaNota, marcarSituacao, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 import { EscolherCondicao } from "./NotasFiscais";
-import type { CompraDia } from "@/lib/planilhas/lerSemana";
+import { separarFornecedor, type CompraDia } from "@/lib/planilhas/lerSemana";
 
 const brl = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const mais7 = (iso: string) => new Date(Date.parse(iso + "T12:00:00Z") + 7 * 864e5).toISOString().slice(0, 10);
@@ -67,18 +67,19 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
   });
 
   return (
-    <div style={{ borderTop: "1px solid var(--line)" }}>
+    <div className="sem-site">
       <button type="button" onClick={() => setAberto(!aberto)} aria-expanded={aberto}
-        style={{ width: "100%", display: "flex", gap: 8, padding: "8px 12px", border: 0, background: aberto ? "#fff7ed" : "transparent", textAlign: "left", font: "inherit", color: "inherit", cursor: "pointer" }}>
+        style={{ width: "100%", display: "flex", gap: 8, padding: "6px 10px", border: 0, background: aberto ? "#fff7ed" : "transparent", textAlign: "left", font: "inherit", color: "inherit", cursor: "pointer" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: "anywhere" }}>{c.fornecedor}</div>
-          <span className={"pill " + (c.aVista ? "p-mute" : c.site.semBoleto ? "p-warn" : "p-info")} style={{ marginTop: 3 }}>{c.aVista ? c.venc.toLowerCase() : "vence " + c.venc}</span>
-          <span className="pill p-ok" style={{ marginTop: 3, marginLeft: 4 }}>NF {c.nota} · pelo site ✎</span>
-          {descontoLancado > 0.005 && <span className="pill p-ok" style={{ marginTop: 3, marginLeft: 4 }}>desconto {brl(descontoLancado)}</span>}
+          <div className="sem-f" style={{ fontSize: 13 }} title={c.fornecedor}>{separarFornecedor(c.fornecedor).nome}</div>
+          <div className="sem-sub" style={{ color: c.site.semBoleto && !c.aVista ? "var(--warn)" : undefined }}>
+            {c.aVista ? c.venc.toLowerCase() : "vence " + c.venc} · <span style={{ color: "var(--ok)", fontWeight: 600 }}>NF {c.nota} ✎</span>
+            {descontoLancado > 0.005 && <span style={{ color: "var(--ok)", fontWeight: 600 }}> · desconto {brl(descontoLancado)}</span>}
+          </div>
         </div>
         <span style={{ textAlign: "right" }}>
-          <b style={{ whiteSpace: "nowrap" }}>{brl(c.valor)}</b>
-          {descontoLancado > 0.005 && <span className="sub2" style={{ display: "block", fontSize: 11.5, textDecoration: "line-through", whiteSpace: "nowrap" }}>{brl(nota)}</span>}
+          <b style={{ whiteSpace: "nowrap", fontSize: 13 }}>{brl(c.valor)}</b>
+          {descontoLancado > 0.005 && <span className="sub2" style={{ display: "block", fontSize: 11, textDecoration: "line-through", whiteSpace: "nowrap" }}>{brl(nota)}</span>}
         </span>
       </button>
 

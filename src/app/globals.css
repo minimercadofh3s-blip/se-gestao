@@ -217,3 +217,21 @@ table.fluxo tr.det{display:none}
   table.fluxo tr.det td b{color:var(--ink);font-weight:600}
   table.fluxo tbody tr:not(.det) td{border-bottom:0}
 }
+
+/* Compras › Semana: dias em colunas (compras em cima, o que vence embaixo), sem quebrar linha */
+.sem-grade{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:8px;row-gap:0;align-items:stretch}
+.sem-cel{border-left:1px solid var(--line);border-right:1px solid var(--line);min-width:0}
+.sem-dia{display:flex;justify-content:space-between;gap:6px;padding:8px 10px;background:#fff7ed;border-top:1px solid var(--line);border-radius:12px 12px 0 0;font-size:13.5px;white-space:nowrap}
+.sem-vh{display:flex;justify-content:space-between;gap:6px;padding:6px 10px;background:var(--soft);border-top:2px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
+.sem-fim{border-bottom:1px solid var(--line);border-radius:0 0 12px 12px}
+.sem-hoje{border-color:var(--brand)}
+.sem-item{padding:6px 10px;border-top:1px solid var(--line)}
+.sem-item:first-child,.sem-site:first-child{border-top:0}
+.sem-site{border-top:1px solid var(--line)}
+.sem-linha{display:flex;gap:8px;align-items:baseline;font-size:13px}
+.sem-f{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.sem-linha>b,.sem-linha>span:last-child{white-space:nowrap}
+.sem-sub{font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sem-vazio{padding:8px 10px;font-size:12.5px;color:var(--mute)}
+.sem-lista .sem-f .sub2{font-weight:400}
+@media(max-width:1100px){.sem-grade{display:flex;flex-direction:column}.sem-fim{margin-bottom:12px}}
