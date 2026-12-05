@@ -50,7 +50,7 @@ export default async function Prazos() {
       <div className="card c12">
         <div className="ch"><h2>Regras que o site acompanha</h2></div>
         <div className="cb sub2" style={{ lineHeight: 1.6 }}>
-          • <b>Salário:</b> até o 5º dia útil do mês seguinte (para o salário, a lei conta o sábado como dia útil; domingo e feriado não).<br />
+          • <b>Salário:</b> adiantamento no dia 15 e pagamento no dia 30 (em fevereiro, no último dia). Se cair em domingo ou feriado, paga antes.<br />
           • <b>FGTS e INSS:</b> guias da folha do mês, pagas até o dia 20 do mês seguinte; se o dia 20 não for dia útil, paga antes.<br />
           • <b>Férias:</b> depois de 12 meses de trabalho, a pessoa tem mais 12 meses para tirar. Passou disso, a loja paga em dobro.<br />
           • <b>Experiência:</b> contrato de até 90 dias (normalmente 45 + 45). Antes de cada prazo, decida se renova ou efetiva.<br />

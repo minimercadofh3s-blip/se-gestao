@@ -5,6 +5,8 @@ import { diaUtil, diaUtilAnterior, feriado } from "@/lib/datas";
 
 /** Para o salário, a lei conta o sábado como dia útil (só domingo e feriado ficam de fora). */
 const diaUtilSalario = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay() !== 0 && !feriado(iso);
+/** Dia de pagar salário: se cair em domingo ou feriado, antecipa. */
+const antecSalario = (iso: string) => { let d = iso; while (!diaUtilSalario(d)) d = maisDias(d, -1); return d; };
 
 // ---- INSS do empregado, tabela progressiva 2026 (salário mínimo R$ 1.621,00; teto R$ 8.475,55) ----
 const FAIXAS_INSS: [number, number][] = [[1621.0, 0.075], [2902.84, 0.09], [4354.27, 0.12], [8475.55, 0.14]];
@@ -95,13 +97,19 @@ export function prazosTrabalhistas(pessoas: PessoaPrazo[], hoje: string, pagos13
     if (semSegunda.length && lim.segunda <= ate) out.push({ data: lim.segunda, titulo: `13º: 2ª parcela até ${br(lim.segunda)}`, texto: `Falta pagar: ${semSegunda.map((p) => primeiro(p.nome)).join(", ")}.`, gravidade: lim.segunda < hoje ? "bad" : dias(hoje, lim.segunda) <= 15 ? "warn" : "info", link: "/funcionarios/decimo" });
   }
 
-  // Todo mês: salário (5º dia útil) e guias de FGTS e INSS (dia 20, antecipa se não for dia útil)
+  // Todo mês: adiantamento no dia 15, pagamento do salário no dia 30 (último dia, em fevereiro) e guias de FGTS e INSS no dia 20.
+  // Se o dia cair em domingo ou feriado, paga antes (sábado a loja paga normalmente).
   for (const m of [0, 1]) {
     const a = mes + m > 12 ? ano + 1 : ano, mm = ((mes + m - 1) % 12) + 1;
-    const ini = `${a}-${String(mm).padStart(2, "0")}-01`;
-    let d = ini, n = diaUtilSalario(ini) ? 1 : 0;
-    while (n < 5) { d = maisDias(d, 1); if (diaUtilSalario(d)) n++; }
-    if (d >= hoje && d <= ate) out.push({ data: d, titulo: `Salários até ${br(d)} (5º dia útil)`, texto: "Pagamento do salário do mês anterior.", gravidade: dias(hoje, d) <= 3 ? "warn" : "info", link: "/funcionarios/folha" });
+    const mesTxt = `${a}-${String(mm).padStart(2, "0")}`;
+    const ultimo = new Date(Date.UTC(a, mm, 0)).getUTCDate();
+    for (const [dia, titulo, texto] of [
+      [15, "Adiantamento dos salários", "Adiantamento (vale) do dia 15."],
+      [Math.min(30, ultimo), "Pagamento dos salários", "Pagamento do salário do mês, descontando o adiantamento do dia 15."],
+    ] as const) {
+      const d = antecSalario(`${mesTxt}-${String(dia).padStart(2, "0")}`);
+      if (d >= hoje && d <= ate) out.push({ data: d, titulo: `${titulo}: ${br(d)}`, texto, gravidade: dias(hoje, d) <= 3 ? "warn" : "info", link: "/funcionarios/folha" });
+    }
     const g = antecipar(`${a}-${String(mm).padStart(2, "0")}-20`);
     if (g >= hoje && g <= ate && pessoas.some((p) => p.registrado)) out.push({ data: g, titulo: `FGTS e INSS até ${br(g)}`, texto: "Guias da folha do mês anterior (FGTS Digital e DCTFWeb).", gravidade: dias(hoje, g) <= 3 ? "warn" : "info", link: "/funcionarios/folha" });
   }
