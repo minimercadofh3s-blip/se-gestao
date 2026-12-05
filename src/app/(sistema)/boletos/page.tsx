@@ -9,17 +9,25 @@ import { hojeISO, nomeMes, somarDias, ddmm } from "@/lib/datas";
 import { PlanilhasCompras } from "@/components/PlanilhasCompras";
 import { planilhasDaLoja } from "@/lib/planilhas/sincronizar";
 import { somarMes } from "@/lib/meses";
+import { SeletorMes } from "@/components/SeletorMes";
 
-export default async function Boletos() {
+export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/");
   const hoje = hojeISO();
-  const inicio = hoje.slice(0, 8) + "01";
+  const sp = await searchParams;
+  const mesAtual = hoje.slice(0, 7);
+  // Mês escolhido (padrão: o mês de hoje). A lista vai de 12 meses atrás até 3 meses à frente.
+  const mes = typeof sp.mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes) ? sp.mes : mesAtual;
+  const opcoes = [...new Set([mes, ...Array.from({ length: 16 }, (_, i) => somarMes(mesAtual, 3 - i))])].sort().reverse().map((m) => {
+    const nome = nomeMes(m + "-01");
+    return { valor: m, rotulo: `${nome[0].toUpperCase() + nome.slice(1)} de ${m.slice(0, 4)}${m === mesAtual ? " (este mês)" : ""}` };
+  });
+  const inicio = mes + "-01";
   const fim = somarDias(somarDias(inicio, 32).slice(0, 8) + "01", -1);
   const em7 = somarDias(hoje, 7);
   const [boletos, ligadas] = await Promise.all([boletosDaLoja(sessao.loja.id, inicio, fim), planilhasDaLoja(sessao.loja.id)]);
   const compras = ligadas.filter((p) => p.tipo.startsWith("compras-"));
-  const mesAtual = hoje.slice(0, 7);
   const mesesParaLigar = [somarMes(mesAtual, 1), mesAtual, somarMes(mesAtual, -1)];
 
   const total = soma(boletos.map((b) => b.valor));
@@ -30,8 +38,12 @@ export default async function Boletos() {
 
   return (
     <>
-      <Titulo titulo="Boletos" sub={`Contas a pagar de ${nomeMes(hoje)} de ${hoje.slice(0, 4)}`} />
+      <Titulo titulo="Boletos" sub={`Contas a pagar de ${nomeMes(inicio)} de ${mes.slice(0, 4)}`} />
       <div className="grid">
+        <div className="c12" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <SeletorMes meses={opcoes} atual={mes} base="/boletos?mes=" />
+          {mes !== mesAtual && <a href="/boletos" className="btn-sec" style={{ textDecoration: "none" }}>Voltar para este mês</a>}
+        </div>
         <Kpi icone="list" rotulo="Total do mês" valor={brl(total)} detalhe={boletos.length + " boletos lançados"} />
         <Kpi icone="check" rotulo="Pago" valor={brl(pago)} detalhe={<Pill tipo="p-ok">{total ? Math.round((pago / total) * 100) : 0}% do mês</Pill>} cor="g" />
         <Kpi icone="alert" rotulo="Em aberto" valor={brl(total - pago)} detalhe={atrasados.length ? <Pill tipo="p-bad">{atrasados.length} {atrasados.length > 1 ? "atrasados" : "atrasado"}</Pill> : <Pill tipo="p-ok">nenhum atrasado</Pill>} cor="y" />
