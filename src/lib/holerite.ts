@@ -15,7 +15,9 @@ export const CAMPOS: [keyof ValoresFolha, string][] = [
 ];
 export const vazio = (): ValoresFolha => ({ salario: 0, horasExtras: 0, domingos: 0, beneficio: 0, outrosProventos: 0, inss: 0, irrf: 0, outrosDescontos: 0, liquido: 0, fgts: 0 });
 
-export type Lido = { nome: string; achou: boolean; valores: ValoresFolha; avisos: string[] };
+/** Bases de cálculo que aparecem no rodapé do holerite (só para conferência). */
+export type Bases = { salarioBase: number | null; inss: number | null; fgts: number | null; irrf: number | null; vencimentos: number | null; descontos: number | null };
+export type Lido = { nome: string; achou: boolean; valores: ValoresFolha; avisos: string[]; bases?: Bases };
 
 export const normal = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 const DINHEIRO = /^-?\d{1,3}(?:\.\d{3})*,\d{2}-?$/;
@@ -82,11 +84,35 @@ export function lerHolerites(linhas: Linha[], nomes: string[]): Lido[] {
   });
 }
 
-function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[] } {
+/** Holerite de UMA pessoa (enviado na linha dela). Se o nome não aparecer no PDF, lê o arquivo todo e avisa. */
+export function lerHoleriteDe(linhas: Linha[], nome: string): Lido {
+  const ini = linhas.findIndex((l) => casaNome(normal(l.texto), nome));
+  if (ini < 0) {
+    const r = lerUm(linhas);
+    return { nome, achou: true, ...r, avisos: ["Não achei o nome no PDF: confira se é o holerite certo.", ...r.avisos] };
+  }
+  // para no próximo holerite de outra pessoa (linha com "EMPREGADO"/"FUNCIONARIO" que não é desta pessoa)
+  let fim = linhas.length;
+  for (let i = ini + 1; i < linhas.length; i++) {
+    const t = normal(linhas[i].texto);
+    if (/EMPREGADO|FUNCIONARIO|COLABORADOR/.test(t) && !casaNome(t, nome) && /[A-Z]{3,} [A-Z]{3,}/.test(t.replace(/EMPREGADO|FUNCIONARIO|COLABORADOR|NOME|:/g, ""))) { fim = i; break; }
+  }
+  // holerite impresso em 2 vias (empresa e funcionário): lê só a primeira
+  let viuLiquido = false;
+  for (let i = ini + 1; i < fim; i++) {
+    const t = normal(linhas[i].texto);
+    if (/LIQUIDO/.test(t)) viuLiquido = true;
+    else if (viuLiquido && casaNome(t, nome)) { fim = i; break; }
+  }
+  return { nome, achou: true, ...lerUm(linhas.slice(ini, fim)) };
+}
+
+function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[]; bases: Bases } {
   const v = vazio();
   const avisos: string[] = [];
   let xVenc: number | null = null, xDesc: number | null = null;
   let totVenc: number | null = null, totDesc: number | null = null, baseFgts: number | null = null;
+  let salBase: number | null = null, baseInss: number | null = null, baseIrrf: number | null = null;
   let achouFgts = false;
   for (let i = 0; i < linhas.length; i++) {
     const l = linhas[i];
@@ -107,6 +133,9 @@ function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[] } {
       if (x != null && !achouFgts) { v.fgts = x; achouFgts = true; }
     }
     if (/BASE.*FGTS|FGTS.*BASE/.test(r)) baseFgts ??= valorDoRotulo(linhas, i, /BASE.*FGTS|FGTS.*BASE/);
+    if (/BASE.*INSS|INSS.*BASE|SAL ?CONTR/.test(r)) baseInss ??= valorDoRotulo(linhas, i, /BASE.*INSS|INSS.*BASE|SAL ?CONTR/);
+    if (/BASE.*IRRF|IRRF.*BASE|BASE.*IR\b/.test(r)) baseIrrf ??= valorDoRotulo(linhas, i, /BASE.*IRRF|IRRF.*BASE|BASE.*IR\b/);
+    if (/SALARIO BASE|SAL BASE/.test(r)) salBase ??= valorDoRotulo(linhas, i, /SALARIO BASE|SAL BASE/);
     // linhas de verba: um texto (rubrica) e pelo menos um valor; ignora bases, totais e rodapé
     if (!ds.length || /BASE|TOTAL|LIQUIDO|FGTS|SAL\.? ?CONTR|FAIXA/.test(r) || r.length < 3) continue;
     const valor = ds[ds.length - 1];
@@ -142,7 +171,7 @@ function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[] } {
     avisos.push("FGTS não veio escrito no holerite: calculei 8%.");
   }
   if (!v.salario) avisos.push("Não achei a linha do salário. Confira.");
-  return { valores: v, avisos };
+  return { valores: v, avisos, bases: { salarioBase: salBase, inss: baseInss, fgts: baseFgts, irrf: baseIrrf, vencimentos: totVenc, descontos: totDesc } };
 }
 
 /** Valor total de uma guia (FGTS ou INSS): procura "total" e pega o valor; senão, o maior valor do PDF. */

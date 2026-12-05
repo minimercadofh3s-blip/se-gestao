@@ -1,7 +1,7 @@
 // Funcionários › Folha do mês: custo REAL de cada funcionário no mês, lido dos holerites (ou digitado),
 // comparado com o custo fixo previsto, e conferência das guias de FGTS e INSS.
 // Salários e holerites são dados pessoais (LGPD): só o dono e o gerente veem esta tela.
-import { FolhaEnvio } from "@/components/FolhaEnvio";
+import { FolhaEnvio, type PessoaFolha } from "@/components/FolhaEnvio";
 import { SoGestor } from "@/components/SoGestor";
 import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
@@ -10,7 +10,6 @@ import { carregarEquipe } from "@/lib/funcionarios";
 import { custoFixo } from "@/lib/custoFuncionario";
 import { custoReal, vazio, type ValoresFolha } from "@/lib/holerite";
 import { supabaseServidor } from "@/lib/supabase/servidor";
-import type { PessoaLida } from "./acoes";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
@@ -54,10 +53,10 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
   const gF = guia("fgts"), gI = guia("inss");
   const bate = (a: number, b: number | null) => b != null && Math.abs(a - b) < 1;
 
-  const base: PessoaLida[] = linhas.map(({ p, v, origem }) => ({
+  const pessoas: PessoaFolha[] = linhas.map(({ p, v, origem, previsto }) => ({
     nome: p.nome, registrado: p.registrado, achou: origem === "holerite",
     valores: v ?? { ...vazio(), salario: p.salario, beneficio: p.cesta },
-    avisos: v ? [] : [p.registrado ? "Ainda sem holerite neste mês." : "Sem registro (recibo): confira e preencha à mão."],
+    avisos: [], previsto, recebe13: p.res13 > 0, recebeFerias: p.resFerias > 0, salvo: !!v,
   }));
 
   return (
@@ -78,34 +77,28 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
         cor={(gF != null && !bate(fgtsHolerites, gF)) || (gI != null && !bate(inssHolerites, gI)) ? "r" : "g"} />
 
       <div className="card c12">
-        <div className="ch"><h2>Custo real por funcionário · {nomeMes}</h2><span className="sub2">ganhos + benefício + FGTS + reservas de 13º e férias</span></div>
-        <div className="scroll"><table>
-          <thead><tr><th>Funcionário</th><th className="n hide-s">Salário</th><th className="n">Extras</th><th className="n hide-s">Benefício</th><th className="n hide-m">FGTS</th><th className="n hide-m">Reservas</th><th className="n hide-m">Líquido pago</th><th className="n">Custo real</th><th className="n">Previsto</th><th className="n">Diferença</th></tr></thead>
+        <div className="ch"><h2>Resumo · {nomeMes}</h2><span className="sub2">custo real = ganhos + benefício + FGTS + reservas de 13º e férias</span></div>
+        <table>
+          <thead><tr><th>Funcionário</th><th className="n">Custo real</th><th className="n">Previsto</th><th className="n">Diferença</th></tr></thead>
           <tbody>
-            {linhas.map(({ p, v, real, previsto, origem }) => (
+            {linhas.map(({ p, real, previsto }) => (
               <tr key={p.nome}>
-                <td><b>{p.nome}</b><span className="s">{v ? <Pill tipo={origem === "holerite" ? "p-ok" : "p-mute"}>{origem === "holerite" ? "do holerite" : "digitado"}</Pill> : <Pill tipo="p-warn">falta lançar</Pill>}</span></td>
-                <td className="n hide-s">{v ? brl(v.salario) : "—"}</td>
-                <td className="n">{v ? brl(v.horasExtras + v.domingos + v.outrosProventos) : "—"}</td>
-                <td className="n hide-s">{v ? brl(v.beneficio) : "—"}</td>
-                <td className="n hide-m">{v ? brl(v.fgts) : "—"}</td>
-                <td className="n hide-m">{real ? brl(real.reservas) : "—"}</td>
-                <td className="n hide-m">{v ? brl(v.liquido) : "—"}</td>
+                <td><b>{p.nome.split(" ")[0]}</b>{!real && <span className="s"><Pill tipo="p-warn">falta lançar</Pill></span>}</td>
                 <td className="n"><b>{real ? brl(real.total) : "—"}</b></td>
                 <td className="n">{brl(previsto)}</td>
                 <td className="n" style={{ color: real && real.total - previsto > 0.5 ? "var(--bad)" : "var(--ok)", fontWeight: 600 }}>{real ? (real.total - previsto > 0 ? "+" : "") + brl(real.total - previsto) : "—"}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td>Total</td><td className="hide-s" /><td className="n">{brl(extras)}</td><td className="hide-s" /><td className="n hide-m">{brl(fgtsHolerites)}</td><td className="hide-m" /><td className="hide-m" /><td className="n">{brl(totReal)}</td><td className="n">{brl(totPrev)}</td><td className="n">{brl(totReal - totPrev)}</td></tr></tfoot>
-        </table></div>
+          <tfoot><tr><td>Total</td><td className="n">{brl(totReal)}</td><td className="n">{brl(totPrev)}</td><td className="n">{brl(totReal - totPrev)}</td></tr></tfoot>
+        </table>
         <div className="cb sub2">
-          Guias: FGTS dos holerites {brl(fgtsHolerites)}{gF != null ? " · guia " + brl(gF) : ""} — INSS descontado dos funcionários {brl(inssHolerites)}{gI != null ? " · guia " + brl(gI) : ""}.
+          FGTS dos holerites {brl(fgtsHolerites)}{gF != null ? " · guia " + brl(gF) : ""} — INSS descontado dos funcionários {brl(inssHolerites)}{gI != null ? " · guia " + brl(gI) : ""}.
           {" "}No Simples Nacional, o INSS da empresa normalmente já vem no DAS; a guia de INSS da folha costuma ser só o desconto dos funcionários. Confirme com o contador.
         </div>
       </div>
 
-      <FolhaEnvio mes={mes} base={base} />
+      <FolhaEnvio mes={mes} pessoas={pessoas} />
     </div>
   );
 }

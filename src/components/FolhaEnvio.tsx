@@ -1,72 +1,112 @@
 "use client";
-// Folha do mês: enviar holerites (PDF), conferir/ajustar os valores lidos, salvar; e enviar as guias de FGTS e INSS.
-import { useActionState } from "react";
-import { CAMPOS } from "@/lib/holerite";
-import { lerArquivos, salvarFolha, salvarGuia, type PessoaLida, type Resposta, type RespostaLeitura } from "@/app/(sistema)/funcionarios/folha/acoes";
+// Folha do mês: um cartão por funcionário, com o botão de anexar o holerite dele, os valores (em grade, sem rolar
+// para o lado), o custo real calculado na hora e o botão de salvar. Embaixo, as guias de FGTS e INSS.
+import { useActionState, useState, useTransition } from "react";
+import { CAMPOS, custoReal, type Bases, type ValoresFolha } from "@/lib/holerite";
+import { lerHoleritePessoa, salvarGuia, salvarPessoa, type PessoaLida, type Resposta } from "@/app/(sistema)/funcionarios/folha/acoes";
+
+export type PessoaFolha = PessoaLida & { previsto: number; recebe13: boolean; recebeFerias: boolean; salvo: boolean };
 
 const txt = (v: number) => (v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
+const brl = (v: number) => (v < 0 ? "-" : "") + "R$ " + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = (s: string) => { const t = s.trim(); if (!t) return 0; const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return Number.isFinite(n) ? n : 0; };
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600 }}>{r.texto}</span> : null);
 
-export function FolhaEnvio({ mes, base }: { mes: string; base: PessoaLida[] }) {
-  const [leitura, ler, lendo] = useActionState<RespostaLeitura | null, FormData>(lerArquivos, null);
-  const [salvo, salvar, salvando] = useActionState<Resposta | null, FormData>(salvarFolha, null);
-  const pessoas = leitura?.ok && leitura.mes === mes && leitura.pessoas ? leitura.pessoas : base;
-  const versao = leitura?.ok ? (leitura.arquivos ?? []).join("|") : "base";
-
+export function FolhaEnvio({ mes, pessoas }: { mes: string; pessoas: PessoaFolha[] }) {
   return (
     <>
-      <form action={ler} className="card c12">
-        <div className="ch"><h2>1. Enviar os holerites</h2><span className="sub2">PDF gerado pelo contador · pode ser um por funcionário ou todos num arquivo só</span></div>
-        <div className="cb" style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
-          <input type="hidden" name="mes" value={mes} />
-          <label className="campo" style={{ flex: "1 1 260px" }}>Holerites em PDF
-            <input type="file" name="pdfs" accept="application/pdf,.pdf" multiple required />
-          </label>
-          <button className="btn" disabled={lendo}>{lendo ? "Lendo…" : "Ler holerites"}</button>
-        </div>
-        {leitura && <div className="cb" style={{ paddingTop: 0 }}><Msg r={leitura} /></div>}
-      </form>
-
-      <form action={salvar} className="card c12" key={versao}>
-        <div className="ch"><h2>2. Conferir e salvar</h2><span className="sub2">ajuste o que precisar · quem não tem holerite (recibo), preencha à mão</span></div>
-        <input type="hidden" name="mes" value={mes} />
-        <input type="hidden" name="arquivos" value={leitura?.ok ? (leitura.arquivos ?? []).join(",") : ""} />
-        <div className="scroll"><table>
-          <thead><tr><th>Funcionário</th>{CAMPOS.map(([k, r]) => <th key={k} className="n">{r}</th>)}</tr></thead>
-          <tbody>
-            {pessoas.map((p) => (
-              <tr key={p.nome}>
-                <td style={{ minWidth: 170 }}>
-                  <b>{p.nome}</b>
-                  <input type="hidden" name="nome" value={p.nome} />
-                  <input type="hidden" name="origem" value={p.achou ? "holerite" : "manual"} />
-                  <span className="s">
-                    <span className={"pill " + (p.registrado ? "p-ok" : "p-warn")}>{p.registrado ? "Registrado" : "Sem registro"}</span>{" "}
-                    {p.achou && <span className="pill p-info">lido do holerite</span>}
-                  </span>
-                  {p.avisos.map((a) => <span key={a} className="s" style={{ color: "var(--warn, #b45309)" }}>{a}</span>)}
-                </td>
-                {CAMPOS.map(([k, r]) => (
-                  <td key={k} className="n">
-                    <input name={k} defaultValue={txt(p.valores[k])} inputMode="decimal" placeholder="0,00" className="adm"
-                      style={{ width: 96, textAlign: "right" }} aria-label={r + " de " + p.nome} disabled={k === "fgts" && !p.registrado} />
-                    {k === "fgts" && !p.registrado && <input type="hidden" name="fgts" value="" />}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-        <div className="cb" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <button className="btn" disabled={salvando}>{salvando ? "Salvando…" : "Salvar folha"}</button>
-          <Msg r={salvo} />
-          <span className="sub2">INSS e IR são descontos do funcionário: não somam no custo da loja. O FGTS é pago pela loja e soma.</span>
-        </div>
-      </form>
-
+      {pessoas.map((p) => <CartaoPessoa key={mes + p.nome} mes={mes} p={p} />)}
       <Guia mes={mes} tipo="fgts" />
       <Guia mes={mes} tipo="inss" />
     </>
+  );
+}
+
+function CartaoPessoa({ mes, p }: { mes: string; p: PessoaFolha }) {
+  const [campos, setCampos] = useState<Record<keyof ValoresFolha, string>>(() => Object.fromEntries(CAMPOS.map(([k]) => [k, txt(p.valores[k])])) as Record<keyof ValoresFolha, string>);
+  const [avisos, setAvisos] = useState(p.avisos);
+  const [bases, setBases] = useState<Bases | null | undefined>(p.bases);
+  const [arquivo, setArquivo] = useState<string | null>(null);
+  const [doHolerite, setDoHolerite] = useState(p.achou);
+  const [leitura, setLeitura] = useState<Resposta | null>(null);
+  const [lendo, iniciar] = useTransition();
+  const [salvo, salvar, salvando] = useActionState<Resposta | null, FormData>(salvarPessoa, null);
+
+  const valores = Object.fromEntries(CAMPOS.map(([k]) => [k, num(campos[k])])) as ValoresFolha;
+  const real = custoReal(valores, p.recebe13, p.recebeFerias);
+  const dif = real.total - p.previsto;
+
+  function anexar(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.set("mes", mes); fd.set("nome", p.nome); fd.set("pdf", f);
+    iniciar(async () => {
+      const r = await lerHoleritePessoa(fd);
+      setLeitura({ ok: r.ok, texto: r.texto });
+      if (r.ok && r.valores) {
+        setCampos(Object.fromEntries(CAMPOS.map(([k]) => [k, txt(r.valores![k])])) as Record<keyof ValoresFolha, string>);
+        setAvisos(r.avisos ?? []); setBases(r.bases); setArquivo(r.arquivo ?? null); setDoHolerite(true);
+      }
+    });
+    e.target.value = "";
+  }
+
+  const b = bases;
+  const listaBases = b ? ([["Salário base", b.salarioBase], ["Base INSS", b.inss], ["Base FGTS", b.fgts], ["Base IRRF", b.irrf], ["Total vencimentos", b.vencimentos], ["Total descontos", b.descontos]] as [string, number | null][]).filter((x) => x[1] != null) : [];
+
+  return (
+    <form action={salvar} className="card c6">
+      <div className="ch" style={{ flexWrap: "wrap", gap: 8 }}>
+        <h2 style={{ margin: 0 }}>{p.nome}</h2>
+        <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <span className={"pill " + (p.registrado ? "p-ok" : "p-warn")}>{p.registrado ? "Registrado" : "Sem registro"}</span>
+          {p.salvo ? <span className="pill p-ok">Salvo</span> : <span className="pill p-mute">Falta lançar</span>}
+          {doHolerite && <span className="pill p-info">do holerite</span>}
+        </span>
+      </div>
+      <div className="cb" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <label className="btn btn-sec" style={{ cursor: "pointer" }}>
+            {lendo ? "Lendo…" : p.registrado ? "Anexar holerite (PDF)" : "Anexar recibo (PDF, opcional)"}
+            <input type="file" accept="application/pdf,.pdf" onChange={anexar} disabled={lendo} style={{ display: "none" }} />
+          </label>
+          <Msg r={leitura} />
+        </div>
+
+        <input type="hidden" name="mes" value={mes} />
+        <input type="hidden" name="nome" value={p.nome} />
+        <input type="hidden" name="origem" value={doHolerite ? "holerite" : "manual"} />
+        <input type="hidden" name="arquivo" value={arquivo ?? ""} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 10 }}>
+          {CAMPOS.map(([k, rot]) => (
+            <label key={k} className="campo">
+              {rot}
+              <input name={k} value={k === "fgts" && !p.registrado ? "" : campos[k]} inputMode="decimal" placeholder="0,00"
+                onChange={(e) => setCampos((c) => ({ ...c, [k]: e.target.value }))}
+                readOnly={k === "fgts" && !p.registrado} title={k === "fgts" && !p.registrado ? "Sem registro: não tem FGTS" : undefined}
+                style={{ textAlign: "right" }} />
+            </label>
+          ))}
+        </div>
+
+        {listaBases.length > 0 && (
+          <div className="sub2"><b>Bases do holerite:</b> {listaBases.map(([r, v]) => `${r} ${brl(v!)}`).join(" · ")}</div>
+        )}
+        {avisos.map((a) => <div key={a} className="sub2" style={{ color: "var(--bad)" }}>{a}</div>)}
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, background: "var(--bg2, #faf7f4)", borderRadius: 10, padding: 10 }}>
+          <div><div className="sub2">Custo real</div><b>{brl(real.total)}</b></div>
+          <div><div className="sub2">Previsto</div><b>{brl(p.previsto)}</b></div>
+          <div><div className="sub2">Diferença</div><b style={{ color: dif > 0.5 ? "var(--bad)" : "var(--ok)" }}>{(dif > 0 ? "+" : "") + brl(dif)}</b></div>
+        </div>
+
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <button className="btn" disabled={salvando || lendo}>{salvando ? "Salvando…" : "Salvar"}</button>
+          <Msg r={salvo} />
+        </div>
+      </div>
+    </form>
   );
 }
 
