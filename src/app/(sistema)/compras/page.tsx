@@ -4,13 +4,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
-import { ddmm, hojeISO, quandoFoi } from "@/lib/datas";
+import { ddmm, hojeISO } from "@/lib/datas";
 import { lojaAtual } from "@/lib/dados";
 import { semanasDeCompras } from "@/lib/planilhas/semanaCompras";
 import { mais, type SemanaCompras } from "@/lib/planilhas/lerSemana";
 import { carregarNotas } from "@/lib/notas";
 import { semanasComNotas } from "@/lib/semanaComNotas";
 import { CompraDoSite } from "@/components/CompraDoSite";
+import { AtualizarPlanilha } from "@/components/AtualizarPlanilha";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 
 const DIA = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
@@ -113,7 +114,8 @@ export default async function SemanaCompras({ searchParams }: PageProps<"/compra
         </div>
       </div>
 
-      <p className="sub2 c12" style={{ margin: 0 }}>Lido das planilhas de Compras em {quandoFoi(lidoEm)} (o site lê de novo a cada 5 minutos). Para mudar, edite a aba SEMANA da planilha. As compras com a etiqueta “pelo site” são notas fiscais marcadas como Chegou em Compras › Notas fiscais.</p>
+      <div className="card c12"><AtualizarPlanilha titulo="Planilhas de Compras" ultima={lidoEm} erro={erro ?? null} /></div>
+      <p className="sub2 c12" style={{ margin: 0 }}>A aba SEMANA é lida de novo a cada 5 minutos; com o botão acima, na hora (e Boletos junto). As compras com a etiqueta “pelo site” são notas fiscais marcadas como Chegou em Compras › Notas fiscais.</p>
     </div>
   );
 }

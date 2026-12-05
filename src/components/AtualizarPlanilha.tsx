@@ -12,7 +12,7 @@ export function AtualizarPlanilha({ titulo, ultima, erro }: { titulo: string; ul
     <div className="planilha-sync">
       <div className="txt">
         <b>{titulo}</b>
-        <span>{q ? "Lida em " + q : "Ainda não lida"} · o site lê sozinho a cada 30 min quando você usa o sistema</span>
+        <span>{q ? "Lida em " + q : "Ainda não lida"} · o site lê sozinho a cada 10 min quando você usa o sistema</span>
         {msg ? <span className={msg.ok ? "ok" : "bad"}>{msg.texto}</span> : erro ? <span className="bad">Última leitura: {erro}</span> : null}
       </div>
       <button className="btn" disabled={rodando}

@@ -12,7 +12,7 @@ import { chaveFornecedor, juntarMeses, lerBaseDeNotas, type LinhaNota } from "./
 export type ResultadoLeitura = { ok: boolean; mensagem: string };
 export type PlanilhaLigada = { tipo: string; planilha_id: string; ultima_leitura: string | null; ultimo_erro: string | null };
 
-const INTERVALO_MIN = 30; // leitura automática: no máximo a cada 30 minutos
+const INTERVALO_MIN = 10; // leitura automática: no máximo a cada 10 minutos
 type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 
 /** Planilhas ligadas à loja (vazio se a etapa 5 ainda não foi rodada). */
@@ -178,7 +178,7 @@ export async function lerPlanilhas(lojaId: string): Promise<ResultadoLeitura> {
   return { ok: !erros.length, mensagem: texto };
 }
 
-/** Leitura automática ao abrir o sistema: só se a última foi há mais de 30 minutos. Nunca trava a página. */
+/** Leitura automática ao abrir o sistema: só se a última foi há mais de 10 minutos. Nunca trava a página. */
 export async function lerPlanilhasSeAntigas(lojaId: string): Promise<void> {
   if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return;
   try {

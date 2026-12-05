@@ -12,7 +12,7 @@ export default async function SistemaLayout({ children }: { children: React.Reac
   const sessao = await lojaAtual();
   if (!sessao) redirect("/entrar");
   const { loja, email } = sessao;
-  // Lê as planilhas do Google se a última leitura foi há mais de 30 minutos.
+  // Lê as planilhas do Google se a última leitura foi há mais de 10 minutos.
   if (loja) await lerPlanilhasSeAntigas(loja.id);
   const pendencias = loja ? (await resumoDoDia(loja.id)).pendencias.length : 0;
   const iniciais = (loja?.razao_social ?? email).replace(/[^A-Za-zÀ-ú ]/g, "").split(" ").filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
