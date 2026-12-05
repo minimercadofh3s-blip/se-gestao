@@ -33,7 +33,7 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
   const salvos = new Map((folha ?? []).map((r) => [r.nome as string, r]));
   const deLinha = (r: Record<string, unknown>): ValoresFolha => ({
     salario: Number(r.salario), horasExtras: Number(r.horas_extras), domingos: Number(r.domingos), beneficio: Number(r.beneficio),
-    outrosProventos: Number(r.outros_proventos), inss: Number(r.inss), irrf: Number(r.irrf), outrosDescontos: Number(r.outros_descontos),
+    outrosProventos: Number(r.outros_proventos), inss: Number(r.inss), irrf: Number(r.irrf), faltas: Number(r.faltas ?? 0), descontoMercado: Number(r.desconto_mercado ?? 0), outrosDescontos: Number(r.outros_descontos),
     liquido: Number(r.liquido), fgts: Number(r.fgts),
   });
 
@@ -49,6 +49,7 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
   const extras = soma(comFolha.map((l) => l.v!.horasExtras + l.v!.domingos + l.v!.outrosProventos));
   const fgtsHolerites = soma(comFolha.map((l) => l.v!.fgts));
   const inssHolerites = soma(comFolha.map((l) => l.v!.inss));
+  const mercado = soma(comFolha.map((l) => l.v!.descontoMercado)), faltas = soma(comFolha.map((l) => l.v!.faltas));
   const guia = (t: string) => { const g = (guias ?? []).find((x) => x.tipo === t); return g ? Number(g.valor) : null; };
   const gF = guia("fgts"), gI = guia("inss");
   const bate = (a: number, b: number | null) => b != null && Math.abs(a - b) < 1;
@@ -93,6 +94,7 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
           <tfoot><tr><td>Total</td><td className="n">{brl(totReal)}</td><td className="n">{brl(totPrev)}</td><td className="n">{brl(totReal - totPrev)}</td></tr></tfoot>
         </table>
         <div className="cb sub2">
+          Desconto mercado (compras dos funcionários descontadas) {brl(mercado)} · faltas e atrasos {brl(faltas)}.<br />
           FGTS dos holerites {brl(fgtsHolerites)}{gF != null ? " · guia " + brl(gF) : ""} — INSS descontado dos funcionários {brl(inssHolerites)}{gI != null ? " · guia " + brl(gI) : ""}.
           {" "}No Simples Nacional, o INSS da empresa normalmente já vem no DAS; a guia de INSS da folha costuma ser só o desconto dos funcionários. Confirme com o contador.
         </div>

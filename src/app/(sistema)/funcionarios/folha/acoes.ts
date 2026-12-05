@@ -21,7 +21,7 @@ async function gestor() {
   if (!["dono", "gerente"].includes(sessao.loja.papel)) return { erro: "Só o dono e o gerente podem mexer na folha." } as const;
   return { loja: sessao.loja } as const;
 }
-const erroTabela = (m: string) => (/folha_|sou_gestor|bucket|not found/i.test(m) ? "Falta criar a folha no Supabase (etapa 8)." : m);
+const erroTabela = (m: string) => (/desconto_mercado|faltas/i.test(m) ? "Falta atualizar a folha no Supabase (etapa 9)." : /folha_|sou_gestor|bucket|not found/i.test(m) ? "Falta criar a folha no Supabase (etapa 8)." : m);
 
 /** Holerite de UM funcionário: guarda o PDF na pasta fechada e lê os valores (ainda não grava a folha). */
 export async function lerHoleritePessoa(form: FormData): Promise<RespostaLeitura> {
@@ -80,7 +80,7 @@ export async function salvarPessoa(_antes: Resposta | null, form: FormData): Pro
   const supabase = await supabaseServidor();
   const { error } = await supabase.from("folha_mes").upsert({
     loja_id: g.loja.id, mes: mes + "-01", nome, salario: v.salario, horas_extras: v.horasExtras, domingos: v.domingos,
-    beneficio: v.beneficio, outros_proventos: v.outrosProventos, inss: v.inss, irrf: v.irrf, outros_descontos: v.outrosDescontos,
+    beneficio: v.beneficio, outros_proventos: v.outrosProventos, inss: v.inss, irrf: v.irrf, faltas: v.faltas, desconto_mercado: v.descontoMercado, outros_descontos: v.outrosDescontos,
     liquido: v.liquido, fgts: v.fgts, origem: form.get("origem") === "holerite" ? "holerite" : "manual", ...(arquivo ? { arquivo } : {}),
   }, { onConflict: "loja_id,mes,nome" });
   if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };

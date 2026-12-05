@@ -6,14 +6,14 @@ export type Linha = { pagina: number; y: number; pedacos: Pedaco[]; texto: strin
 
 export type ValoresFolha = {
   salario: number; horasExtras: number; domingos: number; beneficio: number; outrosProventos: number;
-  inss: number; irrf: number; outrosDescontos: number; liquido: number; fgts: number;
+  inss: number; irrf: number; faltas: number; descontoMercado: number; outrosDescontos: number; liquido: number; fgts: number;
 };
 export const CAMPOS: [keyof ValoresFolha, string][] = [
   ["salario", "Salário"], ["horasExtras", "Horas extras + DSR"], ["domingos", "Domingos (VR)"], ["beneficio", "Benefício (cesta)"],
-  ["outrosProventos", "Outros ganhos"], ["inss", "INSS (desconto)"], ["irrf", "IR (desconto)"], ["outrosDescontos", "Outros descontos"],
+  ["outrosProventos", "Outros ganhos"], ["inss", "INSS (desconto)"], ["irrf", "IR (desconto)"], ["faltas", "Faltas e atrasos"], ["descontoMercado", "Desconto mercado"], ["outrosDescontos", "Outros descontos"],
   ["liquido", "Líquido pago"], ["fgts", "FGTS (loja)"],
 ];
-export const vazio = (): ValoresFolha => ({ salario: 0, horasExtras: 0, domingos: 0, beneficio: 0, outrosProventos: 0, inss: 0, irrf: 0, outrosDescontos: 0, liquido: 0, fgts: 0 });
+export const vazio = (): ValoresFolha => ({ salario: 0, horasExtras: 0, domingos: 0, beneficio: 0, outrosProventos: 0, inss: 0, irrf: 0, faltas: 0, descontoMercado: 0, outrosDescontos: 0, liquido: 0, fgts: 0 });
 
 /** Bases de cálculo que aparecem no rodapé do holerite (só para conferência). */
 export type Bases = { salarioBase: number | null; inss: number | null; fgts: number | null; irrf: number | null; vencimentos: number | null; descontos: number | null };
@@ -141,11 +141,13 @@ function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[]; base
     const valor = ds[ds.length - 1];
     const ehDesconto = xVenc != null && xDesc != null
       ? Math.abs(valor.x - xDesc) < Math.abs(valor.x - xVenc)
-      : /INSS|IRRF|IMPOSTO|DESC|FALTA|ATRASO|ADIANT|VALE|CONTRIB/.test(r);
+      : /INSS|IRRF|IMPOSTO|DESC|FALTA|ATRASO|ADIANT|VALE|CONTRIB|MERCADO|COMPRA|CONVENIO|CONSUMO/.test(r);
     const n = Math.abs(valor.v);
     if (ehDesconto) {
       if (/INSS/.test(r)) v.inss += n;
       else if (/IRRF|IMPOSTO DE RENDA|\bIR\b/.test(r)) v.irrf += n;
+      else if (/FALTA|ATRASO|DSR S ?FALTA|AUSENCIA/.test(r)) v.faltas += n;
+      else if (/MERCADO|COMPRA|CONVENIO|CONSUMO|MERCADORIA|EMPORIO/.test(r)) v.descontoMercado += n;
       else v.outrosDescontos += n;
     } else {
       if (/HORA.*EXTRA|\bH ?E\b|\bHE\b|\bDSR\b|REPOUSO|ADICIONAL NOTURNO/.test(r)) v.horasExtras += n;
@@ -156,7 +158,7 @@ function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[]; base
     }
   }
   const somaVenc = v.salario + v.horasExtras + v.domingos + v.beneficio + v.outrosProventos;
-  const somaDesc = v.inss + v.irrf + v.outrosDescontos;
+  const somaDesc = v.inss + v.irrf + v.faltas + v.descontoMercado + v.outrosDescontos;
   if (totVenc != null && Math.abs(totVenc - somaVenc) > 0.05) {
     avisos.push(`Total de vencimentos do holerite (${totVenc.toFixed(2)}) não bate com a soma lida (${somaVenc.toFixed(2)}). Confira.`);
     if (totVenc > somaVenc) v.outrosProventos += totVenc - somaVenc;
@@ -188,9 +190,11 @@ export function lerValorGuia(linhas: Linha[]): number | null {
 }
 
 /** Custo real do mês para a loja: tudo o que a pessoa ganhou + benefício + FGTS + reservas de 13º e 1/3 de férias. */
+// Faltas e atrasos diminuem o custo (a loja paga menos). O desconto mercado NÃO muda o custo: a pessoa
+// comprou mercadoria e devolve o valor no holerite (só diminui o líquido que ela recebe).
 export function custoReal(v: ValoresFolha, recebe13: boolean, recebeFerias: boolean) {
-  const bruto = v.salario + v.horasExtras + v.domingos + v.beneficio + v.outrosProventos;
-  const remuneracao = v.salario + v.horasExtras;
+  const bruto = v.salario + v.horasExtras + v.domingos + v.beneficio + v.outrosProventos - v.faltas;
+  const remuneracao = Math.max(0, v.salario + v.horasExtras - v.faltas);
   const res13 = recebe13 ? remuneracao / 12 : 0;
   const resFerias = recebeFerias ? remuneracao / 36 : 0;
   return { bruto, reservas: res13 + resFerias, total: bruto + v.fgts + res13 + resFerias };
