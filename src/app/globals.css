@@ -200,3 +200,20 @@ table.fluxo tfoot td:first-child{background:var(--soft)}
 .campo input,.campo select{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--card);font-weight:400;min-height:44px;color:var(--ink)}
 .campo input:focus,.campo select:focus{outline:2px solid var(--brand);outline-offset:0}
 .show-s{display:none}@media(max-width:640px){.show-s{display:block}}
+
+/* Fluxo de caixa: tudo na tela, como na planilha (sem rolar para o lado) */
+table.fluxo tr.det{display:none}
+@media(min-width:1001px){
+  table.fluxo th,table.fluxo td{padding:6px 5px;font-size:12px;white-space:nowrap}
+  table.fluxo th{white-space:normal;line-height:1.2;vertical-align:bottom;font-size:11px}
+  table.fluxo th:first-child,table.fluxo td:first-child{padding-left:12px}
+  table.fluxo .pill{font-size:11px;padding:2px 6px}
+  table.fluxo td:first-child .s{display:inline;margin-left:6px}
+}
+@media(max-width:1000px){
+  table.fluxo tr.det{display:table-row}
+  table.fluxo tr.det td{padding-top:0;font-size:11.5px;color:var(--mute);line-height:1.7;white-space:normal;position:static;box-shadow:none}
+  table.fluxo tr.det td span{display:inline-block;margin-right:12px}
+  table.fluxo tr.det td b{color:var(--ink);font-weight:600}
+  table.fluxo tbody tr:not(.det) td{border-bottom:0}
+}

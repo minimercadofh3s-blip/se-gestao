@@ -1,6 +1,6 @@
 "use client";
 // Banco › Fluxo de caixa: tabela do mês (igual à planilha) e formulário do fechamento do dia.
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { Fragment, useActionState, useEffect, useMemo, useState } from "react";
 import { salvarFechamento, type Resultado } from "@/app/(sistema)/banco/acoes";
 import { Pill } from "./ui";
 import { brl } from "@/lib/formato";
@@ -19,6 +19,8 @@ export type LinhaFluxo = {
 const SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const sem = (iso: string) => SEM[new Date(iso + "T12:00:00Z").getUTCDay()];
 const num = (v: number) => (v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
+/** Valor sem "R$", com centavos: 1.234,56 */
+const n2 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ler = (t: string) => { const v = t.trim() ? lerValor(t) : 0; return Number.isFinite(v) ? v : 0; };
 
 const VENDAS: [keyof Fechamento, string, string][] = [
@@ -100,7 +102,7 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
         </div>
       )}
       <div className="card c12">
-        <div className="ch"><h2>Fechamento diário</h2><span className="sub2">toque num dia para lançar ou corrigir</span></div>
+        <div className="ch"><h2>Fechamento diário</h2><span className="sub2">valores em R$ · toque num dia para lançar ou corrigir</span></div>
         <div className="scroll"><table className="fluxo">
           <thead><tr>
             <th>Dia</th><th className="n hide-s">Previsão venda</th><th className="n hide-col">Fluxo pagamento</th><th className="n hide-col">Compras</th>
@@ -112,14 +114,22 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
             {linhas.map(({ data, previsao, f, fluxoPagamento, comprasSemana }) => {
               const futuro = data > hoje;
               const d = f ? diferenca(f) : 0;
-              const v = (x: number | undefined) => (f && x ? brl(x) : "");
+              const v = (x: number | undefined) => (f && x ? n2(x) : "");
+              const det: [string, number][] = ([
+                ["Previsão", previsao], ["Pagamentos", sem(data) === "Dom" ? 0 : fluxoPagamento], ["Compras", comprasSemana ?? f?.compras ?? 0],
+                ["Custo fixo", f?.custoFixo ?? 0], ["Conta var.", f?.contaVariavel ?? 0], ["Dinheiro", f?.dinheiro ?? 0], ["Débito", f?.debito ?? 0],
+                ["Crédito", f?.credito ?? 0], ["Alim.", f?.alimentacao ?? 0], ["Convênio", f?.convenio ?? 0], ["Pix", f?.pix ?? 0],
+                ["Conferido", f ? conferido(f) : 0], ["Sangria", f?.sangria ?? 0],
+              ] as [string, number][]).filter((x) => x[1]);
+              const cls = (futuro ? "futuro " : "") + (data === hoje ? "hoje " : "") + (!futuro ? "clicavel" : "");
+              const abrir = futuro ? undefined : () => { setEditando(data); window.scrollTo({ top: 0, behavior: "smooth" }); };
               return (
-                <tr key={data} className={(futuro ? "futuro " : "") + (data === hoje ? "hoje " : "") + (!futuro ? "clicavel" : "")}
-                  onClick={futuro ? undefined : () => { setEditando(data); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                <Fragment key={data}>
+                <tr className={cls} onClick={abrir}>
                   <td><b>{ddmm(data)}</b><span className="s">{sem(data)}</span></td>
-                  <td className="n hide-s">{brl(previsao)}</td>
-                  <td className="n hide-col">{sem(data) === "Dom" ? "—" : brl(fluxoPagamento)}</td>
-                  <td className="n hide-col">{comprasSemana !== null ? <span className="semana" title="Total de compras da semana">{brl(comprasSemana)}</span> : v(f?.compras)}</td>
+                  <td className="n hide-s">{n2(previsao)}</td>
+                  <td className="n hide-col">{sem(data) === "Dom" ? "—" : n2(fluxoPagamento)}</td>
+                  <td className="n hide-col">{comprasSemana !== null ? <span className="semana" title="Total de compras da semana">{n2(comprasSemana)}</span> : v(f?.compras)}</td>
                   <td className="n hide-col">{v(f?.custoFixo)}</td>
                   <td className="n hide-col">{v(f?.contaVariavel)}</td>
                   <td className="n hide-col">{v(f?.dinheiro)}</td>
@@ -128,21 +138,30 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
                   <td className="n hide-col">{v(f?.alimentacao)}</td>
                   <td className="n hide-col">{v(f?.convenio)}</td>
                   <td className="n hide-col">{v(f?.pix)}</td>
-                  <td className="n hide-s">{f ? brl(conferido(f)) : ""}</td>
-                  <td className="n">{f && f.vendaSistema ? brl(f.vendaSistema) : futuro ? <span className="mute">—</span> : <span className="lancar">lançar</span>}</td>
+                  <td className="n hide-s">{f ? n2(conferido(f)) : ""}</td>
+                  <td className="n">{f && f.vendaSistema ? n2(f.vendaSistema) : futuro ? <span className="mute">—</span> : <span className="lancar">lançar</span>}</td>
                   <td className="n hide-col">{v(f?.sangria)}</td>
-                  <td className="n">{f && f.vendaSistema ? <Pill tipo={d >= 0 ? "p-ok" : "p-bad"}>{(d > 0 ? "+" : "") + brl(d)}</Pill> : ""}</td>
+                  <td className="n">{f && f.vendaSistema ? <Pill tipo={d >= 0 ? "p-ok" : "p-bad"}>{(d > 0 ? "+" : "") + n2(d)}</Pill> : ""}</td>
                 </tr>
+                {det.length > 0 && (
+                  <tr className={"det " + cls} onClick={abrir}>
+                    <td colSpan={16}>{det.map(([r, x]) => <span key={r}>{r} <b>{n2(x)}</b></span>)}</td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>
           <tfoot><tr>
-            <td><b>Total</b></td><td className="n hide-s">{brl(tot.previsao)}</td><td className="n hide-col">{brl(tot.fluxo)}</td><td className="n hide-col">{brl(tot.compras)}</td>
-            <td className="n hide-col">{brl(tot.custo)}</td><td className="n hide-col">{brl(tot.conta)}</td><td className="n hide-col">{brl(tot.dinheiro)}</td>
-            <td className="n hide-col">{brl(tot.debito)}</td><td className="n hide-col">{brl(tot.credito)}</td><td className="n hide-col">{brl(tot.alim)}</td>
-            <td className="n hide-col">{brl(tot.conv)}</td><td className="n hide-col">{brl(tot.pix)}</td><td className="n hide-s">{brl(tot.conf)}</td>
-            <td className="n">{brl(tot.venda)}</td><td className="n hide-col">{brl(tot.sangria)}</td><td className="n">{(tot.dif > 0 ? "+" : "") + brl(tot.dif)}</td>
-          </tr></tfoot>
+            <td><b>Total</b></td><td className="n hide-s">{n2(tot.previsao)}</td><td className="n hide-col">{n2(tot.fluxo)}</td><td className="n hide-col">{n2(tot.compras)}</td>
+            <td className="n hide-col">{n2(tot.custo)}</td><td className="n hide-col">{n2(tot.conta)}</td><td className="n hide-col">{n2(tot.dinheiro)}</td>
+            <td className="n hide-col">{n2(tot.debito)}</td><td className="n hide-col">{n2(tot.credito)}</td><td className="n hide-col">{n2(tot.alim)}</td>
+            <td className="n hide-col">{n2(tot.conv)}</td><td className="n hide-col">{n2(tot.pix)}</td><td className="n hide-s">{n2(tot.conf)}</td>
+            <td className="n">{n2(tot.venda)}</td><td className="n hide-col">{n2(tot.sangria)}</td><td className="n">{(tot.dif > 0 ? "+" : "") + n2(tot.dif)}</td>
+          </tr>
+          <tr className="det"><td colSpan={16}>
+            {([["Previsão", tot.previsao], ["Pagamentos", tot.fluxo], ["Compras", tot.compras], ["Custo fixo", tot.custo], ["Conta var.", tot.conta], ["Dinheiro", tot.dinheiro], ["Débito", tot.debito], ["Crédito", tot.credito], ["Alim.", tot.alim], ["Convênio", tot.conv], ["Pix", tot.pix], ["Conferido", tot.conf], ["Sangria", tot.sangria]] as [string, number][]).filter((x) => x[1]).map(([r, x]) => <span key={r}>{r} <b>{n2(x)}</b></span>)}
+          </td></tr></tfoot>
         </table></div>
       </div>
     </>
