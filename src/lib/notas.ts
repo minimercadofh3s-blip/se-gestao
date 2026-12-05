@@ -17,6 +17,10 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
   if (error) return { notas: [], fornecedores: [], erro: /notas_fiscais|schema cache|not find/i.test(error.message) ? "Falta criar as notas fiscais no Supabase (etapa 11)." : error.message };
   const { data: nomes } = await supabase.from("fornecedores_cnpj").select("cnpj, nome").eq("loja_id", lojaId);
   const nomePor = new Map((nomes ?? []).map((x) => [String(x.cnpj), String(x.nome)]));
+  // Mesmo nome para as filiais da empresa (mesma raiz de CNPJ, os 8 primeiros números)
+  const porRaiz = new Map<string, string>();
+  for (const [c, nome] of nomePor) if (c.length === 14 && !porRaiz.has(c.slice(0, 8))) porRaiz.set(c.slice(0, 8), nome);
+  const nomeDe = (cnpj: string) => nomePor.get(cnpj) ?? (cnpj.length === 14 ? porRaiz.get(cnpj.slice(0, 8)) : undefined) ?? null;
   const emissoes = (data ?? []).map((r) => String(r.emissao ?? "")).filter(Boolean).sort();
   const inicio = somarDias(emissoes[0] ?? desde, -10);
   const [{ data: bol }, { semanas }] = await Promise.all([
@@ -25,13 +29,22 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
   ]);
   const boletos = (bol ?? []).map((b) => ({ fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), observacao: String(b.observacao ?? ""), valor: Number(b.valor), vencimento: String(b.vencimento) }));
   const compras = semanas.flatMap((s) => s.dias.flatMap((d) => d.compras.map((c) => ({ data: d.data, fornecedor: c.fornecedor, valor: c.valor }))));
+  const aprendidos = new Map<string, string>(); // CNPJ → nome visto em Boletos/planilha
   const notas: NotaTela[] = (data ?? []).map((r) => {
     const n: NotaConferir = {
       chave: String(r.chave), numero: String(r.numero), emissao: String(r.emissao ?? ""), emitente: String(r.emitente), fantasia: String(r.fantasia ?? ""),
-      nome: nomePor.get(String(r.cnpj_emitente)) ?? null, valor: Number(r.valor), parcelas: (r.parcelas ?? []) as Parcela[], situacao: r.situacao,
+      nome: nomeDe(String(r.cnpj_emitente)), valor: Number(r.valor), parcelas: (r.parcelas ?? []) as Parcela[], situacao: r.situacao,
     };
-    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado: conferir(n, boletos, compras), criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false, conferidaEm: r.conferida_em ? String(r.conferida_em) : null };
+    const achado = conferir(n, boletos, compras);
+    // O site aprende o nome sozinho: a nota casou com um boleto/compra pelo número ou pelos valores → guarda o nome usado lá
+    if (!n.nome && achado?.fornecedor && achado.como !== "valor") { n.nome = achado.fornecedor; aprendidos.set(String(r.cnpj_emitente), achado.fornecedor); }
+    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado, criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false, conferidaEm: r.conferida_em ? String(r.conferida_em) : null };
   });
+  // Notas do mesmo fornecedor ainda sem conferir já ganham o nome aprendido
+  for (const x of notas) if (!x.nome && aprendidos.has(x.cnpj)) { x.nome = aprendidos.get(x.cnpj)!; if (!x.achado) x.achado = conferir(x, boletos, compras); }
+  if (aprendidos.size) {
+    await supabase.from("fornecedores_cnpj").upsert([...aprendidos].filter(([c]) => /^\d{11,14}$/.test(c)).map(([cnpj, nome]) => ({ loja_id: lojaId, cnpj, nome })), { onConflict: "loja_id,cnpj", ignoreDuplicates: true });
+  }
   const fornecedores = [...new Set([...boletos.map((b) => b.fornecedor.toUpperCase().replace(/\s*\(.*$/, "").trim()), ...nomePor.values()])].filter(Boolean).sort();
   return { notas, fornecedores, erro: null };
 }
