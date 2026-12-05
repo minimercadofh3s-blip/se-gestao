@@ -142,20 +142,39 @@ export async function marcarAVista(chave: string): Promise<Resposta> {
   return { ok: true, texto: "Marcada como paga à vista." };
 }
 
-/** Ajusta vencimento e valor dos boletos lançados de uma nota (Compras › Semana). */
-export async function ajustarBoletosDaNota(chave: string, itens: { id: string; vencimento: string; valor: number }[]): Promise<Resposta> {
+/** Ajusta os boletos de uma nota (Compras › Semana): muda vencimento/valor, acrescenta parcelas e tira parcelas. */
+export async function ajustarBoletosDaNota(chave: string, mudanca: {
+  atualizar: { id: string; vencimento: string; valor: number }[]; novos: { vencimento: string; valor: number }[]; remover: string[];
+}): Promise<Resposta> {
   const l = await loja();
   if (!l) return { ok: false, texto: "Faça login novamente." };
-  if (!itens.length || itens.some((i) => !/^\d{4}-\d{2}-\d{2}$/.test(i.vencimento) || !(i.valor > 0))) return { ok: false, texto: "Confira as datas e os valores." };
+  const datasOk = [...mudanca.atualizar, ...mudanca.novos].every((i) => /^\d{4}-\d{2}-\d{2}$/.test(i.vencimento) && i.valor > 0);
+  if (!datasOk) return { ok: false, texto: "Confira as datas e os valores." };
   const supabase = await supabaseServidor();
-  const { data: n } = await supabase.from("notas_fiscais").select("numero").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
+  const { data: n } = await supabase.from("notas_fiscais").select("numero, cnpj_emitente, fantasia, emitente").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
   if (!n) return { ok: false, texto: "Nota não encontrada." };
-  for (const i of itens) {
+  const doc = String(n.numero);
+  for (const i of mudanca.atualizar) {
     const { error } = await supabase.from("boletos").update({ vencimento: i.vencimento, valor: Math.round(i.valor * 100) / 100, pagar_em: null })
-      .eq("loja_id", l.id).eq("id", i.id).eq("documento", n.numero);
+      .eq("loja_id", l.id).eq("id", i.id).eq("documento", doc).eq("pago", false);
     if (error) return { ok: false, texto: "Não foi possível salvar: " + error.message };
+  }
+  if (mudanca.remover.length) {
+    // Só boletos desta nota e ainda não pagos
+    const { error } = await supabase.from("boletos").delete().eq("loja_id", l.id).eq("documento", doc).eq("pago", false).in("id", mudanca.remover);
+    if (error) return { ok: false, texto: "Não foi possível tirar a parcela: " + error.message };
+  }
+  if (mudanca.novos.length) {
+    const { data: um } = await supabase.from("boletos").select("fornecedor").eq("loja_id", l.id).eq("documento", doc).limit(1).maybeSingle();
+    const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", l.id).eq("cnpj", n.cnpj_emitente).maybeSingle();
+    const fornecedor = String(um?.fornecedor ?? nome?.nome ?? n.fantasia ?? n.emitente).toUpperCase();
+    const { error } = await supabase.from("boletos").insert(mudanca.novos.map((i) => ({
+      loja_id: l.id, fornecedor, documento: doc, vencimento: i.vencimento, valor: Math.round(i.valor * 100) / 100, forma: "Boleto",
+      observacao: `NF-e ${doc} (parcela acrescentada no site)`,
+    })));
+    if (error) return { ok: false, texto: "Não foi possível acrescentar: " + error.message };
   }
   revalidatePath("/boletos");
   atualizar();
-  return { ok: true, texto: itens.length > 1 ? "Boletos ajustados." : "Boleto ajustado." };
+  return { ok: true, texto: "Boletos ajustados." };
 }

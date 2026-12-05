@@ -7,12 +7,16 @@ import { EscolherCondicao } from "./NotasFiscais";
 import type { CompraDia } from "@/lib/planilhas/lerSemana";
 
 const brl = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const mais7 = (iso: string) => new Date(Date.parse(iso + "T12:00:00Z") + 7 * 864e5).toISOString().slice(0, 10);
 const campo = { minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" } as const;
 
 export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraDia["site"]> } }) {
   const [aberto, setAberto] = useState(false);
   const [chegou, setChegou] = useState(c.site.chegou);
-  const [bols, setBols] = useState(c.site.boletos.map((b) => ({ ...b, valorTxt: b.valor.toFixed(2).replace(".", ",") })));
+  type Linha = { id?: string; vencimento: string; valorTxt: string; pago: boolean };
+  const txt = (v: number) => v.toFixed(2).replace(".", ",");
+  const [bols, setBols] = useState<Linha[]>(c.site.boletos.map((b) => ({ id: b.id, vencimento: b.vencimento, valorTxt: txt(b.valor), pago: b.pago })));
+  const [removidos, setRemovidos] = useState<string[]>([]);
   const [r, setR] = useState<Resposta | null>(null);
   const [rodando, iniciar] = useTransition();
   const num = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
@@ -22,8 +26,14 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
     const partes: string[] = [];
     let ok = true;
     if (chegou !== c.site.chegou) { const x = await marcarSituacao(c.site.chave, "chegou", chegou); ok &&= x.ok; partes.push(x.texto); }
-    const mudou = bols.filter((b, i) => b.vencimento !== c.site.boletos[i].vencimento || Math.abs(num(b.valorTxt) - c.site.boletos[i].valor) > 0.001);
-    if (mudou.length) { const x = await ajustarBoletosDaNota(c.site.chave, mudou.map((b) => ({ id: b.id, vencimento: b.vencimento, valor: num(b.valorTxt) }))); ok &&= x.ok; partes.push(x.texto); }
+    const orig = new Map(c.site.boletos.map((b) => [b.id, b]));
+    const atualizar = bols.filter((b) => b.id && !b.pago && (b.vencimento !== orig.get(b.id)!.vencimento || Math.abs(num(b.valorTxt) - orig.get(b.id)!.valor) > 0.001))
+      .map((b) => ({ id: b.id!, vencimento: b.vencimento, valor: num(b.valorTxt) }));
+    const novos = bols.filter((b) => !b.id).map((b) => ({ vencimento: b.vencimento, valor: num(b.valorTxt) }));
+    if (atualizar.length || novos.length || removidos.length) {
+      const x = await ajustarBoletosDaNota(c.site.chave, { atualizar, novos, remover: removidos }); ok &&= x.ok; partes.push(x.texto);
+      if (x.ok) setRemovidos([]);
+    }
     setR({ ok, texto: partes.join(" ") || "Nada mudou." });
   });
 
@@ -48,15 +58,31 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
 
           {bols.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <b style={{ fontSize: 13 }}>Boleto{bols.length > 1 ? "s" : ""}</b>
+              <b style={{ fontSize: 13 }}>{bols.length > 1 ? "Parcelas (vencimento e valor)" : "Boleto (vencimento e valor)"}</b>
               {bols.map((b, i) => (
-                <span key={b.id} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 12.5, minWidth: 64 }}>{bols.length > 1 ? `Parcela ${i + 1}` : "Vence"}</span>
+                <span key={b.id ?? "novo" + i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 12.5, minWidth: 22, fontWeight: 600 }} title={`Parcela ${i + 1}`}>{i + 1}ª</span>
                   <input type="date" value={b.vencimento} disabled={b.pago} onChange={(e) => setBols(bols.map((x, k) => (k === i ? { ...x, vencimento: e.target.value } : x)))} style={campo} />
-                  <input inputMode="decimal" value={b.valorTxt} disabled={b.pago} aria-label="Valor" onChange={(e) => setBols(bols.map((x, k) => (k === i ? { ...x, valorTxt: e.target.value } : x)))} style={{ ...campo, width: 100 }} />
-                  {b.pago && <span className="pill p-ok">pago</span>}
+                  <input inputMode="decimal" value={b.valorTxt} disabled={b.pago} aria-label="Valor" onChange={(e) => setBols(bols.map((x, k) => (k === i ? { ...x, valorTxt: e.target.value } : x)))} style={{ ...campo, width: 84 }} />
+                  {b.pago ? <span className="pill p-ok">pago</span>
+                    : bols.length > 1 && <button type="button" className="btn-sec" aria-label={`Tirar parcela ${i + 1}`} style={{ minHeight: 32, padding: "2px 8px" }}
+                        onClick={() => { if (!b.id || confirm(`Tirar a parcela ${i + 1} (${b.valorTxt}) de Boletos?`)) { if (b.id) setRemovidos([...removidos, b.id]); setBols(bols.filter((_, k) => k !== i)); } }}>✕</button>}
                 </span>
               ))}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }}
+                  onClick={() => { const ult = bols.at(-1)!.vencimento; setBols([...bols, { vencimento: mais7(ult), valorTxt: "", pago: false }]); }}>+ Parcela</button>
+                <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }}
+                  onClick={() => {
+                    // Divide o que falta pagar igualmente entre as parcelas em aberto
+                    const pagos = bols.filter((b) => b.pago).reduce((t, b) => t + num(b.valorTxt), 0);
+                    const abertas = bols.filter((b) => !b.pago).length;
+                    if (!abertas) return;
+                    const cada = Math.floor(((c.valor - pagos) / abertas) * 100) / 100;
+                    let k = 0;
+                    setBols(bols.map((b) => (b.pago ? b : { ...b, valorTxt: txt(++k === abertas ? Math.round((c.valor - pagos - cada * (abertas - 1)) * 100) / 100 : cada) })));
+                  }}>Dividir igual</button>
+              </div>
               {Math.abs(soma - c.valor) > 0.05 && <span style={{ fontSize: 12, color: "var(--bad)", fontWeight: 600 }}>Soma dos boletos {brl(soma)} · valor da nota {brl(c.valor)}</span>}
             </div>
           )}
