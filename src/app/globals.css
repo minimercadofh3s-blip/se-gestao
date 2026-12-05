@@ -235,3 +235,23 @@ table.fluxo tr.det{display:none}
 .sem-vazio{padding:8px 10px;font-size:12.5px;color:var(--mute)}
 .sem-lista .sem-f .sub2{font-weight:400}
 @media(max-width:1100px){.sem-grade{display:flex;flex-direction:column}.sem-fim{margin-bottom:12px}}
+/* Banco › Previsão: dias em linhas, tudo à vista, sem rolar para o lado */
+.prev{padding:4px 16px 12px}
+.prev-l{display:grid;grid-template-columns:96px repeat(8,minmax(0,1fr)) minmax(112px,auto);column-gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:13.5px}
+.prev-l>span{min-width:0;white-space:nowrap}
+.prev-l .n{text-align:right}
+.prev-h{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.02em}
+.prev-h>span{white-space:normal}
+.prev-dia .s{color:var(--mute);font-size:12px}
+.prev-ok{color:var(--ok)}.prev-bad{color:var(--bad)}
+.prev-hoje{background:var(--brandSoft);border-radius:8px;margin:0 -6px;padding-left:6px;padding-right:6px}
+.prev-fds{opacity:.7}
+.prev-m{display:none}
+@media(max-width:1250px){
+  .prev{padding:4px 12px 10px}
+  .prev-l{grid-template-columns:minmax(0,1fr) auto;row-gap:4px}
+  .prev-h,.prev-x,.prev-d{display:none}
+  .prev-m{display:flex;flex-direction:column;gap:2px;grid-column:1/-1;font-size:13px}
+  .prev-m>span{white-space:normal}
+  .prev-m .s{color:var(--mute);font-size:12px}
+}

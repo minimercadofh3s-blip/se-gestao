@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { GraficoPrevisao } from "@/components/Graficos";
 import { Ico } from "@/components/Icone";
 import { Kpi, Pill } from "@/components/ui";
+import { PrevisaoDias } from "@/components/PrevisaoDias";
 import { brl, soma } from "@/lib/formato";
 import { boletosDaLoja, fechamentosDaLoja, lojaAtual, saldoAtual } from "@/lib/dados";
 import { ddmm, diaUtil, hojeISO, somarDias } from "@/lib/datas";
@@ -72,27 +73,12 @@ export default async function Previsao() {
         <div className="cb"><GraficoPrevisao dados={dias.map((d) => ({ rotulo: ddmm(d.data), saldo: d.saldo }))} /></div>
       </div>
 
-      <div className="card c8">
+      <div className="card c12">
         <div className="ch"><h2>Entradas e saídas por dia</h2><span className="sub2">saldo inicial {brl(saldo.saldo)} em {ddmm(saldo.data)}</span></div>
-        <div className="scroll"><table>
-          <thead><tr><th>Dia</th><th className="n hide-s">Débito</th><th className="n hide-s">Crédito + vale</th><th className="n hide-col">Pix</th><th className="n">Entradas</th><th className="n">Saídas</th><th className="n">Saldo</th></tr></thead>
-          <tbody>
-            {dias.map((r) => (
-              <tr key={r.data} className={r.data === hoje ? "hoje" : ""} style={diaUtil(r.data) ? undefined : { opacity: 0.7 }}>
-                <td><b>{ddmm(r.data)}</b><span className="s">{sem(r.data)}{r.estimado ? " · estimado" : ""}</span></td>
-                <td className="n hide-s">{r.debito ? brl(r.debito) : "—"}</td>
-                <td className="n hide-s">{r.creditoVale ? brl(r.creditoVale) : "—"}</td>
-                <td className="n hide-col">{r.pix ? brl(r.pix) : "—"}</td>
-                <td className="n" style={{ color: "var(--ok)" }}>+{brl(r.entradas)}</td>
-                <td className="n" style={{ color: "var(--bad)" }} title={`boletos ${brl(r.boletos)} · fixas ${brl(r.fixas)} · outras ${brl(r.outras)}`}>{r.saidas ? "−" + brl(r.saidas) : "—"}</td>
-                <td className="n"><Pill tipo={r.saldo < 0 ? "p-bad" : "p-ok"}>{brl(r.saldo)}</Pill></td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
+        <PrevisaoDias dias={dias} hoje={hoje} />
       </div>
 
-      <div className="card c4">
+      <div className="card c12">
         <div className="ch"><h2>Como a previsão é feita</h2></div>
         <div className="cb">
           <div className="kv"><span>Saldo de partida</span><b>{brl(saldo.saldo)} em {ddmm(saldo.data)}</b></div>
