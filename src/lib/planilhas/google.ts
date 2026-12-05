@@ -95,7 +95,7 @@ export async function abasComId(id: string): Promise<{ titulo: string; sheetId: 
 
 /** Notas (comentários) das células de várias faixas, por título da aba: notas[linha][coluna], contando da 1ª célula da faixa. */
 export async function notasDasFaixas(id: string, faixas: string[]): Promise<Map<string, string[][]>> {
-  const q = new URLSearchParams({ fields: "sheets(properties.title,data(rowData(values(note))))" });
+  const q = new URLSearchParams({ fields: "sheets.properties.title,sheets.data.rowData.values.note" });
   faixas.forEach((f) => q.append("ranges", f));
   const j = await pedir<{ sheets?: { properties: { title: string }; data?: { rowData?: { values?: { note?: string }[] }[] }[] }[] }>(id + "?" + q.toString());
   const r = new Map<string, string[][]>();

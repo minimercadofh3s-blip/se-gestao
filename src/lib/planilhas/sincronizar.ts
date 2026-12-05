@@ -34,9 +34,12 @@ const erroDoBanco = (msg: string) =>
 async function sincronizarFluxo(supabase: Supa, lojaId: string, planilhaId: string): Promise<{ msg: string; avisos: string[] }> {
   const abas = (await abasDaPlanilha(planilhaId)).map((t) => ({ t, mes: mesDaAba(t) })).filter((a) => a.mes);
   const faixas = abas.map((a) => `'${a.t.replace(/'/g, "''")}'!A1:Z45`);
-  const [conteudo, notas] = await Promise.all([lerFaixas(planilhaId, faixas), notasDasFaixas(planilhaId, faixas).catch(() => new Map<string, string[][]>())]);
-  const dias: DiaPlanilha[] = [];
   const avisos: string[] = [];
+  const [conteudo, notas] = await Promise.all([
+    lerFaixas(planilhaId, faixas),
+    notasDasFaixas(planilhaId, faixas).catch((e) => { avisos.push("comentários das células não lidos (" + (e instanceof Error ? e.message : "erro") + ")"); return new Map<string, string[][]>(); }),
+  ]);
+  const dias: DiaPlanilha[] = [];
   abas.forEach((a, i) => {
     const r = lerAbaFluxo(a.mes!, conteudo[i], notas.get(a.t));
     dias.push(...r.dias);
