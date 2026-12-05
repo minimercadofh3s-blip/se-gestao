@@ -14,6 +14,7 @@ import { abasComId, escreverGoogle, lerFaixas, type Celula } from "./google";
 import { planilhasDaLoja } from "./sincronizar";
 import { lerAbaSemana, mais, valor as lerValor } from "./lerSemana";
 import { esquecerSemanas } from "./semanaCompras";
+import { chaveFornecedor, lerData } from "./lerCompras";
 
 type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 
@@ -222,4 +223,54 @@ async function espelhar(supabase: Supa, lojaId: string, chaves: string[]): Promi
   if (!mexeu && !avisos.length) return "";
   return (escritas ? "planilha de Compras atualizada" : mexeu ? "tirado da planilha de Compras" : "planilha de Compras não atualizada")
     + (avisos.length ? ` (atenção: ${[...new Set(avisos)].slice(0, 3).join("; ")})` : "");
+}
+
+// ───────────────────────── Boletos avulsos (tela Boletos) ─────────────────────────
+type BoletoPlanilha = { fornecedor: string; documento: string | null; valor: number; vencimento: string };
+
+/** Planilha de Compras onde fica o boleto: a do mês do vencimento (como o site lê: cada planilha vale do 1º dia do mês dela até a próxima). */
+async function planilhaDoVencimento(lojaId: string, vencimento: string): Promise<{ id: string; mes: string } | null> {
+  const ligadas = (await planilhasDaLoja(lojaId)).filter((p) => p.tipo.startsWith("compras-"))
+    .map((p) => ({ id: p.planilha_id, mes: p.tipo.slice("compras-".length) })).sort((a, b) => a.mes.localeCompare(b.mes));
+  return [...ligadas].reverse().find((p) => p.mes + "-01" <= vencimento) ?? null;
+}
+
+/** Marcou (ou desmarcou) pago no site: muda a coluna PAGO? da linha desse boleto na BASE DE NOTAS. */
+export async function marcarPagoNaPlanilha(lojaId: string, b: BoletoPlanilha, pago: boolean): Promise<string> {
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return "";
+  try {
+    const p = await planilhaDoVencimento(lojaId, b.vencimento);
+    if (!p) return "planilha não atualizada: falta ligar a planilha de Compras do mês";
+    const [linhas] = await lerFaixas(p.id, ["'BASE DE NOTAS'!A1:I3000"]);
+    const doc = (b.documento ?? "").replace(/\D/g, "");
+    const chave = chaveFornecedor(b.fornecedor.replace(/\(.*?\)/g, ""));
+    const iguais = linhas.map((l, r) => ({ l, r })).filter(({ l, r }) => {
+      if (r === 0) return false;
+      const f = chaveFornecedor(String(l[1] ?? "").replace(/\(.*?\)/g, ""));
+      return f.length > 0 && (f === chave || f.startsWith(chave) || chave.startsWith(f))
+        && String(l[2] ?? "").replace(/\D/g, "") === doc
+        && Math.abs(lerValor(l[3]) - b.valor) < 0.005 && lerData(l[4]) === b.vencimento;
+    });
+    const alvo = iguais.find(({ l }) => (l[7] === true || /^(TRUE|VERDADEIRO|SIM)$/i.test(String(l[7] ?? ""))) !== pago) ?? iguais[0];
+    if (!alvo) return "planilha não atualizada: não achei esse boleto na BASE DE NOTAS";
+    await escreverGoogle(`${p.id}/values:batchUpdate`, { valueInputOption: "USER_ENTERED", data: [{ range: `'BASE DE NOTAS'!H${alvo.r + 1}`, values: [[pago]] }] });
+    return "";
+  } catch (e) {
+    return "planilha não atualizada: " + (e instanceof Error ? e.message : "erro");
+  }
+}
+
+/** Boleto lançado à mão no site (tela Boletos): acrescenta a linha na BASE DE NOTAS da planilha do mês. */
+export async function acrescentarBoletoNaPlanilha(lojaId: string, b: BoletoPlanilha & { forma: string; observacao: string; hoje: string }): Promise<string> {
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return "";
+  try {
+    const p = await planilhaDoVencimento(lojaId, b.vencimento);
+    if (!p) return "planilha não atualizada: falta ligar a planilha de Compras do mês";
+    const linha = [br(b.hoje), texto(b.fornecedor.toUpperCase()), b.documento ?? "", reais(b.valor), br(b.vencimento), br(proximoDiaUtil(b.vencimento)), b.forma, false,
+      texto(`${b.observacao ? b.observacao + " " : ""}${MARCA_BASE}`)];
+    await escreverGoogle(`${p.id}/values/${encodeURIComponent("'BASE DE NOTAS'!A:I")}:append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE`, { values: [linha] });
+    return "";
+  } catch (e) {
+    return "planilha não atualizada: " + (e instanceof Error ? e.message : "erro");
+  }
 }

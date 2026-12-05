@@ -20,6 +20,7 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
     iniciar(async () => {
       const r = await marcarPago(b.id, !b.pago);
       if (!r.ok) setErro(r.erro ?? "Não foi possível salvar.");
+      else if (r.aviso) setErro("Salvo no site, mas a " + r.aviso);
       setEmUso(null);
     });
   };

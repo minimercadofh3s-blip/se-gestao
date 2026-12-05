@@ -12,7 +12,7 @@ export function NovoBoleto() {
   useEffect(() => {
     if (estado?.ok) {
       form.current?.reset();
-      setAviso("Boleto lançado.");
+      setAviso(estado.aviso ? "Boleto lançado (a " + estado.aviso + ")." : "Boleto lançado.");
       const t = setTimeout(() => setAviso(""), 4000);
       return () => clearTimeout(t);
     }
