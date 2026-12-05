@@ -11,7 +11,7 @@ import { lerNfe, soDigitos } from "@/lib/nfe";
 import { abrirPfx, decifrar, SenhaErrada, type Certificado } from "./pfx";
 import { ACAO_DIST, ACAO_EVENTO, URL_DIST, URL_EVENTO, lerEvento, lerResumo, lerRetornoDist, lerRetornoEvento, pedidoCiencia, pedidoDistribuicao } from "./xml";
 
-export type ResultadoBusca = { ok: boolean; texto: string; novas: number; proxima?: string };
+export type ResultadoBusca = { ok: boolean; texto: string; novas: number; proxima?: string; mais?: boolean };
 type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 const HORA = 3600_000;
 const CAS = [...rootCertificates, ...CAS_ICP_BRASIL];
@@ -62,16 +62,19 @@ export async function buscarNotasSefaz(lojaId: string, cnpjLoja: string | null):
     return { ok: true, texto: "A Receita só deixa buscar de hora em hora.", novas: 0, proxima: e?.proxima_consulta ?? undefined };
   }
 
-  let ult = String(vez[0].ult_nsu || "0"), novas = 0, status = "", proxima = new Date(agora.getTime() + HORA);
+  let ult = String(vez[0].ult_nsu || "0"), novas = 0, status = "", proxima = new Date(agora.getTime() + HORA), mais = false;
   const paraCiencia: string[] = [];
   try {
-    for (let volta = 0; volta < 5; volta++) {
+    // A Receita entrega do mais antigo para o mais novo, 50 documentos por vez: segue pedindo enquanto houver (até ~40 s)
+    const inicio = Date.now();
+    for (let volta = 0; volta < 40 && Date.now() - inicio < 40_000; volta++) {
       const r = lerRetornoDist(await postar(URL_DIST, ACAO_DIST, pedidoDistribuicao(cnpj, ult), cert));
       status = `${r.cStat} ${r.motivo}`.trim();
       if (r.cStat === "138") {
         novas += await guardar(supabase, lojaId, cnpj, r.docs, paraCiencia);
         ult = r.ultNSU || ult;
-        if (Number(r.ultNSU) < Number(r.maxNSU)) { proxima = new Date(); continue; } // ainda tem mais: pode seguir
+        if (Number(r.ultNSU) < Number(r.maxNSU)) { proxima = new Date(); mais = true; continue; } // ainda tem mais: pode seguir
+        mais = false;
         proxima = new Date(Date.now() + HORA);
       } else if (r.cStat === "137") { ult = r.ultNSU || ult; proxima = new Date(Date.now() + HORA); }
       else proxima = new Date(Date.now() + HORA); // 656 (aguarde) ou outro erro: espera 1 hora
@@ -90,7 +93,7 @@ export async function buscarNotasSefaz(lojaId: string, cnpjLoja: string | null):
   }
   await supabase.from("dfe_estado").update({ ult_nsu: ult, ultima_consulta: new Date().toISOString(), proxima_consulta: proxima.toISOString(), ultimo_status: status.slice(0, 300) }).eq("loja_id", lojaId);
   const erro = status.startsWith("Erro") || !/^(137|138)/.test(status);
-  return { ok: !erro, texto: erro ? `Não consegui buscar: ${status}` : novas ? `${novas} nota${novas > 1 ? "s" : ""} nova${novas > 1 ? "s" : ""} da Receita.` : "Nenhuma nota nova na Receita.", novas, proxima: proxima.toISOString() };
+  return { ok: !erro, texto: erro ? `Não consegui buscar: ${status}` : novas ? `${novas} nota${novas > 1 ? "s" : ""} nova${novas > 1 ? "s" : ""} da Receita.` : "Nenhuma nota nova na Receita.", novas, proxima: proxima.toISOString(), mais: mais && !erro };
 }
 
 /** Guarda os documentos recebidos. Devolve quantas notas novas entraram. */

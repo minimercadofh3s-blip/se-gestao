@@ -5,16 +5,29 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { enviarCertificado, removerCertificado, type Resposta } from "@/app/(sistema)/compras/notas/certificado";
 
-type Resultado = { ok: boolean; texto: string; novas: number; proxima?: string };
+type Resultado = { ok: boolean; texto: string; novas: number; proxima?: string; mais?: boolean };
 const CHAVE = "se-busca-receita";
 
-async function buscar(): Promise<Resultado> {
+async function buscarUmaVez(): Promise<Resultado> {
   try {
     const r = await fetch("/api/sefaz/buscar", { method: "POST" });
     return (await r.json()) as Resultado;
   } catch {
     return { ok: false, texto: "Sem conexão com o site.", novas: 0 };
   }
+}
+
+/** Busca e, se a Receita ainda tiver notas para entregar (vêm da mais antiga para a mais nova), continua pedindo. */
+async function buscar(aviso?: (texto: string) => void, vezes = 15): Promise<Resultado> {
+  let total = 0, r: Resultado = { ok: true, texto: "", novas: 0 };
+  for (let i = 0; i < vezes; i++) {
+    r = await buscarUmaVez();
+    total += r.novas;
+    if (!r.mais) break;
+    aviso?.(`Baixando da Receita… ${total} nota${total === 1 ? "" : "s"} até agora`);
+  }
+  if (total > r.novas && r.ok) r = { ...r, novas: total, texto: `${total} notas novas da Receita.` };
+  return r;
 }
 
 /** Fica no layout: busca sozinha em segundo plano e atualiza a tela se chegaram notas novas. */
@@ -24,7 +37,7 @@ export function BuscaAutomatica() {
     const ultima = Number(sessionStorage.getItem(CHAVE) ?? 0);
     if (Date.now() - ultima < 15 * 60_000) return;
     sessionStorage.setItem(CHAVE, String(Date.now()));
-    const t = setTimeout(() => { buscar().then((r) => { if (r.novas) router.refresh(); }); }, 3000);
+    const t = setTimeout(() => { buscar(undefined, 5).then((r) => { if (r.novas) router.refresh(); }); }, 3000);
     return () => clearTimeout(t);
   }, [router]);
   return null;
@@ -71,7 +84,7 @@ export function CartaoReceita({ d }: { d: CertTela }) {
               {dias >= 0 && dias <= 30 && <><br /><b style={{ color: "var(--bad)" }}>O certificado vence em {dias} dia{dias === 1 ? "" : "s"}: renove e envie o novo.</b></>}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <button className="btn" disabled={rodando} onClick={() => iniciar(async () => { const x = await buscar(); setMsg(x); router.refresh(); })}>
+              <button className="btn" disabled={rodando} onClick={() => iniciar(async () => { setMsg({ ok: true, texto: "Buscando na Receita…" }); const x = await buscar((t) => setMsg({ ok: true, texto: t })); setMsg(x); router.refresh(); })}>
                 {rodando ? "Buscando na Receita…" : "Buscar notas agora"}
               </button>
               {d.gestor && <button className="btn-sec" onClick={() => setTrocar(!trocar)}>Trocar certificado</button>}
