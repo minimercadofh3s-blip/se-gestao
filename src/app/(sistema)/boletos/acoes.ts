@@ -71,6 +71,7 @@ export async function marcarPago(id: string, pago: boolean): Promise<Resultado> 
   // Por enquanto, o PAGO? da planilha de Compras (BASE DE NOTAS) acompanha o site
   const aviso = await marcarPagoNaPlanilha(sessao.loja.id, { fornecedor: String(b.fornecedor), documento: b.documento ? String(b.documento) : null, valor: Number(b.valor), vencimento: String(b.vencimento) }, pago);
   revalidatePath("/boletos");
+  revalidatePath("/");
   return { ok: true, aviso: aviso || undefined };
 }
 
