@@ -56,6 +56,7 @@ Combinado com o dono em 04/12/2026. Atualize este arquivo quando algo for feito 
 - Rodar a migração `0007_funcionarios_datas.sql` no Supabase (dono, no computador).
 - Tela "Conectar planilhas" (link das planilhas por loja, sem mexer no código na virada do mês).
 - Abas Vendas por Hora e Clientes por Dia.
+- **Holerites** (Funcionários): lançar o holerite do mês de cada pessoa, com horas extras, DSR e domingos (VR). A tela inicial de Funcionários mostra só salário bruto, benefício (cesta R$ 80) e custo fixo; o custo real do mês vem dos holerites.
 
 ## 5. Para vender no futuro
 
