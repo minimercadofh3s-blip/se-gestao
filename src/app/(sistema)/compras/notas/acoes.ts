@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { lerNfe, soDigitos, type Parcela } from "@/lib/nfe";
+import { hojeISO, proximoDiaUtil } from "@/lib/datas";
 
 export type Resposta = { ok: boolean; texto: string };
 const MAX = 2 * 1024 * 1024;
@@ -84,10 +85,16 @@ async function lancarUma(supabase: Supa, lojaId: string, chave: string): Promise
   if (ja?.length) return { motivo: "Já existe boleto com o número dessa nota." };
   const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", lojaId).eq("cnpj", n.cnpj_emitente).maybeSingle();
   const fornecedor = String(nome?.nome ?? n.fantasia ?? n.emitente).toUpperCase();
-  const { error: e2 } = await supabase.from("boletos").insert(parcelas.map((p, i) => ({
-    loja_id: lojaId, fornecedor, documento: n.numero, vencimento: p.vencimento, valor: p.valor, forma: "Boleto",
-    observacao: `NF-e ${n.numero}${parcelas.length > 1 ? `, parcela ${i + 1}/${parcelas.length}` : ""} (lançada pelo XML)`,
-  })));
+  // Parcela que venceu antes de hoje entra como paga (na data em que seria paga): é nota antiga, já acertada
+  const hoje = hojeISO();
+  const { error: e2 } = await supabase.from("boletos").insert(parcelas.map((p, i) => {
+    const venceu = p.vencimento < hoje;
+    return {
+      loja_id: lojaId, fornecedor, documento: n.numero, vencimento: p.vencimento, valor: p.valor, forma: "Boleto",
+      pago: venceu, pago_em: venceu ? proximoDiaUtil(p.vencimento) : null,
+      observacao: `NF-e ${n.numero}${parcelas.length > 1 ? `, parcela ${i + 1}/${parcelas.length}` : ""} (lançada pelo XML${venceu ? ", já vencida: marcada como paga" : ""})`,
+    };
+  }));
   if (e2) return { motivo: "Não foi possível lançar: " + e2.message };
   await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: new Date().toISOString() }).eq("loja_id", lojaId).eq("chave", chave);
   return { parcelas: parcelas.length };

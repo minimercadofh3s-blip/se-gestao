@@ -93,7 +93,7 @@ export function LancarTodas({ chaves, valor, vencidas, mes }: { chaves: string[]
   const [rodando, iniciar] = useTransition();
   if (!chaves.length) return null;
   const pergunta = `Lançar ${chaves.length} nota${chaves.length > 1 ? "s" : ""} de ${mes} em Boletos (${brl(valor)})?`
-    + (vencidas ? `\n\nAtenção: ${vencidas} parcela${vencidas > 1 ? "s já venceram e vão" : " já venceu e vai"} aparecer como atrasada${vencidas > 1 ? "s" : ""}. Se já foram pagas, marque como pagas em Boletos.` : "")
+    + (vencidas ? `\n\n${vencidas} parcela${vencidas > 1 ? "s já venceram e vão" : " já venceu e vai"} entrar como paga${vencidas > 1 ? "s" : ""}.` : "")
     + "\n\nNotas sem vencimento (à vista) ficam de fora.";
   return (
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
