@@ -28,7 +28,7 @@ export function EnviarXml() {
 export type NotaCartao = {
   chave: string; cnpj: string; numero: string; emissao: string; emitente: string; fantasia: string; nome: string | null;
   valor: number; parcelas: { vencimento: string; valor: number }[]; itens: number; formas: string[];
-  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number;
+  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean;
 };
 
 const brl = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -41,7 +41,8 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
   const [rodando, iniciar] = useTransition();
   const fazer = (f: () => Promise<Resposta>) => iniciar(async () => setR(await f()));
 
-  const [tipo, texto] = n.achado ? ["p-ok", n.achado]
+  const [tipo, texto] = n.cancelada ? ["p-mute", "Cancelada pelo fornecedor"]
+    : n.achado ? ["p-ok", n.achado]
     : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
     : n.situacao === "chegou" ? ["p-warn", "Chegou · falta lançar em Boletos"]
     : n.dias <= 1 ? ["p-warn", n.dias === 0 ? "Emitida hoje · chegou?" : "Emitida ontem · chegou?"]
@@ -54,11 +55,12 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
         <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflowWrap: "anywhere" }}>{titulo}</b>
         <b style={{ whiteSpace: "nowrap", fontSize: 15 }}>{brl(n.valor)}</b>
       </div>
-      <div className="sub2">NF {Number(n.numero).toLocaleString("pt-BR")} · emitida {br(n.emissao)} · {n.itens} {n.itens === 1 ? "item" : "itens"}</div>
+      <div className="sub2">NF {Number(n.numero).toLocaleString("pt-BR")} · emitida {br(n.emissao)}{n.completa === false ? " · da Receita" : ` · ${n.itens} ${n.itens === 1 ? "item" : "itens"}`}</div>
       <div className="sub2" style={{ fontSize: 12 }}>{n.emitente} · CNPJ {cnpjTxt(n.cnpj)}</div>
       <div style={{ fontSize: 13 }}>
         {n.parcelas.length
           ? <>Boleto{n.parcelas.length > 1 ? ` em ${n.parcelas.length}x` : ""}: {n.parcelas.map((p) => `${br(p.vencimento).slice(0, 5)} ${brl(p.valor)}`).join(" · ")}</>
+          : n.completa === false ? <span className="sub2">Aguardando o XML completo da Receita (as parcelas chegam na próxima busca)</span>
           : <span className="sub2">Sem vencimento na nota{n.formas.length ? ` · ${n.formas.join(", ").toLowerCase()}` : ""}</span>}
       </div>
       <span className={"pill " + tipo} style={{ alignSelf: "flex-start" }}>{texto}</span>
@@ -72,7 +74,7 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
         </div>
       )}
 
-      {!n.achado && (
+      {!n.achado && !n.cancelada && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {n.situacao !== "chegou" && n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "chegou"))}>✓ Chegou</button>}
           {n.situacao !== "nao_recebida" && n.parcelas.length > 0 && <button className="btn" disabled={rodando} onClick={() => fazer(() => lancarEmBoletos(n.chave))}>Lançar em Boletos</button>}

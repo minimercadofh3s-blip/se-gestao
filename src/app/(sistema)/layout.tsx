@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { NavModulos } from "@/components/Navegacao";
 import { AssistFH } from "@/components/AssistFH";
+import { BuscaAutomatica } from "@/components/BuscaReceita";
 import { lojaAtual, resumoDoDia } from "@/lib/dados";
 import { agoraTexto } from "@/lib/datas";
 import { lerPlanilhasSeAntigas } from "@/lib/planilhas/sincronizar";
@@ -38,6 +39,7 @@ export default async function SistemaLayout({ children }: { children: React.Reac
           <NavModulos pendencias={pendencias} />
           <main>{children}</main>
           <AssistFH />
+          <BuscaAutomatica />
         </>
       ) : (
         <main>

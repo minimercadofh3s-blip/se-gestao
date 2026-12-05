@@ -17,7 +17,7 @@ import { carregarNotas, diasDesde } from "@/lib/notas";
 async function notasDoPainel(lojaId: string, hoje: string) {
   try {
     const { notas } = await carregarNotas(lojaId, somarDias(hoje, -60));
-    return notas.filter((n) => !n.achado && n.situacao !== "nao_recebida").map((n) => ({ ...n, dias: n.emissao ? diasDesde(n.emissao, hoje) : 0 }));
+    return notas.filter((n) => !n.achado && !n.cancelada && n.situacao !== "nao_recebida").map((n) => ({ ...n, dias: n.emissao ? diasDesde(n.emissao, hoje) : 0 }));
   } catch {
     return [];
   }
