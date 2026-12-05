@@ -7,26 +7,53 @@ import { CartaoReceita, type CertTela } from "@/components/BuscaReceita";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { Kpi } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
-import { hojeISO, somarDias } from "@/lib/datas";
+import { hojeISO, nomeMes, somarDias } from "@/lib/datas";
+import { SeletorMes } from "@/components/SeletorMes";
 import { lojaAtual } from "@/lib/dados";
-import { carregarNotas, diasDesde } from "@/lib/notas";
+import { carregarNotas, diasDesde, mesesComNotas, type NotaTela } from "@/lib/notas";
 
 export default async function NotasFiscais({ searchParams }: PageProps<"/compras/notas">) {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
   const sp = await searchParams;
-  const ver = sp.ver === "todas" ? "todas" : "pendentes";
+  const ver = sp.ver === "mes" || sp.ver === "todas" ? "mes" : "pendentes";
   const hoje = hojeISO();
-  const { notas, fornecedores, erro } = await carregarNotas(sessao.loja.id, somarDias(hoje, -60));
-  const cartoes: NotaCartao[] = notas.map((n) => ({
+  const paraCartao = (n: NotaTela): NotaCartao => ({
     chave: n.chave, cnpj: n.cnpj, numero: n.numero, emissao: n.emissao, emitente: n.emitente, fantasia: n.fantasia, nome: n.nome,
     valor: n.valor, parcelas: n.parcelas, itens: n.itens, formas: n.formas, situacao: n.situacao, achado: n.achado?.texto ?? null,
     dias: n.emissao ? diasDesde(n.emissao, hoje) : 0, cancelada: n.cancelada, completa: n.completa,
-  }));
-  const abertas = cartoes.filter((n) => !n.achado && !n.cancelada && n.situacao !== "nao_recebida");
+  });
+  const emAberto = (n: NotaCartao) => !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
+
+  // Pendentes (últimos 60 dias + antigas sem conferir): sempre, para o número da aba
+  const recentes = await carregarNotas(sessao.loja.id, somarDias(hoje, -60));
+  const { fornecedores } = recentes;
+  const abertas = recentes.notas.map(paraCartao).filter(emAberto);
+
+  // Por mês
+  const meses = ver === "mes" ? await mesesComNotas(sessao.loja.id) : [];
+  const mesAtual = hoje.slice(0, 7);
+  const mes = typeof sp.mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes) ? sp.mes : (meses[0]?.mes ?? mesAtual);
+  const opcoes = [...new Set([mesAtual, mes, ...meses.map((m) => m.mes)])].sort().reverse().map((m) => {
+    const x = meses.find((y) => y.mes === m);
+    const nome = nomeMes(m + "-01");
+    return { valor: m, rotulo: `${nome[0].toUpperCase() + nome.slice(1)} de ${m.slice(0, 4)}${x ? ` · ${x.qtd} nota${x.qtd > 1 ? "s" : ""}` : ""}` };
+  });
+  const doMes = ver === "mes" ? await carregarNotas(sessao.loja.id, mes + "-01", fimDoMes(mes)) : null;
+  const erro = doMes?.erro ?? recentes.erro;
+
+  const cartoes = doMes ? doMes.notas.map(paraCartao) : recentes.notas.map(paraCartao);
+  const validas = cartoes.filter((n) => !n.cancelada);
+  const abertasVis = cartoes.filter(emAberto);
   const naoRec = cartoes.filter((n) => n.situacao === "nao_recebida");
-  const ok = cartoes.filter((n) => n.achado);
-  const lista = ver === "todas" ? cartoes : abertas;
+  const ok = cartoes.filter((n) => n.achado && !n.cancelada);
+  const lista = doMes ? cartoes : abertas;
+  const rotuloMes = nomeMes(mes + "-01") + " de " + mes.slice(0, 4);
+  const porFornecedor = doMes ? [...validas.reduce((m, n) => {
+    const k = n.nome ?? (n.fantasia || n.emitente);
+    const x = m.get(k) ?? { qtd: 0, valor: 0 };
+    x.qtd++; x.valor += n.valor; m.set(k, x); return m;
+  }, new Map<string, { qtd: number; valor: number }>())].sort((a, b) => b[1].valor - a[1].valor) : [];
   const receita = await situacaoReceita(sessao.loja.id, ["dono", "gerente"].includes(sessao.loja.papel));
 
   return (
@@ -35,24 +62,44 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
       <CartaoReceita d={receita} />
       <EnviarXml />
 
-      <Kpi icone="list" rotulo="Notas emitidas contra a loja" valor={cartoes.length} detalhe={brl(soma(cartoes.map((n) => n.valor))) + " · últimos 60 dias"} />
-      <Kpi icone="alert" rotulo="Sem lançamento" valor={abertas.length} detalhe={abertas.length ? brl(soma(abertas.map((n) => n.valor))) : "tudo conferido"} cor={abertas.some((n) => n.dias >= 2) ? "r" : abertas.length ? "y" : "g"} />
+      <Kpi icone="list" rotulo={doMes ? "Notas de " + rotuloMes : "Notas emitidas contra a loja"} valor={validas.length} detalhe={brl(soma(validas.map((n) => n.valor))) + (doMes ? "" : " · últimos 60 dias")} />
+      <Kpi icone="alert" rotulo="Sem lançamento" valor={abertasVis.length} detalhe={abertasVis.length ? brl(soma(abertasVis.map((n) => n.valor))) : "tudo conferido"} cor={abertasVis.some((n) => n.dias >= 2) ? "r" : abertasVis.length ? "y" : "g"} />
       <Kpi icone="check" rotulo="Já lançadas" valor={ok.length} detalhe="em Boletos ou na aba SEMANA" cor="g" />
       <Kpi icone="swap" rotulo="Não recebidas" valor={naoRec.length} detalhe={naoRec.length ? brl(soma(naoRec.map((n) => n.valor))) + " · confira com o fornecedor" : "nenhuma"} cor={naoRec.length ? "r" : ""} />
 
       <div className="card c12">
         <div className="ch" style={{ flexWrap: "wrap", gap: 8 }}>
-          <h2>{ver === "todas" ? "Todas as notas" : "Notas para conferir"}</h2>
+          <h2>{doMes ? "Notas de " + rotuloMes : "Notas para conferir"}</h2>
           <div className="seg">
             <Link href="/compras/notas" className={ver === "pendentes" ? "on" : ""} scroll={false}>Para conferir ({abertas.length})</Link>
-            <Link href="/compras/notas?ver=todas" className={ver === "todas" ? "on" : ""} scroll={false}>Todas ({cartoes.length})</Link>
+            <Link href="/compras/notas?ver=mes" className={ver === "mes" ? "on" : ""} scroll={false}>Por mês</Link>
           </div>
         </div>
+        {doMes && (
+          <div className="cb" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", paddingBottom: 0 }}>
+            <SeletorMes meses={opcoes} atual={mes} base="/compras/notas?ver=mes&mes=" />
+            <span className="sub2">{validas.length} nota{validas.length === 1 ? "" : "s"} · {brl(soma(validas.map((n) => n.valor)))}{cartoes.length > validas.length ? ` · ${cartoes.length - validas.length} cancelada${cartoes.length - validas.length > 1 ? "s" : ""}` : ""}</span>
+          </div>
+        )}
         <div className="cb" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 }}>
           {lista.map((n) => <CartaoNota key={n.chave} n={n} fornecedores={fornecedores} />)}
-          {lista.length === 0 && <p className="sub2" style={{ margin: 0 }}>{cartoes.length ? "Nenhuma nota esperando conferência. 👍" : "Nenhuma nota ainda. Anexe os XML acima."}</p>}
+          {lista.length === 0 && <p className="sub2" style={{ margin: 0 }}>{doMes ? "Nenhuma nota emitida contra a loja nesse mês." : "Nenhuma nota esperando conferência. 👍"}</p>}
         </div>
       </div>
+
+      {porFornecedor.length > 0 && (
+        <div className="card c12">
+          <div className="ch"><h2>Por fornecedor · {rotuloMes}</h2></div>
+          <div className="cb" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "4px 24px" }}>
+            {porFornecedor.map(([nome, x]) => (
+              <div key={nome} style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{nome} <span className="sub2">· {x.qtd}</span></span>
+                <b style={{ whiteSpace: "nowrap" }}>{brl(x.valor)}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="card c12">
         <div className="ch"><h2>Como funciona</h2></div>
@@ -80,4 +127,10 @@ async function situacaoReceita(lojaId: string, gestor: boolean): Promise<CertTel
     cert: c ? { cnpj: String(c.cnpj), titular: String(c.titular ?? ""), validoAte: String(c.valido_ate ?? ""), dias: c.valido_ate ? Math.round((Date.parse(String(c.valido_ate)) - Date.parse(hojeISO())) / 864e5) : 0 } : null,
     ultima: e?.ultima_consulta ?? null, proxima: e?.proxima_consulta ?? null, status: e?.ultimo_status ?? null,
   };
+}
+
+/** Último dia do mês (aaaa-mm → aaaa-mm-dd). */
+function fimDoMes(mes: string): string {
+  const [a, m] = mes.split("-").map(Number);
+  return `${mes}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`;
 }

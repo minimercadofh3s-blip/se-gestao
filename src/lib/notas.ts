@@ -8,10 +8,12 @@ import type { Parcela } from "@/lib/nfe";
 
 export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean };
 
-export async function carregarNotas(lojaId: string, desde: string): Promise<{ notas: NotaTela[]; fornecedores: string[]; erro: string | null }> {
+/** Notas desde `desde` (mais as pendentes antigas). Com `ate`, só as emitidas entre `desde` e `ate` (filtro por mês). */
+export async function carregarNotas(lojaId: string, desde: string, ate?: string): Promise<{ notas: NotaTela[]; fornecedores: string[]; erro: string | null }> {
   const supabase = await supabaseServidor();
-  const { data, error } = await supabase.from("notas_fiscais").select("*").eq("loja_id", lojaId)
-    .or(`emissao.gte.${desde},situacao.eq.pendente`).order("emissao", { ascending: false }).limit(500);
+  const base = supabase.from("notas_fiscais").select("*").eq("loja_id", lojaId);
+  const { data, error } = await (ate ? base.gte("emissao", desde).lte("emissao", ate) : base.or(`emissao.gte.${desde},situacao.eq.pendente`))
+    .order("emissao", { ascending: false }).limit(ate ? 2000 : 500);
   if (error) return { notas: [], fornecedores: [], erro: /notas_fiscais|schema cache|not find/i.test(error.message) ? "Falta criar as notas fiscais no Supabase (etapa 11)." : error.message };
   const { data: nomes } = await supabase.from("fornecedores_cnpj").select("cnpj, nome").eq("loja_id", lojaId);
   const nomePor = new Map((nomes ?? []).map((x) => [String(x.cnpj), String(x.nome)]));
@@ -36,3 +38,17 @@ export async function carregarNotas(lojaId: string, desde: string): Promise<{ no
 
 /** Quantos dias desde a emissão. */
 export const diasDesde = (emissao: string, hoje: string) => Math.max(0, Math.round((Date.parse(hoje) - Date.parse(emissao)) / 864e5));
+
+/** Meses que têm notas (aaaa-mm), do mais novo para o mais antigo, com quantas notas e o valor. */
+export async function mesesComNotas(lojaId: string): Promise<{ mes: string; qtd: number; valor: number }[]> {
+  const supabase = await supabaseServidor();
+  const { data } = await supabase.from("notas_fiscais").select("emissao, valor, cancelada").eq("loja_id", lojaId).not("emissao", "is", null).limit(20000);
+  const por = new Map<string, { qtd: number; valor: number }>();
+  for (const r of data ?? []) {
+    const m = String(r.emissao).slice(0, 7);
+    const x = por.get(m) ?? { qtd: 0, valor: 0 };
+    x.qtd++; if (!r.cancelada) x.valor += Number(r.valor);
+    por.set(m, x);
+  }
+  return [...por].map(([mes, x]) => ({ mes, ...x })).sort((a, b) => b.mes.localeCompare(a.mes));
+}
