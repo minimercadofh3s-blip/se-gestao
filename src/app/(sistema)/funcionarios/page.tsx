@@ -6,14 +6,16 @@ import { Kpi, Pill, Prog } from "@/components/ui";
 import { brl, pc, soma } from "@/lib/formato";
 import { hojeISO } from "@/lib/datas";
 import { carregarEquipe } from "@/lib/funcionarios";
+import { custoFixo } from "@/lib/custoFuncionario";
 
 export default async function Funcionarios() {
   const { dados, quadro, permitido, pessoas: func, faltaTabela } = await carregarEquipe();
   if (!permitido) return <SoGestor />;
   if (!dados) return <div className="grid">{quadro}</div>;
-  const s = (k: "salario" | "horasExtras" | "res13" | "cesta" | "fgts" | "resFerias" | "vr" | "multaFgts" | "total") => soma(func.map((f) => f[k]));
+  const custos = func.map(custoFixo);
+  const s = (k: "salario" | "beneficio" | "res13" | "resFerias" | "fgts" | "multaFgts" | "total") => soma(custos.map((c) => c[k]));
   const tot = s("total"), sal = s("salario"), reg = func.filter((f) => f.registrado).length;
-  const partes = ([["Salários base", sal], ["Horas extras + DSR", s("horasExtras")], ["Reserva de 13º", s("res13")], ["Cesta básica", s("cesta")], ["FGTS 8%", s("fgts")], ["Reserva de 1/3 de férias", s("resFerias")], ["VR de domingos", s("vr")], ["Reserva multa FGTS", s("multaFgts")]] as [string, number][]).filter((p) => p[1] > 0);
+  const partes = ([["Salários brutos", sal], ["Benefício (cesta)", s("beneficio")], ["Reserva de 13º", s("res13")], ["Reserva de 1/3 de férias", s("resFerias")], ["FGTS 8%", s("fgts")], ["Reserva multa FGTS", s("multaFgts")]] as [string, number][]).filter((p) => p[1] > 0);
   const { dre } = dados;
   const k = dre.situacao.map((x, i) => (/fechado/i.test(x) ? i : -1)).filter((i) => i >= 0).pop();
   const fat = k != null ? dre.linhas.find((l) => l.conta.startsWith("1."))?.valores[k]?.n ?? null : null;
@@ -22,8 +24,8 @@ export default async function Funcionarios() {
     <div className="grid">
       {quadro}
       <Kpi icone="users" rotulo="Funcionários" valor={func.length} detalhe={reg + " registrados · " + (func.length - reg) + " sem registro"} />
-      <Kpi icone="wallet" rotulo="Custo da folha por mês" valor={brl(tot)} detalhe={"salários " + brl(sal)} />
-      <Kpi icone="pct" rotulo="Custo acima do salário" valor={dados.equipe.acimaDoSalario == null ? pc(sal ? tot / sal - 1 : 0) : pc(dados.equipe.acimaDoSalario)} detalhe="13º, férias, FGTS, HE e benefícios" />
+      <Kpi icone="wallet" rotulo="Custo da folha por mês" valor={brl(tot)} detalhe={"salários brutos " + brl(sal) + " · sem horas extras"} />
+      <Kpi icone="pct" rotulo="Custo acima do salário" valor={pc(sal ? tot / sal - 1 : 0)} detalhe="benefício, 13º, férias e FGTS" />
       <Kpi icone="chart" rotulo="Folha sobre o faturamento" valor={fat ? pc(tot / fat) : "—"} detalhe={<Pill tipo={fat && tot / fat <= 0.12 ? "p-ok" : "p-warn"}>referência 8% a 12%</Pill>} cor={fat && tot / fat <= 0.12 ? "g" : "y"} />
       <Equipe func={func} hoje={hojeISO()} faltaTabela={faltaTabela}>
         <div className="card c6">

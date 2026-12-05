@@ -18,3 +18,4 @@ export async function carregarEquipe() {
   }));
   return { ...base, permitido, pessoas, faltaTabela: !!error };
 }
+
