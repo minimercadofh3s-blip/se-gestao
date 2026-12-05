@@ -42,7 +42,7 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
 
   return (
     <div className="card c12">
-      <div className="ch"><h2>Lista de boletos</h2></div>
+      <div className="ch"><h2>Boletos e contas de consumo</h2></div>
       <div className="tools">
         <div className="seg">
           {FILTROS.map(([k, n]) => <button key={k} className={k === filtro ? "on" : ""} onClick={() => setFiltro(k)}>{n}</button>)}
@@ -50,7 +50,7 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
         {categorias.length > 1 && (
           <select className="search" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
             <option value="">Todas as categorias</option>
-            <option value="contas">Só contas da loja (sem mercadoria)</option>
+            <option value="contas">Só contas de consumo (sem fornecedor)</option>
             {categorias.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         )}
