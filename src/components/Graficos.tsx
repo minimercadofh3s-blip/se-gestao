@@ -161,3 +161,31 @@ export function GraficoPrevisao({ dados }: { dados: { rotulo: string; saldo: num
     }} />
   );
 }
+
+/** Custo real da folha mês a mês (barras) com o custo previsto de hoje (linha tracejada). */
+export function GraficoFolha({ dados, previsto }: { dados: { rotulo: string; valor: number }[]; previsto: number }) {
+  return (
+    <Figura altura={260} rotulo="Custo real da folha por mês" desenho={(W, H) => {
+      const mx = escala(Math.max(1, previsto, ...dados.map((d) => d.valor)));
+      const p = { l: 46, r: 8, t: 10, b: 26 }, n = Math.max(1, dados.length);
+      const gw = (W - p.l - p.r) / n, bw = Math.min(34, gw * 0.55);
+      const y = (v: number) => p.t + (1 - Math.max(0, v) / mx) * (H - p.t - p.b);
+      const passo = Math.max(1, Math.ceil(n / (W < 520 ? 6 : 12)));
+      return (
+        <>
+          <Eixo W={W} p={p} y={y} valores={[0, mx / 2, mx]} fmt={mil} />
+          {dados.map((r, i) => {
+            const cx = p.l + gw * i + gw / 2;
+            return (
+              <g key={r.rotulo + i}>
+                <rect x={cx - bw / 2} y={y(r.valor)} width={bw} height={y(0) - y(r.valor)} rx="5" fill={previsto && r.valor > previsto * 1.05 ? "var(--bad)" : "var(--brand)"}><title>{`${r.rotulo}: ${brl(r.valor)}`}</title></rect>
+                {(i % passo === 0 || i === n - 1) && <text x={cx} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--mute)">{r.rotulo}</text>}
+              </g>
+            );
+          })}
+          {previsto > 0 && <line x1={p.l} x2={W - p.r} y1={y(previsto)} y2={y(previsto)} stroke="var(--ink2, #57534e)" strokeDasharray="5 4" strokeWidth="1.5"><title>{"Previsto: " + brl(previsto)}</title></line>}
+        </>
+      );
+    }} />
+  );
+}

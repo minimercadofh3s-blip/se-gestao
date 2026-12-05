@@ -8,6 +8,22 @@ import { brl } from "@/lib/formato";
 import { ddmm, proximosDiasUteis, somarDias } from "@/lib/datas";
 import { lojaAtual, resumoDoDia, type Boleto } from "@/lib/dados";
 import { LOJA } from "@/lib/dados-exemplo";
+import { carregarEquipe } from "@/lib/funcionarios";
+import { pagos13 } from "@/lib/folhaHistorico";
+import { prazosTrabalhistas, type Prazo } from "@/lib/trabalhista";
+
+/** Prazos dos funcionários para o Painel: vencidos e próximos 15 dias (só dono e gerente, LGPD). */
+async function prazosDoPainel(hoje: string): Promise<Prazo[]> {
+  try {
+    const { permitido, dados, pessoas } = await carregarEquipe();
+    if (!permitido || !dados) return [];
+    const { pagos } = await pagos13(Number(hoje.slice(0, 4)));
+    return prazosTrabalhistas(pessoas.map((p) => ({ nome: p.nome, registrado: p.registrado, admissao: p.admissao, feriasTiradas: p.feriasTiradas, recebe13: p.res13 > 0 })), hoje, pagos, 15)
+      .filter((p) => p.gravidade !== "info" || p.data <= somarDias(hoje, 7));
+  } catch {
+    return [];
+  }
+}
 
 const DIAS_SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -31,6 +47,7 @@ export default async function Painel() {
   const prox7 = abertos.filter((b) => b.pagarEm > hoje && b.pagarEm <= em7);
   const dias = proximosDiasUteis(hoje, 6);
   const ate7 = abertos.filter((b) => b.pagarEm >= hoje && b.pagarEm <= em7);
+  const prazos = ["dono", "gerente"].includes(sessao.loja.papel) ? await prazosDoPainel(hoje) : [];
 
   return (
     <>
@@ -81,6 +98,19 @@ export default async function Painel() {
             <div className="kv tot"><span>Total 7 dias</span><b>{brl(total(ate7))}</b></div>
           </div>
         </div>
+
+        {prazos.length > 0 && (
+          <div className="card c12">
+            <div className="ch"><h2>Prazos dos funcionários</h2><Link className="sub2" href="/funcionarios/prazos">ver todos</Link></div>
+            {prazos.map((p) => (
+              <div className="task" key={p.titulo + p.data}>
+                <Ico nome={p.gravidade === "info" ? "cal" : "alert"} cor={p.gravidade === "bad" ? "r" : p.gravidade === "warn" ? "y" : ""} />
+                <div><b>{p.titulo}</b><p>{p.texto}</p></div>
+                <Link className="n" href={p.link}>{ddmm(p.data)}</Link>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );

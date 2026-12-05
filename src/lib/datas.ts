@@ -32,6 +32,9 @@ export function somarDias(iso: string, dias: number): string {
   return paraISO(d);
 }
 
+/** Feriado nacional? */
+export const feriado = (iso: string) => FERIADOS.has(iso);
+
 export function diaUtil(iso: string): boolean {
   const dia = paraData(iso).getUTCDay();
   return dia !== 0 && dia !== 6 && !FERIADOS.has(iso);
