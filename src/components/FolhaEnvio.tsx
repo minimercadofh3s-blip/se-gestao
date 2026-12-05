@@ -118,7 +118,7 @@ function Guia({ mes, tipo }: { mes: string; tipo: "fgts" | "inss" }) {
   const [r, enviar, enviando] = useActionState<Resposta | null, FormData>(salvarGuia, null);
   return (
     <form action={enviar} className="card c6">
-      <div className="ch"><h2>Guia do {tipo.toUpperCase()}</h2><span className="sub2">PDF e/ou valor</span></div>
+      <div className="ch"><h2>Guia do {tipo.toUpperCase()}</h2><span className="sub2">da folha deste mês · é paga até o dia 20 do mês seguinte</span></div>
       <div className="cb" style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
         <input type="hidden" name="mes" value={mes} />
         <input type="hidden" name="tipo" value={tipo} />
