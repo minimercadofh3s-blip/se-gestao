@@ -98,12 +98,22 @@ export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta,
         </div>
       </section>
 
-      <div className="card c12 dados-faixa" aria-label="Situação dos dados">
-        <b>Dados:</b>
-        {dados.map((d) => (
-          <span key={d.texto} className={"dz" + (d.ok ? "" : " w")}><i />{d.texto}{d.link && <Link href={d.link.href}> {d.link.texto} ›</Link>}</span>
-        ))}
-      </div>
+      {/* Faixa "Dados": só aparece cheia quando algo está atrasado ou faltando; com tudo em dia vira um selo discreto. */}
+      {dados.some((d) => !d.ok) ? (
+        <div className="card c12 dados-faixa" aria-label="Situação dos dados">
+          <b>Atenção aos dados:</b>
+          {dados.filter((d) => !d.ok).map((d) => (
+            <span key={d.texto} className="dz w"><i />{d.texto}{d.link && <Link href={d.link.href}> {d.link.texto} ›</Link>}</span>
+          ))}
+        </div>
+      ) : (
+        <details className="c12 dados-ok">
+          <summary><i />Dados em dia</summary>
+          <div className="dados-faixa">
+            {dados.map((d) => <span key={d.texto} className="dz"><i />{d.texto}</span>)}
+          </div>
+        </details>
+      )}
 
       <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
       <MetasPainel {...metas} />

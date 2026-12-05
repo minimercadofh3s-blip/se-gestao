@@ -460,6 +460,11 @@ body:has(.painel){background:radial-gradient(900px 500px at 100% -5%,light-dark(
 .dz i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .dz.w{background:var(--warnSoft);border-color:#fcd34d}.dz.w i{background:#f59e0b}
 .dz a{color:var(--brand2);font-weight:600;text-decoration:none}
+.dados-ok{font-size:12px;color:var(--mute)}
+.dados-ok summary{display:inline-flex;gap:6px;align-items:center;cursor:pointer;list-style:none;padding:2px 4px}
+.dados-ok summary::-webkit-details-marker{display:none}
+.dados-ok summary i,.dados-ok .dz i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.dados-ok .dados-faixa{padding:8px 0 0}
 .metas-p .ch{flex-wrap:wrap;gap:10px;align-items:flex-start}
 .foco-chip{background:var(--brandSoft);color:var(--brand2);border:1px solid #fed7aa;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;text-decoration:none}
 .mts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 20px 20px}
