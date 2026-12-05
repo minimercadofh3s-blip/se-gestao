@@ -1,64 +1,52 @@
 "use client";
-// Cartão de indicador do Painel:
-// - número grande + comparação com seta (▲ verde quando é bom, ▼ vermelho quando é ruim);
-// - "de onde vem?": mostra a conta e a fonte do número (transparência = confiança);
-// - quando falta o dado, diz o que falta em vez de mostrar R$ 0,00.
+// Cartão compacto do Painel: um número só, a comparação (▲ verde quando é bom, ▼ vermelho quando é ruim),
+// uma linha de apoio e um mini gráfico dos últimos dias.
+// "ⓘ" mostra de onde vem o número. Sem o dado, diz o que falta (nunca R$ 0,00 inventado).
 import Link from "next/link";
 import { useState } from "react";
-import { Ico, Svg, type NomeIcone } from "../Icone";
+import { Svg } from "../Icone";
+import { MiniGrafico, type Mini } from "./Graficos";
 
 export type Delta = { texto: string; sobe: boolean; bom: boolean | null };
 export type DadosIndicador = {
-  icone: NomeIcone;
   rotulo: string;
+  href: string;
   valor: string;
-  /** Sem o dado: mostra o aviso no lugar do valor. */
   falta?: { texto: string; link?: { href: string; texto: string } };
   delta?: Delta | null;
-  linhas?: { texto: string; tom?: "bom" | "ruim" | "" }[];
-  barra?: { pct: number; marca?: number; tom?: "bom" | "ruim" | "" };
-  estado?: "ok" | "warn" | "bad" | "";
+  nota?: { texto: string; tom?: "bom" | "ruim" | "" };
+  mini?: Mini;
+  estado?: "warn" | "bad" | "";
   origem: string[];
-  link?: { href: string; texto: string };
 };
 
-const COR = { ok: "g", warn: "y", bad: "r", "": "" } as const;
-
-export function Indicador(d: DadosIndicador) {
+export function Indicador(d: DadosIndicador & { largura?: string }) {
   const [aberto, setAberto] = useState(false);
   return (
-    <div className={"card ind c3" + (d.estado ? " ind-" + d.estado : "")}>
-      <div className="ind-topo">
-        <Ico nome={d.icone} cor={COR[d.estado ?? ""]} />
-        <span className="ind-rot">{d.rotulo}</span>
-        <button type="button" className="ind-info" aria-expanded={aberto} onClick={() => setAberto(!aberto)} title="De onde vem este número?">
-          {aberto ? "fechar" : "de onde vem?"}
-        </button>
+    <div className={"card tile " + (d.largura ?? "c2") + (d.estado ? " tile-" + d.estado : "")}>
+      <div className="tile-topo">
+        <Link href={d.href}>{d.rotulo}</Link>
+        <button type="button" className="tile-info" aria-expanded={aberto} aria-label="De onde vem este número?" title="De onde vem este número?" onClick={() => setAberto(!aberto)}>{aberto ? "×" : "i"}</button>
       </div>
       {d.falta ? (
-        <div className="ind-falta">
-          <span>{d.falta.texto}</span>
-          {d.falta.link && <Link href={d.falta.link.href}>{d.falta.link.texto} ›</Link>}
+        <div className="tile-falta">
+          {d.falta.texto} {d.falta.link && <Link href={d.falta.link.href}>{d.falta.link.texto} ›</Link>}
         </div>
       ) : (
-        <div className="ind-v">
-          <span>{d.valor}</span>
-          {d.delta && (
-            <span className={"ind-delta " + (d.delta.bom === null ? "" : d.delta.bom ? "bom" : "ruim")}>
-              <Svg nome={d.delta.sobe ? "up" : "down"} />{d.delta.texto}
-            </span>
-          )}
-        </div>
+        <>
+          <div className="tile-v">{d.valor}</div>
+          <div className="tile-d">
+            {d.delta && (
+              <span className={"tile-delta " + (d.delta.bom === null ? "" : d.delta.bom ? "bom" : "ruim")}>
+                <Svg nome={d.delta.sobe ? "up" : "down"} />{d.delta.texto}
+              </span>
+            )}
+            {d.nota && <span className={"tile-nota " + (d.nota.tom ?? "")}>{d.nota.texto}</span>}
+          </div>
+        </>
       )}
-      {d.barra && (
-        <div className="ind-barra" aria-hidden="true">
-          <i className={d.barra.tom ?? ""} style={{ width: Math.min(100, Math.max(0, d.barra.pct * 100)) + "%" }} />
-          {d.barra.marca !== undefined && <b style={{ left: Math.min(100, d.barra.marca * 100) + "%" }} />}
-        </div>
-      )}
-      {d.linhas?.map((l, i) => <div key={i} className={"ind-l " + (l.tom ?? "")}>{l.texto}</div>)}
-      {aberto && <div className="ind-origem">{d.origem.map((o, i) => <p key={i}>{o}</p>)}</div>}
-      {d.link && <Link className="ind-link" href={d.link.href}>{d.link.texto} ›</Link>}
+      {d.mini && <MiniGrafico {...d.mini} />}
+      {aberto && <div className="tile-origem">{d.origem.map((o, i) => <p key={i}>{o}</p>)}</div>}
     </div>
   );
 }
