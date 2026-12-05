@@ -6,6 +6,7 @@ import { lojaAtual } from "@/lib/dados";
 import { lerNfe, soDigitos } from "@/lib/nfe";
 import { hojeISO } from "@/lib/datas";
 import { lancarNota } from "@/lib/lancarNota";
+import { mesmoFornecedor } from "@/lib/conferirNotas";
 
 export type Resposta = { ok: boolean; texto: string };
 const MAX = 2 * 1024 * 1024;
@@ -177,4 +178,30 @@ export async function ajustarBoletosDaNota(chave: string, mudanca: {
   revalidatePath("/boletos");
   atualizar();
   return { ok: true, texto: "Boletos ajustados." };
+}
+
+/** O gestor dá baixa numa nota cancelada (ou desfaz). Ao cancelar, tira de Boletos as parcelas em aberto que o site lançou dessa nota. */
+export async function marcarCancelada(chave: string, cancelar: boolean): Promise<Resposta> {
+  const l = await loja();
+  if (!l) return { ok: false, texto: "Faça login novamente." };
+  const supabase = await supabaseServidor();
+  const { data: n } = await supabase.from("notas_fiscais").select("numero, cnpj_emitente, fantasia, emitente").eq("loja_id", l.id).eq("chave", chave).maybeSingle();
+  if (!n) return { ok: false, texto: "Nota não encontrada." };
+  const { error } = await supabase.from("notas_fiscais").update({ cancelada: cancelar }).eq("loja_id", l.id).eq("chave", chave);
+  if (error) return { ok: false, texto: "Não foi possível salvar: " + erroTabela(error.message) };
+  let tirados = 0;
+  if (cancelar) {
+    const { data: nome } = await supabase.from("fornecedores_cnpj").select("nome").eq("loja_id", l.id).eq("cnpj", n.cnpj_emitente).maybeSingle();
+    const conf = { chave, numero: String(n.numero), emissao: "", emitente: String(n.emitente), fantasia: String(n.fantasia ?? ""), nome: nome?.nome ? String(nome.nome) : null, valor: 0, parcelas: [], situacao: "pendente" as const };
+    // Só os boletos em aberto lançados pelo site para esta nota (os da planilha não são apagados)
+    const { data: bs } = await supabase.from("boletos").select("id, fornecedor, observacao").eq("loja_id", l.id).eq("documento", String(n.numero)).eq("pago", false);
+    const ids = (bs ?? []).filter((b) => String(b.observacao ?? "").startsWith("NF-e") && mesmoFornecedor(conf, String(b.fornecedor))).map((b) => b.id);
+    if (ids.length) {
+      const { error: e2 } = await supabase.from("boletos").delete().eq("loja_id", l.id).in("id", ids);
+      if (!e2) tirados = ids.length;
+    }
+    revalidatePath("/boletos");
+  }
+  atualizar();
+  return { ok: true, texto: cancelar ? `Nota marcada como cancelada${tirados ? ` · ${tirados} boleto${tirados > 1 ? "s tirados" : " tirado"} de Boletos` : ""}.` : "Nota voltou a valer." };
 }

@@ -2,7 +2,7 @@
 // Compras › Notas fiscais: anexar os XML e conferir cada nota (chegou, não recebi, nome do fornecedor, lançar em Boletos).
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { notaAVista, precisaAtencao } from "@/lib/conferirNotas";
-import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
+import { enviarXml, lancarComVencimentos, lancarEmBoletos, marcarAVista, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
 
@@ -39,7 +39,7 @@ const cnpjTxt = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{
 
 /** Etiqueta da situação da nota: [classe da etiqueta, texto]. */
 function situacaoDe(n: NotaCartao): [string, string] {
-  return n.cancelada ? ["p-mute", "Cancelada pelo fornecedor"]
+  return n.cancelada ? ["p-mute", "Nota cancelada"]
     : n.achado ? ["p-ok", n.achado]
     : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
     : n.situacao === "chegou" && n.completa === false ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · o boleto entra sozinho quando a Receita mandar a nota completa`]
@@ -134,6 +134,13 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
           {n.situacao !== "nao_recebida" && n.parcelas.length > 0 && <button className="btn" disabled={rodando} onClick={() => fazer(() => lancarEmBoletos(n.chave))}>Lançar em Boletos</button>}
           {n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "nao_recebida"))}>Não recebi</button>}
           {n.situacao !== "pendente" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "pendente"))}>Desfazer</button>}
+          <button className="btn-sec" disabled={rodando} style={{ color: "var(--bad)" }}
+            onClick={() => { if (confirm(`Dar baixa na NF ${n.numero} como CANCELADA? Ela sai das pendências e não entra em Compras nem em Boletos.`)) fazer(() => marcarCancelada(n.chave, true)); }}>Nota cancelada</button>
+        </div>
+      )}
+      {n.cancelada && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarCancelada(n.chave, false))}>Não está cancelada</button>
         </div>
       )}
       <Msg r={r} />
