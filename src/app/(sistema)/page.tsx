@@ -12,6 +12,7 @@ import { carregarEquipe } from "@/lib/funcionarios";
 import { pagos13 } from "@/lib/folhaHistorico";
 import { prazosTrabalhistas, type Prazo } from "@/lib/trabalhista";
 import { carregarNotas, diasDesde, precisaAtencao } from "@/lib/notas";
+import { montarChecklist, situacao } from "@/lib/checklist";
 
 /** Notas fiscais emitidas contra a loja que ainda não aparecem lançadas (nem em Boletos, nem na aba SEMANA). */
 async function notasDoPainel(lojaId: string, hoje: string) {
@@ -58,10 +59,12 @@ export default async function Painel() {
   const prox7 = abertos.filter((b) => b.pagarEm > hoje && b.pagarEm <= em7);
   const dias = proximosDiasUteis(hoje, 6);
   const ate7 = abertos.filter((b) => b.pagarEm >= hoje && b.pagarEm <= em7);
-  const [prazos, notas] = await Promise.all([
+  const [prazos, notas, chk] = await Promise.all([
     ["dono", "gerente"].includes(sessao.loja.papel) ? prazosDoPainel(hoje) : Promise.resolve([] as Prazo[]),
     notasDoPainel(sessao.loja.id, hoje),
+    montarChecklist(sessao.loja, hoje).catch(() => null),
   ]);
+  const chkPend = chk ? chk.blocos.filter((b) => situacao(b, chk.respostas[b.id]) === "pendente") : [];
 
   return (
     <>
@@ -79,6 +82,17 @@ export default async function Painel() {
         <Kpi icone="alert" rotulo="Atrasados" valor={brl(total(atrasados))}
           detalhe={atrasados.length ? <Pill tipo="p-bad">{qtd(atrasados.length)}</Pill> : <Pill tipo="p-ok">nenhum</Pill>}
           cor={atrasados.length ? "r" : "g"} />
+
+        {chk && (
+          <Link href="/checklist" className="card c12 chk-painel">
+            <Ico nome="check" cor={chkPend.length ? "r" : "g"} />
+            <div>
+              <b>Checklist do dia: {chkPend.length ? `${chkPend.length} de ${chk.blocos.length} pedem atenção` : "tudo em dia"}</b>
+              <p>{chkPend.length ? chkPend.map((b) => b.titulo.replace(/ \(.*\)$/, "")).join(" · ") : "Compras, boletos, banco, caixa, margem, venda e notas conferidos."}</p>
+            </div>
+            <span className="n">abrir ›</span>
+          </Link>
+        )}
 
         <div className="card c8">
           <div className="ch"><h2>Pendências</h2><span className="sub2">{pendencias.length ? (pendencias.length === 1 ? "1 item pede atenção" : pendencias.length + " itens pedem atenção") : "tudo em dia"}</span></div>

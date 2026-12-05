@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Svg, type NomeIcone } from "./Icone";
 
 const MODULOS: [string, string, NomeIcone, string?][] = [
-  ["/", "Painel", "grid"], ["/banco", "Banco", "wallet"], ["/boletos", "Boletos", "card"], ["/compras", "Compras", "cart"],
+  ["/", "Painel", "grid"], ["/checklist", "Checklist", "check"], ["/banco", "Banco", "wallet"], ["/boletos", "Boletos", "card"], ["/compras", "Compras", "cart"],
   ["/vendas", "Vendas", "chart"], ["/margem", "Margem", "pct"], ["/estoque", "Estoque", "box"],
   ["/funcionarios", "Funcionários", "users", "Equipe"], ["/dre", "DRE e custos", "list", "DRE"], ["/pessoal", "Pessoal", "lock"],
 ];

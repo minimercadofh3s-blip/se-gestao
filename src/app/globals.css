@@ -30,7 +30,7 @@ button,input{font:inherit;color:inherit}a{color:inherit}
 .mods a em{font-style:normal;font-size:10.5px;background:var(--bad);color:#fff;border-radius:99px;padding:0 6px;line-height:17px}
 main{padding:24px;max-width:1280px;margin:0 auto}
 @media(max-width:900px){.chipx.st{display:none}.hin{padding:12px 14px}main{padding:14px}
-.min{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:8px;gap:6px}
+.min{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:8px;gap:6px}
 .mods{position:static}
 .mods a{flex-direction:column;gap:5px;padding:9px 4px;font-size:12px;border:1px solid var(--line);border-radius:10px;min-height:62px;justify-content:center;text-align:center;position:relative;background:var(--soft)}
 .mods a.on{background:var(--brandSoft);border-color:var(--brand)}.mods a em{position:absolute;top:5px;right:6px}
@@ -255,3 +255,19 @@ table.fluxo tr.det{display:none}
   .prev-m>span{white-space:normal}
   .prev-m .s{color:var(--mute);font-size:12px}
 }
+/* Checklist */
+.chk .ch h2{display:flex;align-items:center;gap:8px}
+.chk-n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--brandSoft);color:var(--brand);font-size:13px;font-weight:700;flex:none}
+.chk-pend{box-shadow:inset 3px 0 0 var(--bad),var(--sh)}
+.chk-l{margin:0 0 10px;padding-left:18px;font-size:13.5px;line-height:1.5}
+.chk-l li.al{color:var(--bad)}
+.chk-link{display:inline-block;margin-bottom:10px;text-decoration:none;color:var(--ink)}
+.chk-resp{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.chk-resp textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:var(--card);color:var(--ink);resize:vertical}
+.chk-resp.feito{background:var(--okSoft);border:0;border-radius:10px;padding:10px 12px}
+.chk-resp.feito p{margin:0;font-size:13.5px}
+.chk-resp .erro{color:var(--bad);margin:0;font-size:13px}
+.chk-resp .btn,.chk-resp .btn-sec{align-self:flex-start}
+.chk-painel{display:flex;align-items:center;gap:12px;padding:14px 16px;text-decoration:none;color:var(--ink)}
+.chk-painel>div{flex:1;min-width:0}.chk-painel p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.chk-painel .n{color:var(--brand);font-weight:700;white-space:nowrap}

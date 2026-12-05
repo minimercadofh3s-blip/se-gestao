@@ -6,12 +6,9 @@ import { Ico } from "@/components/Icone";
 import { Kpi, Pill } from "@/components/ui";
 import { PrevisaoDias } from "@/components/PrevisaoDias";
 import { brl, soma } from "@/lib/formato";
-import { boletosDaLoja, fechamentosDaLoja, lojaAtual, saldoAtual } from "@/lib/dados";
-import { ddmm, diaUtil, hojeISO, somarDias } from "@/lib/datas";
-import { preverSaldo } from "@/lib/previsao";
-import { conciliacoesDaLoja } from "@/lib/planilhas/conciliacao";
-import { saidasForaDosBoletos } from "@/lib/planilhas/lerConciliacao";
-import { fixasAEntrar, roteirosDaLoja } from "@/lib/planilhas/teto";
+import { lojaAtual } from "@/lib/dados";
+import { ddmm, hojeISO } from "@/lib/datas";
+import { previsaoDaLoja } from "@/lib/previsaoLoja";
 
 const SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const sem = (d: string) => SEM[new Date(d + "T12:00:00Z").getUTCDay()];
@@ -19,10 +16,9 @@ const sem = (d: string) => SEM[new Date(d + "T12:00:00Z").getUTCDay()];
 export default async function Previsao() {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
-  const lojaId = sessao.loja.id;
   const hoje = hojeISO();
-  const saldo = await saldoAtual(lojaId);
-  if (!saldo) {
+  const prev = await previsaoDaLoja(sessao.loja, hoje);
+  if (!prev) {
     return (
       <div className="card"><div className="soon">
         <h3>Informe o saldo do banco</h3>
@@ -30,29 +26,7 @@ export default async function Previsao() {
       </div></div>
     );
   }
-  const ate = somarDias(hoje, 10);
-  const [fech, boletos, conc, rot] = await Promise.all([
-    fechamentosDaLoja(lojaId, somarDias(saldo.data, -45), hoje),
-    boletosDaLoja(lojaId, somarDias(saldo.data, 1), ate),
-    conciliacoesDaLoja(sessao.loja.cnpj),
-    roteirosDaLoja(sessao.loja.cnpj, hoje),
-  ]);
-
-  // Outras saídas por dia útil: média das semanas já conciliadas (despesas, compras fora da planilha, pró-labore).
-  const ult = conc?.lista.at(-1);
-  let outras = 0, baseOutras = "sem conciliação ligada";
-  if (ult) {
-    const fechadas = ult.semanas.filter((s) => s.saldoFinal !== null);
-    const fimTxt = /(\d{1,2})\/(\d{1,2})\s*$/.exec(fechadas.at(-1)?.semana ?? "");
-    const fim = fimTxt ? `${ult.mes.slice(0, 4)}-${fimTxt[2].padStart(2, "0")}-${fimTxt[1].padStart(2, "0")}` : somarDias(ult.mes + "-01", 27);
-    let uteis = 0;
-    for (let d = ult.mes + "-01"; d <= fim; d = somarDias(d, 1)) if (diaUtil(d)) uteis++;
-    outras = uteis ? saidasForaDosBoletos(ult) / uteis : 0;
-    baseOutras = `média da conciliação até ${ddmm(fim)} (${uteis} dias úteis)`;
-  }
-  const fixas = rot ? fixasAEntrar(rot.roteiros, hoje).filter((f) => f.data > saldo.data && f.data <= ate) : [];
-
-  const dias = preverSaldo({ saldo: saldo.saldo, saldoEm: saldo.data, ate, hoje, fechamentos: fech, boletos, outrasPorDiaUtil: outras, fixasAEntrar: fixas });
+  const { saldo, ate, dias, outras, baseOutras, fixas } = prev;
   const daqui = dias.filter((d) => d.data >= hoje);
   const deHoje = dias.find((d) => d.data === hoje);
   const saldoHoje = deHoje?.saldo ?? saldo.saldo;
