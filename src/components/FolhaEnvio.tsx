@@ -66,13 +66,17 @@ function CartaoPessoa({ mes, p }: { mes: string; p: PessoaFolha }) {
         </span>
       </div>
       <div className="cb" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <label className="btn btn-sec" style={{ cursor: "pointer" }}>
-            {lendo ? "Lendo…" : p.registrado ? "Anexar holerite (PDF)" : "Anexar recibo (PDF, opcional)"}
-            <input type="file" accept="application/pdf,.pdf" onChange={anexar} disabled={lendo} style={{ display: "none" }} />
-          </label>
-          <Msg r={leitura} />
-        </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", minHeight: 56, border: "2px dashed var(--brand)", borderRadius: 12, background: "#fff7ed", color: "var(--brand2)", cursor: lendo ? "wait" : "pointer" }}>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}>
+            <path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
+          </svg>
+          <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <b style={{ fontSize: 15 }}>{lendo ? "Lendo o arquivo…" : (p.registrado ? "Anexar holerite de " : "Anexar recibo de ") + p.nome.split(" ")[0]}</b>
+            <span style={{ fontSize: 12.5, color: "var(--ink2)" }}>{lendo ? "aguarde alguns segundos" : "Toque aqui e escolha o PDF" + (p.registrado ? "" : " (opcional: pode digitar os valores abaixo)")}</span>
+          </span>
+          <input type="file" accept="application/pdf,.pdf" onChange={anexar} disabled={lendo} style={{ display: "none" }} />
+        </label>
+        {leitura && <Msg r={leitura} />}
 
         <input type="hidden" name="mes" value={mes} />
         <input type="hidden" name="nome" value={p.nome} />
