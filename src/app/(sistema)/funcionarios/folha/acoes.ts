@@ -53,7 +53,8 @@ export async function lerHoleritePessoa(form: FormData): Promise<RespostaLeitura
   const valores = { ...l.valores };
   if (!valores.beneficio) valores.beneficio = p.cesta; // cesta paga fora da folha
   if (!p.registrado) valores.fgts = 0;
-  return { ok: true, texto: "Holerite lido. Confira os valores e clique em Salvar.", valores, avisos: l.avisos, bases: l.bases, arquivo };
+  const avisos = p.registrado ? l.avisos : l.avisos.filter((x) => !/FGTS/.test(x)); // sem registro não tem FGTS
+  return { ok: true, texto: (p.registrado ? "Holerite" : "Recibo") + " lido. Confira os valores e clique em Salvar.", valores, avisos, bases: l.bases, arquivo };
 }
 
 const num = (s: FormDataEntryValue | null) => {

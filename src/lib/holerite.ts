@@ -28,17 +28,22 @@ const paraNumero = (t: string) => {
 };
 const dinheiros = (l: Linha) => l.pedacos.filter((p) => DINHEIRO.test(p.texto.trim())).map((p) => ({ x: p.x, v: paraNumero(p.texto.trim()) }));
 /** Texto sem acentos e sem pontos ("F.G.T.S do Mês" vira "FGTS DO MES"). */
-const limpo = (s: string) => normal(s.replace(/\.(?=\S)/g, "").replace(/\./g, " "));
+const limpo = (s: string) =>
+  normal(s.replace(/\.(?=\S)/g, "").replace(/\./g, " "))
+    .replace(/(?:\b[A-Z] ){3,}[A-Z]\b/g, (m) => m.replace(/ /g, "")); // "L I Q U I D O" vira "LIQUIDO"
 const rotulo = (l: Linha) => limpo(l.pedacos.filter((p) => !DINHEIRO.test(p.texto.trim())).map((p) => p.texto).join(" "));
 
 /** Agrupa os pedaços de texto do PDF em linhas (mesma altura), da esquerda para a direita. */
 export function montarLinhas(itens: { pagina: number; x: number; y: number; texto: string }[]): Linha[] {
   const ordenados = [...itens].filter((i) => i.texto.trim()).sort((a, b) => a.pagina - b.pagina || b.y - a.y || a.x - b.x);
   const linhas: Linha[] = [];
+  let ultimoY = 0;
   for (const i of ordenados) {
     const ult = linhas[linhas.length - 1];
-    if (ult && ult.pagina === i.pagina && Math.abs(ult.y - i.y) <= 2.5) ult.pedacos.push({ x: i.x, texto: i.texto.trim() });
+    // mesma linha se estiver a até 5 pontos do último pedaço (descrição e valor às vezes ficam um pouco desalinhados)
+    if (ult && ult.pagina === i.pagina && Math.abs(ultimoY - i.y) <= 5) ult.pedacos.push({ x: i.x, texto: i.texto.trim() });
     else linhas.push({ pagina: i.pagina, y: i.y, pedacos: [{ x: i.x, texto: i.texto.trim() }], texto: "" });
+    ultimoY = i.y;
   }
   for (const l of linhas) {
     l.pedacos.sort((a, b) => a.x - b.x);
@@ -56,10 +61,12 @@ function valorDoRotulo(linhas: Linha[], i: number, re: RegExp): number | null {
   if (!alvo) return null;
   const aDireita = dinheiros(l).filter((d) => d.x > alvo.x);
   if (aDireita.length) return aDireita[0].v;
-  const prox = linhas[i + 1];
-  if (!prox || prox.pagina !== l.pagina) return null;
-  const abaixo = dinheiros(prox).sort((a, b) => Math.abs(a.x - alvo.x) - Math.abs(b.x - alvo.x));
-  return abaixo.length && Math.abs(abaixo[0].x - alvo.x) < 90 ? abaixo[0].v : null;
+  for (const prox of [linhas[i + 1], linhas[i + 2]]) {
+    if (!prox || prox.pagina !== l.pagina) return null;
+    const abaixo = dinheiros(prox).sort((a, b) => Math.abs(a.x - alvo.x) - Math.abs(b.x - alvo.x));
+    if (abaixo.length && Math.abs(abaixo[0].x - alvo.x) < 60) return abaixo[0].v;
+  }
+  return null;
 }
 
 const casaNome = (linha: string, nome: string) => {
@@ -86,25 +93,27 @@ export function lerHolerites(linhas: Linha[], nomes: string[]): Lido[] {
 
 /** Holerite de UMA pessoa (enviado na linha dela). Se o nome não aparecer no PDF, lê o arquivo todo e avisa. */
 export function lerHoleriteDe(linhas: Linha[], nome: string): Lido {
-  const ini = linhas.findIndex((l) => casaNome(normal(l.texto), nome));
-  if (ini < 0) {
-    const r = lerUm(linhas);
-    return { nome, achou: true, ...r, avisos: ["Não achei o nome no PDF: confira se é o holerite certo.", ...r.avisos] };
-  }
+  let ini = linhas.findIndex((l) => casaNome(normal(l.texto), nome));
+  const primeiro = normal(nome).split(" ")[0];
+  const casa = ini >= 0 ? (t: string) => casaNome(t, nome) : (t: string) => new RegExp("\\b" + primeiro + "\\b").test(t);
+  if (ini < 0) ini = linhas.findIndex((l) => casa(normal(l.texto)));
+  const semNome = ini < 0;
+  if (semNome) ini = 0;
   // para no próximo holerite de outra pessoa (linha com "EMPREGADO"/"FUNCIONARIO" que não é desta pessoa)
   let fim = linhas.length;
   for (let i = ini + 1; i < linhas.length; i++) {
     const t = normal(linhas[i].texto);
-    if (/EMPREGADO|FUNCIONARIO|COLABORADOR/.test(t) && !casaNome(t, nome) && /[A-Z]{3,} [A-Z]{3,}/.test(t.replace(/EMPREGADO|FUNCIONARIO|COLABORADOR|NOME|:/g, ""))) { fim = i; break; }
+    if (!semNome && /EMPREGADO|FUNCIONARIO|COLABORADOR/.test(t) && !casa(t) && /[A-Z]{3,} [A-Z]{3,}/.test(t.replace(/EMPREGADO|FUNCIONARIO|COLABORADOR|NOME|:/g, ""))) { fim = i; break; }
   }
   // holerite impresso em 2 vias (empresa e funcionário): lê só a primeira
   let viuLiquido = false;
   for (let i = ini + 1; i < fim; i++) {
     const t = normal(linhas[i].texto);
-    if (/LIQUIDO/.test(t)) viuLiquido = true;
-    else if (viuLiquido && casaNome(t, nome)) { fim = i; break; }
+    if (/LIQUIDO/.test(limpo(t))) viuLiquido = true;
+    else if (viuLiquido && (semNome ? linhas[i].texto === linhas[ini].texto : casa(t))) { fim = i; break; }
   }
-  return { nome, achou: true, ...lerUm(linhas.slice(ini, fim)) };
+  const r = lerUm(linhas.slice(ini, fim));
+  return { nome, achou: true, ...r, avisos: semNome ? ["Não achei o nome no PDF: confira se é o holerite certo.", ...r.avisos] : r.avisos };
 }
 
 function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[]; bases: Bases } {
@@ -113,7 +122,8 @@ function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[]; base
   let xVenc: number | null = null, xDesc: number | null = null;
   let totVenc: number | null = null, totDesc: number | null = null, baseFgts: number | null = null;
   let salBase: number | null = null, baseInss: number | null = null, baseIrrf: number | null = null;
-  let achouFgts = false;
+  let achouFgts = false, fimVerbas = false;
+  const temCabecalho = linhas.some((l) => /VENCIMENTOS|PROVENTOS/.test(rotulo(l)) && /DESCONTOS/.test(rotulo(l)));
   for (let i = 0; i < linhas.length; i++) {
     const l = linhas[i];
     const r = rotulo(l);
@@ -127,7 +137,9 @@ function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[]; base
     }
     if (/TOTAL (DE |DOS )?(VENCIMENTOS|PROVENTOS)/.test(r)) totVenc ??= valorDoRotulo(linhas, i, /VENCIMENTOS|PROVENTOS/);
     if (/TOTAL (DE |DOS )?DESCONTOS/.test(r)) totDesc ??= valorDoRotulo(linhas, i, /DESCONTOS/);
-    if (/LIQUIDO/.test(r)) { const x = valorDoRotulo(linhas, i, /LIQUIDO/); if (x != null && !v.liquido) v.liquido = x; continue; }
+    if (/RESUMO|TOTAL (DE |DOS )?(VENCIMENTOS|PROVENTOS|DESCONTOS)|SALARIO BASE|DECLARO/.test(r)) fimVerbas = true;
+    // "Total Liquido" em alguns recibos é o total bruto: não usar como líquido
+    if (/LIQUIDO/.test(r) && !/TOTAL LIQUIDO/.test(r)) { const x = valorDoRotulo(linhas, i, /LIQUIDO/); if (x != null && !v.liquido) v.liquido = x; continue; }
     if (/FGTS (DO )?MES|VALOR (DO )?FGTS|DEPOSITO (DO )?FGTS/.test(r)) {
       const x = valorDoRotulo(linhas, i, /FGTS (DO )?MES|VALOR (DO )?FGTS|DEPOSITO/);
       if (x != null && !achouFgts) { v.fgts = x; achouFgts = true; }
@@ -137,7 +149,8 @@ function lerUm(linhas: Linha[]): { valores: ValoresFolha; avisos: string[]; base
     if (/BASE.*IRRF|IRRF.*BASE|BASE.*IR\b/.test(r)) baseIrrf ??= valorDoRotulo(linhas, i, /BASE.*IRRF|IRRF.*BASE|BASE.*IR\b/);
     if (/SALARIO BASE|SAL BASE/.test(r)) salBase ??= valorDoRotulo(linhas, i, /SALARIO BASE|SAL BASE/);
     // linhas de verba: um texto (rubrica) e pelo menos um valor; ignora bases, totais e rodapé
-    if (!ds.length || /BASE|TOTAL|LIQUIDO|FGTS|SAL\.? ?CONTR|FAIXA/.test(r) || r.length < 3) continue;
+    if (fimVerbas || (temCabecalho && xVenc == null)) continue;
+    if (!ds.length || /BASE|TOTAL|LIQUIDO|FGTS|SAL ?CONTR|FAIXA/.test(r) || r.length < 3) continue;
     const valor = ds[ds.length - 1];
     const ehDesconto = xVenc != null && xDesc != null
       ? Math.abs(valor.x - xDesc) < Math.abs(valor.x - xVenc)
