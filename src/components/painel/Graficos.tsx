@@ -7,7 +7,7 @@
 // Passando o mouse ou tocando aparece o valor exato.
 import { useEffect, useId, useRef, useState } from "react";
 
-export type Coluna = { rotulo: string; sub: string; valor: number | null; ref?: number | null; destaque?: boolean; dica: string[] };
+export type Coluna = { rotulo: string; sub: string; valor: number | null; ref?: number | null; destaque?: boolean; futuro?: boolean; dica: string[] };
 export type PontoSaldo = { rotulo: string; saldo: number; dica: string[] };
 export type Mini = { valores: (number | null)[]; tipo: "barras" | "linha"; dicas?: string[]; altura?: number; area?: boolean; claro?: boolean };
 
@@ -123,7 +123,7 @@ export function Colunas({ colunas, titulo, altura = 170, rotularTodas = false }:
             <g key={i} onMouseEnter={() => setAtivo(i)} onClick={() => setAtivo(ativo === i ? null : i)}>
               <rect x={ESQ + slot * i} y={0} width={slot} height={A} fill="transparent" />
               {v ? <path className="gr-col" fill={`url(#${c.destaque ? "f" : "c"}${id})`} style={{ opacity: ativo !== null && ativo !== i ? 0.55 : 1 }} d={barra(x0, y(v), larg, y(0))} />
-                : <text x={cx} y={y(0) - 5} textAnchor="middle" className="gr-eixo">—</text>}
+                : c.futuro ? null : <text x={cx} y={y(0) - 5} textAnchor="middle" className="gr-eixo">—</text>}
               {c.ref ? <line x1={cx - larg / 2 - 3} x2={cx + larg / 2 + 3} y1={y(c.ref)} y2={y(c.ref)} className="gr-ref" /> : null}
               {v && (rotularTodas || c.destaque) ? <text x={cx} y={y(v) - 5} textAnchor="middle" className="gr-rot">{compacto(v)}</text> : null}
               <text x={cx} y={A - BASE + 15} textAnchor="middle" className={"gr-eixo" + (c.destaque ? " forte" : "")}>{c.rotulo}</text>

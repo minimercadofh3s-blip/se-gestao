@@ -7,7 +7,10 @@ export type MargemDia = { data: string; venda: number; custo: number | null; mar
 export type Alerta = { data: string; hora: string; id: string; produto: string; custo: number | null; preco: number | null; margem: number | null; tipo: string; status: string };
 export type ItemAbc = { pos: number | null; id: string; produto: string; un: string; qtde: number | null; custo: number | null; venda: number | null; pctVenda: number | null; pctAcum: number | null; classe: string; margem: number | null; cadastro: string };
 export type ItemParado = { id: string; produto: string; categoria: string; un: string; qtdComprada: number | null; valorComprado: number | null; entradas: number | null; fornecedor: string; qtdVendida: number | null; valorVendido: number | null; estoque: number | null; preco: number | null; situacao: string; parecido: string };
-export type Painel = { margem: MargemDia[]; alertas: Alerta[]; abc: ItemAbc[]; abcResto: ItemAbc | null; parado: { titulo: string; resumo: string; itens: ItemParado[] } };
+/** Venda de um dia hora a hora: horas[i] é a venda da hora `inicio + i` (6h, 7h, …). */
+export type VendaHora = { data: string; horas: number[]; total: number };
+export type Painel = { porHora: { inicio: number; dias: VendaHora[] };
+  margem: MargemDia[]; alertas: Alerta[]; abc: ItemAbc[]; abcResto: ItemAbc | null; parado: { titulo: string; resumo: string; itens: ItemParado[] } };
 
 const texto = (v: Celula) => (v == null ? "" : String(v).trim());
 /** Percentual: número da planilha já vem em fração (0,152); texto "15,2%" vira 0,152. */
@@ -59,4 +62,19 @@ export function lerEstoqueParado(linhas: Celula[][]): Painel["parado"] {
     itens.push({ id: idTxt(l[0]), produto, categoria: texto(l[2]), un: texto(l[3]), qtdComprada: numero(l[4]), valorComprado: numero(l[5]), entradas: numero(l[6]), fornecedor: texto(l[7]), qtdVendida: numero(l[8]), valorVendido: numero(l[9]), estoque: numero(l[10]), preco: numero(l[11]), situacao: texto(l[12]), parecido: texto(l[13]) });
   }
   return { titulo: texto(linhas[0]?.[0]), resumo: texto(linhas[1]?.[0]), itens };
+}
+
+/** Aba "Vendas por Hora": DATA | 6h | 7h | … | 19h | TOTAL. A primeira hora vem do cabeçalho. */
+export function lerVendasHora(linhas: Celula[][]): Painel["porHora"] {
+  const cab = (linhas[0] ?? []).map(texto);
+  const cols = cab.map((c, i) => ({ i, h: /^(\d{1,2})\s*h$/i.exec(c) })).filter((c) => c.h);
+  const inicio = cols.length ? Number(cols[0].h![1]) : 6;
+  const dias: VendaHora[] = [];
+  for (const l of linhas.slice(1)) {
+    const data = lerData(l[0]);
+    if (!data) continue;
+    const horas = cols.map((c) => numero(l[c.i]) ?? 0);
+    dias.push({ data, horas, total: horas.reduce((s, x) => s + x, 0) });
+  }
+  return { inicio, dias: [...new Map(dias.map((d) => [d.data, d])).values()].sort((a, b) => (a.data < b.data ? -1 : 1)) };
 }
