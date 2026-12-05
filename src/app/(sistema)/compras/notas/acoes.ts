@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { lerNfe, soDigitos, type Parcela } from "@/lib/nfe";
-import { hojeISO, proximoDiaUtil } from "@/lib/datas";
+import { hojeISO, proximoDiaUtil, somarDias } from "@/lib/datas";
 
 export type Resposta = { ok: boolean; texto: string };
 const MAX = 2 * 1024 * 1024;
@@ -103,7 +103,13 @@ async function lancarUma(supabase: Supa, lojaId: string, chave: string): Promise
     };
   }));
   if (e2) return { motivo: "Não foi possível lançar: " + e2.message };
-  if (n.situacao !== "chegou") await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: new Date().toISOString() }).eq("loja_id", lojaId).eq("chave", chave);
+  // Sem "Chegou" antes: nota recente chega hoje; nota antiga (mais de 7 dias) conta como chegada no dia da emissão,
+  // para não cair na semana de hoje em Compras › Semana.
+  if (n.situacao !== "chegou") {
+    const antiga = n.emissao && String(n.emissao) < somarDias(hoje, -7);
+    const quando = antiga ? `${n.emissao}T12:00:00-03:00` : new Date().toISOString();
+    await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: quando }).eq("loja_id", lojaId).eq("chave", chave);
+  }
   return { parcelas: parcelas.length };
 }
 
