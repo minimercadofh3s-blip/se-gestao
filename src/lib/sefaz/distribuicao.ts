@@ -4,6 +4,8 @@ import "server-only";
 // 1) Pede os documentos novos (NSU). 2) Resumos de notas novas: envia a "ciência da operação" para liberar o XML.
 // 3) Na busca seguinte o XML completo chega, com as parcelas do boleto. 4) Cancelamento pelo fornecedor marca a nota.
 import { request } from "node:https";
+import { rootCertificates } from "node:tls";
+import { CAS_ICP_BRASIL } from "./icpBrasil";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lerNfe, soDigitos } from "@/lib/nfe";
 import { abrirPfx, decifrar, SenhaErrada, type Certificado } from "./pfx";
@@ -12,12 +14,13 @@ import { ACAO_DIST, ACAO_EVENTO, URL_DIST, URL_EVENTO, lerEvento, lerResumo, ler
 export type ResultadoBusca = { ok: boolean; texto: string; novas: number; proxima?: string };
 type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 const HORA = 3600_000;
+const CAS = [...rootCertificates, ...CAS_ICP_BRASIL];
 
 function postar(url: string, acao: string, corpo: string, cert: Certificado): Promise<string> {
   return new Promise((ok, falha) => {
     const u = new URL(url);
     const req = request({
-      host: u.host, path: u.pathname, method: "POST", key: cert.keyPem, cert: cert.certPem, timeout: 25_000,
+      host: u.host, path: u.pathname, method: "POST", key: cert.keyPem, cert: cert.certPem, ca: CAS, timeout: 25_000,
       headers: { "Content-Type": `application/soap+xml; charset=utf-8; action="${acao}"`, "Content-Length": Buffer.byteLength(corpo) },
     }, (res) => {
       const partes: Buffer[] = [];
@@ -83,7 +86,7 @@ export async function buscarNotasSefaz(lojaId: string, cnpjLoja: string | null):
     }
   } catch (e) {
     status = "Erro: " + (e as Error).message;
-    proxima = new Date(Date.now() + 15 * 60_000);
+    proxima = new Date(Date.now() + 2 * 60_000); // falha de conexão: a Receita nem recebeu o pedido
   }
   await supabase.from("dfe_estado").update({ ult_nsu: ult, ultima_consulta: new Date().toISOString(), proxima_consulta: proxima.toISOString(), ultimo_status: status.slice(0, 300) }).eq("loja_id", lojaId);
   const erro = status.startsWith("Erro") || !/^(137|138)/.test(status);
