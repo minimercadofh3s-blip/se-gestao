@@ -8,7 +8,7 @@
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { lancarBoleto, type Resultado } from "@/app/(sistema)/boletos/acoes";
 import { CATEGORIAS, MERCADORIA } from "@/lib/categorias";
-import { reduzirFoto } from "@/lib/imagem";
+import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import { lerArquivoConta } from "@/lib/lerArquivoConta";
 import type { LeituraConta } from "@/lib/leituraConta";
 
@@ -20,7 +20,11 @@ const grupoDa = (conta: string) => CONTAS.find(([c]) => c.toLowerCase() === cont
 
 export function NovoBoleto() {
   const [modo, setModo] = useState<Modo | null>(null);
-  const [estado, acao, salvando] = useActionState<Resultado | null, FormData>(lancarBoleto, null);
+  // Se o envio falhar (internet caiu, arquivo grande demais), mostra a mensagem em vez da tela de erro.
+  const [estado, acao, salvando] = useActionState<Resultado | null, FormData>(
+    (antes, dados) => lancarBoleto(antes, dados).catch(() => ({ ok: false, erro: "Não consegui salvar. Confira a internet; se tiver arquivo, tente uma foto da conta (até 4 MB)." })),
+    null,
+  );
   const form = useRef<HTMLFormElement>(null);
   const [aviso, setAviso] = useState("");
   const [categoria, setCategoria] = useState("Contas de consumo");
@@ -55,17 +59,21 @@ export function NovoBoleto() {
       + (faltam.length ? ` Falta digitar: ${faltam.join(" e ")}${l.codigo?.startsWith("8") && faltam.includes("vencimento") ? " (o código de barras de conta de consumo não traz a data)" : ""}.` : ""));
   }
 
-  /** Lê o arquivo (código de barras, Pix, texto) e depois reduz a foto antes de enviar. */
+  /** Lê o arquivo (código de barras, Pix, texto) e depois deixa ele leve para enviar (foto e PDF escaneado). */
   async function prepararArquivo(input: HTMLInputElement) {
     const f = input.files?.[0];
     setLeitura("");
     if (!f) return;
     setPreparando(true);
     setLeitura("Lendo o arquivo…");
-    aplicar(await lerArquivoConta(f, setLeitura));
-    if (f.type.startsWith("image/")) {
-      const menor = await reduzirFoto(f);
-      if (menor !== f) { const dt = new DataTransfer(); dt.items.add(menor); input.files = dt.files; }
+    const l = await lerArquivoConta(f, setLeitura);
+    setLeitura("Deixando o arquivo leve para enviar…");
+    const menor = await prepararEnvio(f);
+    if (menor !== f) { const dt = new DataTransfer(); dt.items.add(menor); input.files = dt.files; }
+    aplicar(l);
+    if (menor.size > LIMITE_ENVIO) {
+      input.value = "";
+      setLeitura((m) => `${m} Atenção: o arquivo tem ${tamanhoMB(menor.size)} e o limite é 4 MB, então ele não vai junto. Tire uma foto da conta e escolha a foto.`);
     }
     setPreparando(false);
   }

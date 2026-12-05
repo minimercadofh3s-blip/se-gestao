@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { anexosDoBoleto, apagarAnexo, classificarBoleto, enviarAnexo, type Anexo } from "@/app/(sistema)/boletos/acoes";
 import { CATEGORIAS, ehMercadoria } from "@/lib/categorias";
-import { reduzirFoto } from "@/lib/imagem";
+import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import type { Boleto } from "@/lib/dados";
 
 const ROTULO: Record<string, string> = { fatura: "Fatura / boleto", comprovante: "Comprovante de pagamento", outro: "Outro" };
@@ -40,7 +40,9 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
     for (const f of Array.from(lista)) {
       setOcupado("Enviando " + f.name + "…");
       const fd = new FormData();
-      fd.append("boleto", b.id); fd.append("tipo", tipo); fd.append("arquivo", await reduzirFoto(f));
+      const leve = await prepararEnvio(f);
+      if (leve.size > LIMITE_ENVIO) { setErro(`"${f.name}" tem ${tamanhoMB(leve.size)} e o limite é 4 MB. Tire uma foto e envie a foto.`); break; }
+      fd.append("boleto", b.id); fd.append("tipo", tipo); fd.append("arquivo", leve);
       const r = await enviarAnexo(fd).catch(() => ({ ok: false, erro: "Não consegui enviar. Confira a internet." }));
       if (!r.ok) { setErro(r.erro ?? "Erro ao enviar."); break; }
     }
