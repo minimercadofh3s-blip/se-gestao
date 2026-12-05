@@ -40,6 +40,8 @@ function situacaoDe(n: NotaCartao): [string, string] {
   return n.cancelada ? ["p-mute", "Cancelada pelo fornecedor"]
     : n.achado ? ["p-ok", n.achado]
     : n.situacao === "nao_recebida" ? ["p-mute", "Marcada como não recebida"]
+    : n.situacao === "chegou" && n.completa === false ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · o boleto entra sozinho quando a Receita mandar a nota completa`]
+    : n.situacao === "chegou" && !n.parcelas.length ? ["p-ok", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · nota sem boleto (à vista)`]
     : n.situacao === "chegou" ? ["p-warn", `Chegou${n.chegouEm ? " em " + br(n.chegouEm).slice(0, 5) : ""} · falta lançar em Boletos`]
     : n.dias <= 1 ? ["p-warn", n.dias === 0 ? "Emitida hoje · chegou?" : "Emitida ontem · chegou?"]
     : ["p-bad", `Emitida há ${n.dias} dias e não lançada`];
@@ -47,7 +49,7 @@ function situacaoDe(n: NotaCartao): [string, string] {
 /** Etiqueta curta, para a lista e a grade pequena. */
 function situacaoCurta(n: NotaCartao, mini = false): string {
   return n.cancelada ? "Cancelada" : n.achado ? "Lançada" : n.situacao === "nao_recebida" ? "Não recebida"
-    : n.situacao === "chegou" ? "Falta boleto" : n.dias <= 1 ? "Chegou?" : mini ? `Sem lançar · ${n.dias}d` : `${n.dias} dias sem lançar`;
+    : n.situacao === "chegou" && n.completa === false ? "Chegou · aguarda nota" : n.situacao === "chegou" && !n.parcelas.length ? "Chegou · à vista" : n.situacao === "chegou" ? "Falta boleto" : n.dias <= 1 ? "Chegou?" : mini ? `Sem lançar · ${n.dias}d` : `${n.dias} dias sem lançar`;
 }
 const tituloDe = (n: NotaCartao) => n.nome ?? (n.fantasia || n.emitente);
 const corDe = (tipo: string) => (tipo === "p-ok" ? "var(--ok)" : tipo === "p-bad" ? "var(--bad)" : tipo === "p-warn" ? "#f59e0b" : "var(--line)");

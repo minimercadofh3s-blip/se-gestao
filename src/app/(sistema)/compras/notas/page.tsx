@@ -10,7 +10,7 @@ import { brl, soma } from "@/lib/formato";
 import { hojeISO, nomeMes, somarDias } from "@/lib/datas";
 import { SeletorMes } from "@/components/SeletorMes";
 import { lojaAtual } from "@/lib/dados";
-import { carregarNotas, diasDesde, mesesComNotas, type NotaTela } from "@/lib/notas";
+import { carregarNotas, diasDesde, mesesComNotas, precisaAtencao, type NotaTela } from "@/lib/notas";
 
 export default async function NotasFiscais({ searchParams }: PageProps<"/compras/notas">) {
   const sessao = await lojaAtual();
@@ -24,7 +24,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
     dias: n.emissao ? diasDesde(n.emissao, hoje) : 0, cancelada: n.cancelada, completa: n.completa,
     chegouEm: n.situacao === "chegou" && n.conferidaEm ? new Date(Date.parse(n.conferidaEm) - 3 * 3600_000).toISOString().slice(0, 10) : null,
   });
-  const emAberto = (n: NotaCartao) => !n.achado && !n.cancelada && n.situacao !== "nao_recebida";
+  const emAberto = (n: NotaCartao) => precisaAtencao(n);
 
   // Pendentes (últimos 60 dias + antigas sem conferir): sempre, para o número da aba
   const recentes = await carregarNotas(sessao.loja.id, somarDias(hoje, -60));

@@ -11,13 +11,13 @@ import { LOJA } from "@/lib/dados-exemplo";
 import { carregarEquipe } from "@/lib/funcionarios";
 import { pagos13 } from "@/lib/folhaHistorico";
 import { prazosTrabalhistas, type Prazo } from "@/lib/trabalhista";
-import { carregarNotas, diasDesde } from "@/lib/notas";
+import { carregarNotas, diasDesde, precisaAtencao } from "@/lib/notas";
 
 /** Notas fiscais emitidas contra a loja que ainda não aparecem lançadas (nem em Boletos, nem na aba SEMANA). */
 async function notasDoPainel(lojaId: string, hoje: string) {
   try {
     const { notas } = await carregarNotas(lojaId, somarDias(hoje, -60));
-    return notas.filter((n) => !n.achado && !n.cancelada && n.situacao !== "nao_recebida").map((n) => ({ ...n, dias: n.emissao ? diasDesde(n.emissao, hoje) : 0 }));
+    return notas.filter(precisaAtencao).map((n) => ({ ...n, dias: n.emissao ? diasDesde(n.emissao, hoje) : 0 }));
   } catch {
     return [];
   }

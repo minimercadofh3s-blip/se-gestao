@@ -8,6 +8,7 @@ import { rootCertificates } from "node:tls";
 import { CAS_ICP_BRASIL } from "./icpBrasil";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lerNfe, soDigitos } from "@/lib/nfe";
+import { lancarNota } from "@/lib/lancarNota";
 import { abrirPfx, decifrar, SenhaErrada, type Certificado } from "./pfx";
 import { ACAO_DIST, ACAO_EVENTO, URL_DIST, URL_EVENTO, lerEvento, lerResumo, lerRetornoDist, lerRetornoEvento, pedidoCiencia, pedidoDistribuicao } from "./xml";
 
@@ -117,13 +118,15 @@ async function guardar(supabase: Supa, lojaId: string, cnpj: string, docs: Retur
       if (!n || n.cnpjDestino !== cnpj) continue;
       const arquivo = `${lojaId}/${n.chave}.xml`;
       await supabase.storage.from("notas").upload(arquivo, new Blob([d.xml], { type: "text/xml" }), { contentType: "text/xml", upsert: true });
-      const { data: ja } = await supabase.from("notas_fiscais").select("chave").eq("loja_id", lojaId).eq("chave", n.chave).maybeSingle();
+      const { data: ja } = await supabase.from("notas_fiscais").select("chave, situacao, completa").eq("loja_id", lojaId).eq("chave", n.chave).maybeSingle();
       await supabase.from("notas_fiscais").upsert({
         loja_id: lojaId, chave: n.chave, numero: n.numero, serie: n.serie, emissao: n.emissao || null, cnpj_emitente: n.cnpjEmitente,
         emitente: n.emitente, fantasia: n.fantasia || null, valor: n.valor, parcelas: n.parcelas, itens: n.itens, formas: n.formas, arquivo, completa: true,
         ...(ja ? {} : { origem: "sefaz" }),
       }, { onConflict: "loja_id,chave" });
       if (!ja) novas++;
+      // Você já tinha dado "Chegou" quando só havia o resumo: agora que chegaram os vencimentos, lança o boleto
+      if (ja?.situacao === "chegou" && ja.completa === false && n.parcelas.length) await lancarNota(supabase, lojaId, n.chave);
     } else if (d.schema.startsWith("resEvento") || d.schema.startsWith("procEvento")) {
       const e = lerEvento(d.xml);
       if (e && (e.tipo === "110111" || e.tipo === "110112")) await supabase.from("notas_fiscais").update({ cancelada: true }).eq("loja_id", lojaId).eq("chave", e.chave);
