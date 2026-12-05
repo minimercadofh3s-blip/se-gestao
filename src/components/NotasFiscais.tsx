@@ -268,16 +268,17 @@ export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fech
   const [rodando, iniciar] = useTransition();
   const fazer = (f: () => Promise<Resposta>) => iniciar(async () => fechar(await f()));
   const soma = linhas.reduce((t, l) => t + (num(l.valor) || 0), 0);
-  /** Mudou o valor de uma parcela que não é a última: a última se ajusta para fechar o valor da nota. */
-  const mudarValor = (i: number, t: string) => setLinhas(linhas.map((x, k) => {
-    if (k === i) return { ...x, valor: t };
-    if (linhas.length > 1 && i < linhas.length - 1 && k === linhas.length - 1) {
-      const outras = linhas.reduce((tot, y, j) => tot + (j === linhas.length - 1 ? 0 : (j === i ? num(t) : num(y.valor)) || 0), 0);
-      const resto = Math.round((valor - outras) * 100) / 100;
-      return { ...x, valor: resto > 0 ? txt(resto) : x.valor };
-    }
-    return x;
-  }));
+  /** Mudou o valor de uma parcela: as parcelas DEPOIS dela dividem igualmente o que falta para fechar o valor da nota
+   *  (ex.: nota de 300, 1ª = 50 → 2ª e 3ª = 125 cada). As de antes não mudam. */
+  const mudarValor = (i: number, t: string) => {
+    const depois = linhas.length - 1 - i;
+    if (depois <= 0) { setLinhas(linhas.map((x, k) => (k === i ? { ...x, valor: t } : x))); return; }
+    const ate = linhas.reduce((tot, y, j) => tot + (j < i ? num(y.valor) || 0 : j === i ? num(t) || 0 : 0), 0);
+    const falta = Math.round((valor - ate) * 100) / 100;
+    const cada = Math.floor((falta / depois) * 100) / 100;
+    setLinhas(linhas.map((x, k) => k === i ? { ...x, valor: t }
+      : k > i && falta > 0 ? { ...x, valor: txt(k === linhas.length - 1 ? Math.round((falta - cada * (depois - 1)) * 100) / 100 : cada) } : x));
+  };
   const usar = (datas: string[]) => setLinhas(datas.map((v, i) => ({ venc: v, valor: iguais(datas.length)[i] })));
   const campo = { minHeight: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px" } as const;
   return (
@@ -292,7 +293,7 @@ export function EscolherCondicao({ chave, valor, emissao, inicio, sugestao, fech
         <button type="button" className="btn-sec" style={{ minHeight: 32, padding: "4px 10px" }} disabled={rodando} onClick={() => fazer(() => marcarAVista(chave))}>À vista</button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <span className="sub2" style={{ fontSize: 12 }}>Vencimento e valor de cada boleto. Se um boleto for mais caro, mude o valor: a última parcela se ajusta sozinha.</span>
+        <span className="sub2" style={{ fontSize: 12 }}>Vencimento e valor de cada boleto. Mudou o valor de uma parcela? As seguintes dividem sozinhas o que falta para fechar a nota.</span>
         {linhas.map((l, i) => (
           <span key={i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ fontSize: 12.5, minWidth: 22, fontWeight: 600 }}>{i + 1}ª</span>

@@ -22,18 +22,16 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
   const num = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
   const soma = bols.reduce((t, b) => t + (num(b.valorTxt) || 0), 0);
 
-  /** Mudou o valor de uma parcela: a última parcela em aberto se ajusta para fechar o valor da nota. */
+  /** Mudou o valor de uma parcela: as parcelas em aberto DEPOIS dela dividem igualmente o que falta para fechar a nota. */
   const mudarValor = (i: number, t: string) => {
-    const ult = bols.map((b, k) => (b.pago ? -1 : k)).filter((k) => k >= 0).at(-1) ?? -1;
-    setBols(bols.map((x, k) => {
-      if (k === i) return { ...x, valorTxt: t };
-      if (k === ult && i !== ult) {
-        const outras = bols.reduce((tot, y, j) => tot + (j === ult ? 0 : (j === i ? num(t) : num(y.valorTxt)) || 0), 0);
-        const resto = Math.round((c.valor - outras) * 100) / 100;
-        return resto > 0 ? { ...x, valorTxt: txt(resto) } : x;
-      }
-      return x;
-    }));
+    const seguintes = bols.map((b, k) => (k > i && !b.pago ? k : -1)).filter((k) => k >= 0);
+    if (!seguintes.length) { setBols(bols.map((x, k) => (k === i ? { ...x, valorTxt: t } : x))); return; }
+    const fixo = bols.reduce((tot, y, j) => tot + (seguintes.includes(j) ? 0 : (j === i ? num(t) : num(y.valorTxt)) || 0), 0);
+    const falta = Math.round((c.valor - fixo) * 100) / 100;
+    const cada = Math.floor((falta / seguintes.length) * 100) / 100;
+    const ult = seguintes.at(-1);
+    setBols(bols.map((x, k) => k === i ? { ...x, valorTxt: t }
+      : seguintes.includes(k) && falta > 0 ? { ...x, valorTxt: txt(k === ult ? Math.round((falta - cada * (seguintes.length - 1)) * 100) / 100 : cada) } : x));
   };
   const salvar = () => iniciar(async () => {
     const partes: string[] = [];
@@ -71,7 +69,7 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
 
           {bols.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <b style={{ fontSize: 13 }}>{bols.length > 1 ? "Parcelas (vencimento e valor · a última se ajusta sozinha)" : "Boleto (vencimento e valor)"}</b>
+              <b style={{ fontSize: 13 }}>{bols.length > 1 ? "Parcelas (mudou um valor? as seguintes dividem o que falta)" : "Boleto (vencimento e valor)"}</b>
               {bols.map((b, i) => (
                 <span key={b.id ?? "novo" + i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                   <span style={{ fontSize: 12.5, minWidth: 22, fontWeight: 600 }} title={`Parcela ${i + 1}`}>{i + 1}ª</span>
