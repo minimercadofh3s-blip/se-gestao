@@ -1,0 +1,53 @@
+// Confere cada nota fiscal emitida contra a loja com o que já foi lançado (Boletos e abas SEMANA da planilha de Compras).
+// A pendência some sozinha quando a nota aparece lançada por qualquer caminho: site, foto no Claude ou planilha.
+import { chaveFornecedor } from "@/lib/planilhas/lerCompras";
+import { numeroLimpo, type Parcela } from "@/lib/nfe";
+
+export type NotaConferir = {
+  chave: string; numero: string; emissao: string; emitente: string; fantasia: string; nome: string | null;
+  valor: number; parcelas: Parcela[]; situacao: "pendente" | "chegou" | "nao_recebida";
+};
+export type BoletoConferir = { fornecedor: string; documento: string; observacao: string; valor: number; vencimento: string };
+export type CompraConferir = { data: string; fornecedor: string; valor: number };
+export type Achado = { como: "numero" | "parcelas" | "valor" | "semana"; texto: string } | null;
+
+const dias = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+
+/** Chaves de comparação do fornecedor da nota: nome dado pela loja, nome fantasia e razão social. */
+function chaves(n: NotaConferir): string[] {
+  return [n.nome, n.fantasia, n.emitente].filter(Boolean).map((x) => chaveFornecedor(x!)).filter((k) => k.length >= 3);
+}
+/** Mesmo fornecedor? "COCA COLA" × "COCACOLAFEMSA", "ATACADAO" × "ATACADAO (NF 147065)". */
+export function mesmoFornecedor(n: NotaConferir, nome: string): boolean {
+  const b = chaveFornecedor(nome.replace(/\(.*?\)/g, ""));
+  if (b.length < 3) return false;
+  return chaves(n).some((k) => k === b || k.startsWith(b) || b.startsWith(k));
+}
+
+/** O número da nota aparece no documento ou na observação do boleto? */
+function temNumero(numero: string, b: BoletoConferir): boolean {
+  if (!numero) return false;
+  if (numeroLimpo(b.documento) === numero) return true;
+  const obs = b.observacao.replace(/(\d)\.(?=\d{3}\b)/g, "$1"); // "8.909.697" → "8909697"
+  return new RegExp(`(^|\\D)0*${numero}(\\D|$)`).test(obs);
+}
+
+export function conferir(n: NotaConferir, boletos: BoletoConferir[], compras: CompraConferir[]): Achado {
+  const numero = numeroLimpo(n.numero);
+  // 1) Pelo número da nota (com 6 dígitos ou mais basta o número; com menos, o fornecedor também precisa bater)
+  const porNumero = boletos.filter((b) => temNumero(numero, b) && (numero.length >= 6 || mesmoFornecedor(n, b.fornecedor)));
+  if (porNumero.length) return { como: "numero", texto: `Lançada em Boletos (${porNumero.length === 1 ? "1 parcela" : porNumero.length + " parcelas"}, pelo número da nota)` };
+  const doFornecedor = boletos.filter((b) => mesmoFornecedor(n, b.fornecedor));
+  // 2) Pelas parcelas: cada vencimento da nota tem um boleto do fornecedor com o mesmo valor (até 5 dias de diferença)
+  if (n.parcelas.length && n.parcelas.every((p) => doFornecedor.some((b) => Math.abs(b.valor - p.valor) <= 0.05 && dias(b.vencimento, p.vencimento) <= 5))) {
+    return { como: "parcelas", texto: "Lançada em Boletos (conferida pelos valores e vencimentos)" };
+  }
+  // 3) Sem parcelas na nota: um boleto do fornecedor com o valor total
+  if (!n.parcelas.length && n.emissao && doFornecedor.some((b) => Math.abs(b.valor - n.valor) <= 1 && b.vencimento >= n.emissao && dias(b.vencimento, n.emissao) <= 60)) {
+    return { como: "valor", texto: "Lançada em Boletos (conferida pelo valor)" };
+  }
+  // 4) Anotada na aba SEMANA (compras do dia) com o mesmo valor, perto da emissão
+  const c = n.emissao ? compras.find((x) => mesmoFornecedor(n, x.fornecedor) && Math.abs(x.valor - n.valor) <= 1 && dias(x.data, n.emissao) <= 10) : undefined;
+  if (c) return { como: "semana", texto: `Consta nas compras do dia ${c.data.slice(8, 10)}/${c.data.slice(5, 7)} (aba SEMANA)` };
+  return null;
+}

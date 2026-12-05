@@ -11,6 +11,17 @@ import { LOJA } from "@/lib/dados-exemplo";
 import { carregarEquipe } from "@/lib/funcionarios";
 import { pagos13 } from "@/lib/folhaHistorico";
 import { prazosTrabalhistas, type Prazo } from "@/lib/trabalhista";
+import { carregarNotas, diasDesde } from "@/lib/notas";
+
+/** Notas fiscais emitidas contra a loja que ainda não aparecem lançadas (nem em Boletos, nem na aba SEMANA). */
+async function notasDoPainel(lojaId: string, hoje: string) {
+  try {
+    const { notas } = await carregarNotas(lojaId, somarDias(hoje, -60));
+    return notas.filter((n) => !n.achado && n.situacao !== "nao_recebida").map((n) => ({ ...n, dias: n.emissao ? diasDesde(n.emissao, hoje) : 0 }));
+  } catch {
+    return [];
+  }
+}
 
 /** Prazos dos funcionários para o Painel: vencidos e próximos 15 dias (só dono e gerente, LGPD). */
 async function prazosDoPainel(hoje: string): Promise<Prazo[]> {
@@ -47,7 +58,10 @@ export default async function Painel() {
   const prox7 = abertos.filter((b) => b.pagarEm > hoje && b.pagarEm <= em7);
   const dias = proximosDiasUteis(hoje, 6);
   const ate7 = abertos.filter((b) => b.pagarEm >= hoje && b.pagarEm <= em7);
-  const prazos = ["dono", "gerente"].includes(sessao.loja.papel) ? await prazosDoPainel(hoje) : [];
+  const [prazos, notas] = await Promise.all([
+    ["dono", "gerente"].includes(sessao.loja.papel) ? prazosDoPainel(hoje) : Promise.resolve([] as Prazo[]),
+    notasDoPainel(sessao.loja.id, hoje),
+  ]);
 
   return (
     <>
@@ -98,6 +112,23 @@ export default async function Painel() {
             <div className="kv tot"><span>Total 7 dias</span><b>{brl(total(ate7))}</b></div>
           </div>
         </div>
+
+        {notas.length > 0 && (
+          <div className="card c12">
+            <div className="ch"><h2>Notas fiscais para conferir</h2><Link className="sub2" href="/compras/notas">ver notas</Link></div>
+            {notas.slice(0, 6).map((n) => (
+              <div className="task" key={n.chave}>
+                <Ico nome="alert" cor={n.dias >= 2 ? "r" : "y"} />
+                <div>
+                  <b>{n.nome ?? (n.fantasia || n.emitente)} emitiu a NF {Number(n.numero).toLocaleString("pt-BR")}</b>
+                  <p>{n.dias === 0 ? "Hoje" : n.dias === 1 ? "Ontem" : `Há ${n.dias} dias`}{n.situacao === "chegou" ? " · chegou, falta lançar em Boletos" : " · chegou? Ainda não aparece nas compras nem nos boletos"}{n.parcelas[0] ? ` · vence ${ddmm(n.parcelas[0].vencimento)}` : ""}</p>
+                </div>
+                <Link className="n" href="/compras/notas">{brl(n.valor)}</Link>
+              </div>
+            ))}
+            {notas.length > 6 && <div className="cb sub2">e mais {notas.length - 6} nota{notas.length - 6 > 1 ? "s" : ""}…</div>}
+          </div>
+        )}
 
         {prazos.length > 0 && (
           <div className="card c12">
