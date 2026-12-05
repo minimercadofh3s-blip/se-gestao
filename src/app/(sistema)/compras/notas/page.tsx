@@ -22,9 +22,11 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
     chave: n.chave, cnpj: n.cnpj, numero: n.numero, emissao: n.emissao, emitente: n.emitente, fantasia: n.fantasia, nome: n.nome,
     valor: n.valor, parcelas: n.parcelas, itens: n.itens, formas: n.formas, situacao: n.situacao, achado: n.achado?.texto ?? null,
     dias: n.emissao ? diasDesde(n.emissao, hoje) : 0, cancelada: n.cancelada, completa: n.completa,
-    prazo: n.prazo ?? null, vencSugerido: n.vencSugerido ?? null,
+    prazo: n.prazo ?? null, vencSugerido: n.vencSugerido ?? null, desconto: n.desconto,
     chegouEm: n.situacao === "chegou" && n.conferidaEm ? new Date(Date.parse(n.conferidaEm) - 3 * 3600_000).toISOString().slice(0, 10) : null,
   });
+  /** O que a nota vale de fato: valor da nota menos o desconto do fornecedor no boleto. */
+  const vale = (n: NotaCartao) => n.valor - (n.desconto ?? 0);
   const emAberto = (n: NotaCartao) => precisaAtencao(n);
 
   // Pendentes (últimos 60 dias + antigas sem conferir): sempre, para o número da aba
@@ -54,7 +56,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
   const porFornecedor = doMes ? [...validas.reduce((m, n) => {
     const k = n.nome ?? (n.fantasia || n.emitente);
     const x = m.get(k) ?? { qtd: 0, valor: 0 };
-    x.qtd++; x.valor += n.valor; m.set(k, x); return m;
+    x.qtd++; x.valor += vale(n); m.set(k, x); return m;
   }, new Map<string, { qtd: number; valor: number }>())].sort((a, b) => b[1].valor - a[1].valor) : [];
   // Para o "Lançar todas": notas do mês com boleto, ainda não lançadas, não canceladas e não marcadas como não recebidas
   const paraLancar = doMes ? abertasVis.filter((n) => n.parcelas.length) : [];
@@ -67,7 +69,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
       <CartaoReceita d={receita} />
       <EnviarXml />
 
-      <Kpi icone="list" rotulo={doMes ? "Notas de " + rotuloMes : "Notas emitidas contra a loja"} valor={validas.length} detalhe={brl(soma(validas.map((n) => n.valor))) + (doMes ? "" : " · últimos 60 dias")} />
+      <Kpi icone="list" rotulo={doMes ? "Notas de " + rotuloMes : "Notas emitidas contra a loja"} valor={validas.length} detalhe={brl(soma(validas.map(vale))) + (doMes ? "" : " · últimos 60 dias")} />
       <Kpi icone="alert" rotulo="Sem lançamento" valor={abertasVis.length} detalhe={abertasVis.length ? brl(soma(abertasVis.map((n) => n.valor))) : "tudo conferido"} cor={abertasVis.some((n) => n.dias >= 2) ? "r" : abertasVis.length ? "y" : "g"} />
       <Kpi icone="check" rotulo="Já lançadas" valor={ok.length} detalhe="em Boletos ou na aba SEMANA" cor="g" />
       <Kpi icone="swap" rotulo="Não recebidas" valor={naoRec.length} detalhe={naoRec.length ? brl(soma(naoRec.map((n) => n.valor))) + " · confira com o fornecedor" : "nenhuma"} cor={naoRec.length ? "r" : ""} />
@@ -84,7 +86,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
           <div className="cb" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", paddingBottom: 0 }}>
             <SeletorMes meses={opcoes} atual={mes} base="/compras/notas?ver=mes&mes=" />
             <LancarTodas chaves={paraLancar.map((n) => n.chave)} valor={soma(paraLancar.map((n) => n.valor))} vencidas={vencidas} mes={rotuloMes} />
-            <span className="sub2">{validas.length} nota{validas.length === 1 ? "" : "s"} · {brl(soma(validas.map((n) => n.valor)))}{cartoes.length > validas.length ? ` · ${cartoes.length - validas.length} cancelada${cartoes.length - validas.length > 1 ? "s" : ""}` : ""}</span>
+            <span className="sub2">{validas.length} nota{validas.length === 1 ? "" : "s"} · {brl(soma(validas.map(vale)))}{cartoes.length > validas.length ? ` · ${cartoes.length - validas.length} cancelada${cartoes.length - validas.length > 1 ? "s" : ""}` : ""}</span>
           </div>
         )}
         <ListaNotas notas={lista} fornecedores={fornecedores} vazio={doMes ? "Nenhuma nota emitida contra a loja nesse mês." : "Nenhuma nota esperando conferência. 👍"} />

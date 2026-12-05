@@ -12,6 +12,7 @@ const campo = { minHeight: 34, border: "1px solid var(--line)", borderRadius: 8,
 
 export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraDia["site"]> } }) {
   const [aberto, setAberto] = useState(false);
+  const nota = c.site.valorNota;
   const [chegou, setChegou] = useState(c.site.chegou);
   type Linha = { id?: string; vencimento: string; valorTxt: string; pago: boolean };
   const txt = (v: number) => v.toFixed(2).replace(".", ",");
@@ -22,7 +23,7 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
   const num = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
   const soma = bols.reduce((t, b) => t + (num(b.valorTxt) || 0), 0);
   // Total a pagar nos boletos: começa igual ao que está lançado; se o fornecedor deu desconto no boleto, fica menor que a nota
-  const [totalTxt, setTotalTxt] = useState(txt(c.site.boletos.length ? c.site.boletos.reduce((t, b) => t + b.valor, 0) : c.valor));
+  const [totalTxt, setTotalTxt] = useState(txt(c.site.boletos.length ? c.site.boletos.reduce((t, b) => t + b.valor, 0) : nota));
   const total = num(totalTxt) || 0;
   /** Reparte `quanto` igualmente entre as parcelas em aberto de `lista` (centavos na última). */
   const repartir = (lista: typeof bols, quanto: number) => {
@@ -49,7 +50,7 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
     setBols(bols.map((x, k) => k === i ? { ...x, valorTxt: t }
       : seguintes.includes(k) && falta > 0 ? { ...x, valorTxt: txt(k === ult ? Math.round((falta - cada * (seguintes.length - 1)) * 100) / 100 : cada) } : x));
   };
-  const descontoLancado = c.site.boletos.length ? c.valor - c.site.boletos.reduce((t, b) => t + b.valor, 0) : 0;
+  const descontoLancado = c.site.boletos.length ? nota - c.site.boletos.reduce((t, b) => t + b.valor, 0) : 0;
   const salvar = () => iniciar(async () => {
     const partes: string[] = [];
     let ok = true;
@@ -75,7 +76,10 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
           <span className="pill p-ok" style={{ marginTop: 3, marginLeft: 4 }}>NF {c.nota} · pelo site ✎</span>
           {descontoLancado > 0.005 && <span className="pill p-ok" style={{ marginTop: 3, marginLeft: 4 }}>desconto {brl(descontoLancado)}</span>}
         </div>
-        <b style={{ whiteSpace: "nowrap" }}>{brl(c.valor)}</b>
+        <span style={{ textAlign: "right" }}>
+          <b style={{ whiteSpace: "nowrap" }}>{brl(c.valor)}</b>
+          {descontoLancado > 0.005 && <span className="sub2" style={{ display: "block", fontSize: 11.5, textDecoration: "line-through", whiteSpace: "nowrap" }}>{brl(nota)}</span>}
+        </span>
       </button>
 
       {aberto && (
@@ -109,16 +113,16 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
                 <input inputMode="decimal" value={totalTxt} aria-label="Total dos boletos"
                   onChange={(e) => { setTotalTxt(e.target.value); const t = num(e.target.value); if (t > 0) setBols(repartir(bols, Math.round((t - pagos) * 100) / 100)); }}
                   style={{ ...campo, width: 100 }} />
-                <span className="sub2" style={{ fontSize: 12 }}>nota {brl(c.valor)}</span>
+                <span className="sub2" style={{ fontSize: 12 }}>nota {brl(nota)}</span>
               </label>
-              {c.valor - total > 0.005 && <span style={{ fontSize: 12.5, color: "var(--ok)", fontWeight: 600 }}>Desconto do fornecedor no boleto: {brl(c.valor - total)}</span>}
-              {total - c.valor > 0.005 && <span style={{ fontSize: 12.5, color: "var(--bad)", fontWeight: 600 }}>Boletos {brl(total - c.valor)} acima do valor da nota</span>}
+              {nota - total > 0.005 && <span style={{ fontSize: 12.5, color: "var(--ok)", fontWeight: 600 }}>Desconto do fornecedor no boleto: {brl(nota - total)} (a compra passa a valer {brl(total)})</span>}
+              {total - nota > 0.005 && <span style={{ fontSize: 12.5, color: "var(--bad)", fontWeight: 600 }}>Boletos {brl(total - nota)} acima do valor da nota</span>}
               {Math.abs(soma - total) > 0.05 && <span style={{ fontSize: 12, color: "var(--bad)", fontWeight: 600 }}>As parcelas somam {brl(soma)}, mas o total dos boletos é {brl(total)}</span>}
             </div>
           )}
 
           {c.site.semBoleto ? (
-            <EscolherCondicao chave={c.site.chave} valor={c.valor} emissao={c.site.emissao} inicio={[]} sugestao={null}
+            <EscolherCondicao chave={c.site.chave} valor={nota} emissao={c.site.emissao} inicio={[]} sugestao={null}
               fechar={(x) => { if (x) setR(x); }} />
           ) : null}
 

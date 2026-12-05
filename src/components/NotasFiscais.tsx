@@ -30,6 +30,7 @@ export type NotaCartao = {
   chave: string; cnpj: string; numero: string; emissao: string; emitente: string; fantasia: string; nome: string | null;
   valor: number; parcelas: { vencimento: string; valor: number }[]; itens: number; formas: string[];
   situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean; chegouEm?: string | null; vencSugerido?: string | null; prazo?: number | null;
+  /** desconto do fornecedor no boleto (a nota vale valor − desconto) */ desconto?: number;
 };
 
 const brl = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -83,8 +84,9 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
     <div style={{ border: "1px solid var(--line)", borderLeft: `4px solid ${corDe(tipo)}`, borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
         <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflowWrap: "anywhere" }}>{titulo}</b>
-        <b style={{ whiteSpace: "nowrap", fontSize: 15 }}>{brl(n.valor)}</b>
+        <b style={{ whiteSpace: "nowrap", fontSize: 15 }}>{brl(n.valor - (n.desconto ?? 0))}</b>
       </div>
+      {(n.desconto ?? 0) > 0 && <div style={{ fontSize: 12.5, color: "var(--ok)", fontWeight: 600 }}>Nota {brl(n.valor)} · desconto do fornecedor no boleto {brl(n.desconto!)}</div>}
       <div className="sub2">NF {Number(n.numero).toLocaleString("pt-BR")} · emitida {br(n.emissao)}{n.completa === false ? " · da Receita" : ` · ${n.itens} ${n.itens === 1 ? "item" : "itens"}`}</div>
       <div className="sub2" style={{ fontSize: 12 }}>{n.emitente} · CNPJ {cnpjTxt(n.cnpj)}</div>
       <div style={{ fontSize: 13 }}>
@@ -220,7 +222,7 @@ export function ListaNotas({ notas: todas, fornecedores, vazio }: { notas: NotaC
               <button key={n.chave} type="button" onClick={() => alternar(n.chave)} aria-expanded={aberta === n.chave}
                 style={{ textAlign: "left", background: aberta === n.chave ? "#fff7ed" : "var(--card)", border: "1px solid var(--line)", borderLeft: `4px solid ${corDe(tipo)}`, borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 3, cursor: "pointer", font: "inherit", color: "inherit", minWidth: 0 }}>
                 <b style={{ fontSize: 13, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflowWrap: "anywhere" }}>{tituloDe(n)}</b>
-                <b style={{ fontSize: 14 }}>{brl(n.valor)}</b>
+                <b style={{ fontSize: 14 }}>{brl(n.valor - (n.desconto ?? 0))}</b>
                 <span className="sub2" style={{ fontSize: 11.5 }}>NF {numeroDe(n)} · {br(n.emissao).slice(0, 5)}</span>
                 <span className={"pill " + tipo} style={{ fontSize: 11, alignSelf: "flex-start", maxWidth: "100%", whiteSpace: "normal" }}>{situacaoCurta(n, true)}</span>
               </button>
@@ -241,7 +243,7 @@ export function ListaNotas({ notas: todas, fornecedores, vazio }: { notas: NotaC
                   <span className="sub2" style={{ width: 44, fontSize: 12.5 }}>{br(n.emissao).slice(0, 5)}</span>
                   <b style={{ flex: "1 1 160px", minWidth: 0, fontSize: 13.5, overflowWrap: "anywhere" }}>{tituloDe(n)}</b>
                   <span className="sub2" style={{ fontSize: 12.5 }}>NF {numeroDe(n)}</span>
-                  <b style={{ whiteSpace: "nowrap", minWidth: 96, textAlign: "right" }}>{brl(n.valor)}</b>
+                  <b style={{ whiteSpace: "nowrap", minWidth: 96, textAlign: "right" }}>{brl(n.valor - (n.desconto ?? 0))}</b>
                   <span className={"pill " + tipo} style={{ fontSize: 11.5 }}>{situacaoCurta(n)}</span>
                 </button>
                 {aberta === n.chave && <div style={{ padding: 10, background: "#fffaf5" }}><CartaoNota n={n} fornecedores={fornecedores} /></div>}

@@ -2,12 +2,14 @@ import "server-only";
 // Notas fiscais emitidas contra a loja (tabela notas_fiscais), já conferidas com Boletos e com as abas SEMANA.
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { semanasDeCompras } from "@/lib/planilhas/semanaCompras";
-import { conferir, type Achado, type NotaConferir } from "@/lib/conferirNotas";
+import { conferir, mesmoFornecedor, type Achado, type NotaConferir } from "@/lib/conferirNotas";
 import { somarDias } from "@/lib/datas";
 import type { Parcela } from "@/lib/nfe";
 import { lancarNota } from "@/lib/lancarNota";
 
-export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null; prazo?: number | null; vencSugerido?: string | null };
+export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null; prazo?: number | null; vencSugerido?: string | null;
+  /** Desconto do fornecedor no boleto: valor da nota menos o total dos boletos lançados dela (0 se não teve). */
+  desconto: number };
 
 /** Notas desde `desde` (mais as pendentes antigas). Com `ate`, só as emitidas entre `desde` e `ate` (filtro por mês). */
 export async function carregarNotas(lojaId: string, desde: string, ate?: string): Promise<{ notas: NotaTela[]; fornecedores: string[]; erro: string | null }> {
@@ -39,10 +41,17 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
     const achado = conferir(n, boletos, compras);
     // O site aprende o nome sozinho: a nota casou com um boleto/compra pelo número ou pelos valores → guarda o nome usado lá
     if (!n.nome && achado?.fornecedor && achado.como !== "valor") { n.nome = achado.fornecedor; aprendidos.set(String(r.cnpj_emitente), achado.fornecedor); }
-    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado, criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false, conferidaEm: r.conferida_em ? String(r.conferida_em) : null };
+    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado, criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false, conferidaEm: r.conferida_em ? String(r.conferida_em) : null, desconto: 0 };
   });
   // Notas do mesmo fornecedor ainda sem conferir já ganham o nome aprendido
   for (const x of notas) if (!x.nome && aprendidos.has(x.cnpj)) { x.nome = aprendidos.get(x.cnpj)!; if (!x.achado) x.achado = conferir(x, boletos, compras); }
+  // Desconto no boleto: os boletos dessa nota (mesmo número e fornecedor) somam menos que a nota
+  for (const x of notas) {
+    const nome = (x.nome ?? (x.fantasia || x.emitente)).toUpperCase();
+    const bs = boletos.filter((b) => b.documento === x.numero && (b.fornecedor.toUpperCase() === nome || mesmoFornecedor(x, b.fornecedor)));
+    const d = Math.round((x.valor - bs.reduce((t, b) => t + b.valor, 0)) * 100) / 100;
+    if (bs.length && d > 0.005) x.desconto = d;
+  }
   if (aprendidos.size) {
     await supabase.from("fornecedores_cnpj").upsert([...aprendidos].filter(([c]) => /^\d{11,14}$/.test(c)).map(([cnpj, nome]) => ({ loja_id: lojaId, cnpj, nome })), { onConflict: "loja_id,cnpj", ignoreDuplicates: true });
   }

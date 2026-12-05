@@ -5,7 +5,7 @@ import type { Celula } from "./google";
 import { normal } from "./lerCompras";
 
 /** `site`: compra que veio de nota fiscal marcada como Chegou no site (dá para ajustar a chegada e os boletos). */
-export type CompraSite = { chave: string; chegou: string; emissao: string; boletos: { id: string; vencimento: string; valor: number; pago: boolean }[]; semBoleto: boolean };
+export type CompraSite = { chave: string; /** valor cheio da nota (a compra vale o total dos boletos, se teve desconto) */ valorNota: number; chegou: string; emissao: string; boletos: { id: string; vencimento: string; valor: number; pago: boolean }[]; semBoleto: boolean };
 export type CompraDia = { fornecedor: string; venc: string; valor: number; aVista: boolean; nota?: string; site?: CompraSite };
 export type DiaSemana = { data: string; compras: CompraDia[] };
 export type DiaVence = { data: string; itens: { fornecedor: string; valor: number; nota?: string }[] };

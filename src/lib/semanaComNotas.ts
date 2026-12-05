@@ -36,11 +36,14 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], bo
       .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
     const parcelas = bols.length ? bols.map((b) => ({ vencimento: b.vencimento, valor: b.valor })) : n.parcelas;
     const aVista = !bols.length && notaAVista(n);
+    // Desconto do fornecedor no boleto: a compra vale o que vai ser pago (total dos boletos), não o valor cheio da nota
+    const totalBoletos = Math.round(bols.reduce((t, b) => t + b.valor, 0) * 100) / 100;
+    const valor = bols.length && totalBoletos < n.valor - 0.005 ? totalBoletos : n.valor;
     s.dias[diasEntre(s.segunda, dia)]?.compras.push({
-      fornecedor: nome, valor: n.valor, nota: n.numero, aVista,
+      fornecedor: nome, valor, nota: n.numero, aVista,
       venc: parcelas.length ? parcelas.map((p) => p.vencimento.slice(8, 10) + "/" + p.vencimento.slice(5, 7)).join(", ")
         : aVista ? n.formas.join(", ") : n.completa ? "? (toque para informar)" : "? (aguardando a nota completa)",
-      site: { chave: n.chave, chegou: dia, emissao: n.emissao, boletos: bols.map(({ id, vencimento, valor, pago }) => ({ id, vencimento, valor, pago })), semBoleto: !parcelas.length && !aVista },
+      site: { chave: n.chave, valorNota: n.valor, chegou: dia, emissao: n.emissao, boletos: bols.map(({ id, vencimento, valor, pago }) => ({ id, vencimento, valor, pago })), semBoleto: !parcelas.length && !aVista },
     });
     // Parcelas: no dia em que serão pagas, na semana anterior (bloco "Vence na semana seguinte")
     for (const p of parcelas) {
