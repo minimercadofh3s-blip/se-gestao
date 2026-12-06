@@ -77,7 +77,7 @@ export async function fluxoDaLoja(loja: Loja, cfg: ConfigFluxo, hoje: string, at
   ];
   const dias = fluxoDeCaixa({
     saldoBanco: saldo.saldo, saldoEm: saldo.data, especie, hoje, ate, fechamentos: fech,
-    titulos: boletos.filter((b) => b.pagarEm > saldo.data).map((b) => ({ pagarEm: b.pagarEm, valor: b.valor, forma: b.forma, fornecedor: b.fornecedor, pago: b.pago })),
+    titulos: boletos.filter((b) => b.pagarEm > saldo.data && !b.pago).map((b) => ({ pagarEm: b.pagarEm, valor: b.valor, forma: b.forma, fornecedor: b.fornecedor, pago: b.pago })),
     extras, despesasPorDiaUtil: despesasDia,
   });
   return { dias, saldoBanco: saldo.saldo, saldoEm: saldo.data, especie, despesasDia, outrasDia: outras, baseOutras, folhaMes, decimo, temRoteiro: !!rot };
