@@ -161,36 +161,44 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       )}
 
       <div className="c7 card">
-        <CardTopo titulo="Fluxo diário"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>banco + espécie · toque no dia para ver o detalhe</span></CardTopo>
+        <CardTopo titulo="Fluxo diário"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>saldo final = disponível − desembolsos</span></CardTopo>
         <div className="cb">
-          <div className="cf-fluxo">
-            <div className="cf-fl cab"><span>Dia</span><span className="n">Em caixa</span><span className="n">A pagar</span><span className="n">Resta</span></div>
+          <div className="cf-dias2">
+            <div className="cf-d2-th"><span>Disponível</span><span>Desembolsos</span><span>Saldo final</span></div>
             {datas.map((d) => {
               const x = porDia.get(d);
-              const linha = (
-                <div className={"cf-fl" + (d === hoje ? " hoje" : "")}>
-                  <span><b>{dsem(d).slice(0, 3)} {ddmm(d)}</b><small>{!x ? "antes do saldo" : x.fechada ? "loja fechada" : x.antecipar > 0 ? `antecipar ${brl0(x.antecipar)}` : x.estimado ? "projeção" : d < hoje ? "realizado" : "lançado"}</small></span>
-                  <span className="n">{x ? brl0(x.emCaixa) : "—"}</span>
-                  <span className="n">{x ? brl0(-x.aPagar) : "—"}</span>
-                  <span className={"n " + (!x ? "" : x.resta < 0 ? "ruim" : x.resta < cfg.reservaMin ? "at" : "bom")}><b>{x ? brl0(x.resta) : "—"}</b></span>
-                </div>
-              );
-              if (!x) return <div key={d}>{linha}</div>;
+              const cab = <div className="cf-d2-cab"><b>{dsem(d)}, {ddmm(d)}</b><small>{!x ? "antes do saldo" : x.fechada ? "loja fechada" : x.estimado ? "projeção" : d < hoje ? "realizado" : "lançado"}</small></div>;
+              if (!x) return <div key={d} className="cf-d2 vazio">{cab}</div>;
+              const linha = (rot: string, v: number, k?: number | string) => <div key={k ?? rot} className="cf-d2-l"><span>{rot}</span><span>{brl0(v)}</span></div>;
+              const outrosPagar = [
+                x.despesas > 0 ? linha("Despesas", x.despesas) : null,
+                x.sangria > 0 ? linha("Sangria", x.sangria) : null,
+              ];
               return (
-                <details key={d} className="cf-fld">
-                  <summary>{linha}</summary>
-                  <div className="cf-fld-det">
-                    <div className="kv"><span>Começa o dia<small>banco {brl(x.bancoIni)} + espécie {brl(x.especieIni)}</small></span><b>{brl(x.bancoIni + x.especieIni)}</b></div>
-                    {x.debito > 0 && <div className="kv"><span>+ Débito<small>vendas do dia útil anterior (D+1)</small></span><b>{brl(x.debito)}</b></div>}
-                    {x.pix > 0 && <div className="kv"><span>+ Pix</span><b>{brl(x.pix)}</b></div>}
-                    {x.dinheiro > 0 && <div className="kv"><span>+ Dinheiro de ontem<small>já pode ser depositado</small></span><b>{brl(x.dinheiro)}</b></div>}
-                    {x.pagamentos.map((p, i) => <div key={i} className="kv"><span>− {p.descricao}<small>{p.tipo === "titulo" ? "título lançado" : p.tipo === "roteiro" ? "compra prevista no roteiro" : p.tipo === "avista" ? "paga com o dinheiro do caixa" : "pagamento da equipe"}</small></span><b>{brl(p.valor)}</b></div>)}
-                    {x.despesas > 0 && <div className="kv"><span>− Despesas<small>média conciliada por dia útil, sem a folha</small></span><b>{brl(x.despesas)}</b></div>}
-                    {x.sangria > 0 && <div className="kv"><span>− Sangria<small>{x.estimado ? "média por dia" : "do fechamento"}</small></span><b>{brl(x.sangria)}</b></div>}
-                    {x.antecipar > 0 && <div className="kv"><span><b>Antecipar crédito</b><small>para não ficar negativo</small></span><b className="ruim">{brl(x.antecipar)}</b></div>}
-                    {(x.dinheiroVendido > 0 || x.credito > 0) && <p className="cf-nota" style={{ margin: "4px 0 0" }}>{x.dinheiroVendido > 0 && <>Dinheiro vendido no dia: {brl(x.dinheiroVendido)} (fica na operação e conta amanhã). </>}{x.credito > 0 && <>Crédito e vale: {brl(x.credito)} (disponíveis para antecipar).</>}</p>}
+                <div key={d} className={"cf-d2" + (d === hoje ? " hoje" : "") + (x.antecipar > 0 ? " neg" : "")}>
+                  {cab}
+                  <div className="cf-d2-cols">
+                    <div className="cf-d2-col">
+                      <b>{brl0(x.emCaixa)}</b>
+                      {linha("Banco", x.bancoIni)}
+                      {linha("Dinheiro", x.especieIni + x.dinheiro)}
+                      {x.debito > 0 && linha("Débito", x.debito)}
+                      {x.pix > 0 && linha("Pix", x.pix)}
+                    </div>
+                    <div className="cf-d2-col">
+                      <b>{brl0(-x.aPagar)}</b>
+                      {x.pagamentos.map((p, i) => linha(p.descricao, p.valor, i))}
+                      {outrosPagar}
+                      {x.aPagar === 0 && <div className="cf-d2-l"><span>Nada a pagar</span><span /></div>}
+                    </div>
+                    <div className={"cf-d2-col saldo " + (x.antecipar > 0 ? "ruim" : x.resta < cfg.reservaMin ? "at" : "bom")}>
+                      <b>{brl0(x.antecipar > 0 ? x.restaSemAntecipar : x.resta)}</b>
+                      {x.antecipar > 0 && <div className="cf-d2-l forte"><span>Antecipar</span><span>{brl0(x.antecipar)}</span></div>}
+                      {x.antecipar > 0 && <div className="cf-d2-l"><span>Após antecipar</span><span>{brl0(x.resta)}</span></div>}
+                      {x.dinheiroVendido > 0 && <div className="cf-d2-l"><span>Dinheiro p/ amanhã</span><span>{brl0(x.dinheiroVendido)}</span></div>}
+                    </div>
                   </div>
-                </details>
+                </div>
               );
             })}
           </div>

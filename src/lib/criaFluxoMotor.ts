@@ -75,10 +75,11 @@ export type DiaCaixa = {
   dinheiroVendido: number;      // dinheiro vendido hoje (fica na operação, conta amanhã)
   entradas: number; emCaixa: number;
   titulos: number; roteiro: number; despesas: number; folha: number; avista: number; sangria: number; aPagar: number;
-  resta: number; banco: number; especie: number;
+  resta: number;                // saldo no fim do dia (já com a antecipação, se houve)
+  restaSemAntecipar: number;
+  banco: number; especie: number;
   credito: number;              // crédito + vale vendidos no dia (vira recebível)
   antecipar: number;            // quanto antecipar no dia para não ficar negativo
-  restaComAntecipacao: number;
   recebiveis: number;           // recebíveis livres no fim do dia (depois da antecipação)
   pagamentos: Pagamento[];      // o que compõe o "a pagar" (títulos, roteiro, folha, à vista)
 };
@@ -128,7 +129,7 @@ export function fluxoDeCaixa(p: {
   }
   const bancoSai = (f: string) => !/^(dinheiro|sangria|cart)/i.test(f);
   const dias: DiaCaixa[] = [];
-  let banco = p.saldoBanco, especie = p.especie, recebiveis = p.recebiveisIni ?? 0, antecipado = 0;
+  let banco = p.saldoBanco, especie = p.especie, recebiveis = p.recebiveisIni ?? 0;
   for (let d = somarDias(p.saldoEm, 1); d <= p.ate; d = somarDias(d, 1)) {
     const v = vendaDo(d), deb = debitoEm.get(d);
     const ontem = somarDias(d, -1);
@@ -147,16 +148,18 @@ export function fluxoDeCaixa(p: {
     const aPagar = r2(tBanco + roteiro + despesas + folha + avista + sangria);
     banco = r2(banco + debito + pix - tBanco - roteiro - despesas - folha);
     especie = r2(especie + dinheiro - avista - sangria);
-    const resta = r2(banco + especie); // o dinheiro vendido hoje ainda não conta
+    // O dinheiro vendido hoje ainda não conta. Se faltar, antecipa o crédito: o valor entra no banco no mesmo dia.
+    const restaSemAntecipar = r2(banco + especie);
     const credito = r2(v.credito);
-    const falta = resta + antecipado < 0 ? r2(-(resta + antecipado)) : 0;
-    antecipado = r2(antecipado + falta);
+    const falta = restaSemAntecipar < 0 ? r2(-restaSemAntecipar) : 0;
+    banco = r2(banco + falta);
+    const resta = r2(banco + especie);
     recebiveis = r2(recebiveis - falta + credito); // o crédito do dia só pode ser antecipado a partir de amanhã
     dias.push({
       data: d, fechada: lojaFechada(d), estimado: v.estimado || !!deb?.est,
       bancoIni, especieIni, debito, pix, dinheiro, dinheiroVendido: r2(v.dinheiro), entradas, emCaixa: r2(bancoIni + especieIni + entradas),
       titulos: r2(tBanco), roteiro: r2(roteiro), despesas: r2(despesas), folha: r2(folha), avista: r2(avista), sangria, aPagar,
-      resta, banco, especie, credito, antecipar: falta, restaComAntecipacao: r2(resta + antecipado), recebiveis,
+      resta, restaSemAntecipar, banco, especie, credito, antecipar: falta, recebiveis,
       pagamentos: [
         ...tits.map((t) => ({ data: d, valor: t.valor, descricao: t.fornecedor + (bancoSai(t.forma) ? "" : " (dinheiro)"), tipo: "titulo" as const })),
         ...ex,
