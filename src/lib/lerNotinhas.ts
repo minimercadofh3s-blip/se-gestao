@@ -146,7 +146,8 @@ export function valores(texto: string): number[] {
 const ultimo = (texto: string) => valores(texto).at(-1) ?? null;
 /** Número sem vírgula no fim da linha (o leitor às vezes perde a vírgula: "242487" = 2.424,87). */
 const semVirgula = (texto: string) => {
-  const m = /(?<!\d)(\d{3,6})\s*\]?\s*$/.exec(texto.replace(/[.\s](?=\d{3}\b)/g, ""));
+  // Só o ponto de milhar é juntado: "1.588" vira 1588, mas "001 951" (quantidade e valor) continua separado.
+  const m = /(?<!\d)(\d{3,6})\s*\]?\s*$/.exec(texto.replace(/\.(?=\d{3}\b)/g, ""));
   return m ? Number(m[1]) / 100 : null;
 };
 
@@ -236,6 +237,8 @@ function valorDaSecao(s: Secao): { valor: number; ok: boolean; outro?: number } 
   return null;
 }
 
+const NOME_CIELO: Record<string, string> = { c_credito: "crédito", c_debito: "débito", c_refeicao: "refeição", c_alimentacao: "alimentação", c_voucher: "voucher" };
+
 function lerCielo(ls: Linha[]): Saida {
   const secs: Record<string, Secao> = {};
   let atual: string | null = null;
@@ -259,45 +262,58 @@ function lerCielo(ls: Linha[]): Saida {
   const campos: Record<string, CampoLido> = {}, avisos: string[] = [];
   const res: Record<string, { valor: number; ok: boolean; outro?: number }> = {};
   for (const [k, s] of Object.entries(secs)) { const v = valorDaSecao(s); if (v) res[k] = v; }
-  const somaRes = () => soma(Object.values(res).map((x) => x.valor));
   // TOTAL VENDAS: procura a combinação de leituras (linha TOTAL ou soma das bandeiras de cada tipo) que fecha com ele.
   // Se faltar exatamente um tipo duvidoso, ele é a diferença para o total (marcado para conferir).
   let totalVendas: number | null = null;
   const calculados = new Set<string>();
   const chaves = Object.keys(res), comOutro = chaves.filter((k) => res[k].outro != null);
   const original = Object.fromEntries(chaves.map((k) => [k, { ...res[k] }]));
-  busca: for (const t of [...new Set(candTotal)].filter((t) => t > 1).sort((a, b) => b - a)) {
+  const totais = [...new Set(candTotal)].filter((t) => t > 1).sort((a, b) => b - a);
+  const valorCom = (mask: number) => (k: string) => { const i = comOutro.indexOf(k); return i >= 0 && mask & (1 << i) ? original[k].outro! : original[k].valor; };
+  // 1º: só leituras de verdade (linha TOTAL ou soma das bandeiras de cada tipo) que fecham exato com o TOTAL VENDAS.
+  let ambiguo = false;
+  for (const t of totais) {
+    const achadas = new Set<string>();
     for (let mask = 0; mask < 1 << comOutro.length; mask++) {
-      const val = (k: string) => { const i = comOutro.indexOf(k); return i >= 0 && mask & (1 << i) ? original[k].outro! : original[k].valor; };
-      const sm = soma(chaves.map(val));
-      if (igual(sm, t)) {
-        for (const k of chaves) res[k] = { valor: val(k), ok: true };
-        totalVendas = t; break busca;
-      }
+      const val = valorCom(mask);
+      if (igual(soma(chaves.map(val)), t)) achadas.add(chaves.map((k) => val(k).toFixed(2)).join("|"));
+    }
+    if (!achadas.size) continue;
+    const [uma] = achadas, vals = uma.split("|").map(Number);
+    ambiguo = achadas.size > 1;
+    chaves.forEach((k, i) => { res[k] = { valor: vals[i], ok: !ambiguo || original[k].ok }; });
+    totalVendas = t; break;
+  }
+  // 2º: se nenhuma fechou e só um tipo ficou sem leitura confiável, ele é a diferença (sempre para conferir).
+  if (totalVendas == null) busca: for (const t of totais) {
+    for (let mask = 0; mask < 1 << comOutro.length; mask++) {
+      const val = valorCom(mask), sm = soma(chaves.map(val));
       const duvidosos = chaves.filter((k) => !original[k].ok && !(comOutro.indexOf(k) >= 0 && mask & (1 << comOutro.indexOf(k))));
-      if (duvidosos.length === 1) {
-        const k = duvidosos[0], resto = r2(t - (sm - val(k)));
-        if (resto > 0 && resto < t) {
-          for (const j of chaves) res[j] = { valor: j === k ? resto : val(j), ok: true };
-          calculados.add(k); totalVendas = t; break busca;
-        }
+      if (duvidosos.length !== 1) continue;
+      const k = duvidosos[0], resto = r2(t - (sm - val(k)));
+      if (resto > 0 && resto < t) {
+        for (const j of chaves) res[j] = { valor: j === k ? resto : val(j), ok: j !== k };
+        calculados.add(k); totalVendas = t; break busca;
       }
     }
   }
   if (totalVendas != null) {
     for (const [k, x] of Object.entries(res)) campos[k] = calculados.has(k)
       ? { valor: x.valor, estado: "confira", nota: "não deu para ler; calculei pelo TOTAL VENDAS da Cielo" }
-      : { valor: x.valor, estado: "lido" };
-    campos.c_total = { valor: totalVendas, estado: "lido" };
+      : { valor: x.valor, estado: x.ok ? "lido" : "confira" };
+    campos.c_total = { valor: totalVendas, estado: calculados.size || ambiguo ? "confira" : "lido" };
+    for (const k of calculados) avisos.push(`Cielo: não consegui ler o ${NOME_CIELO[k]} com certeza. Pus ${br(res[k].valor)}, que é o que falta para o TOTAL VENDAS (${br(totalVendas)}). Olhe na notinha antes de salvar.`);
+    if (ambiguo) avisos.push(`Cielo: mais de uma leitura fecha com o TOTAL VENDAS (${br(totalVendas)}). Confira os valores marcados.`);
   } else {
     // Sem total para conferir: entre bandeiras e linha TOTAL, fica a soma das bandeiras (são várias leituras).
     for (const [k, x] of Object.entries(res)) {
       const v = x.outro != null && (secs[k]?.bandeiras.length ?? 0) >= 2 ? x.outro : x.valor;
-      campos[k] = { valor: v, estado: x.ok ? "lido" : "confira", nota: x.ok ? undefined : "não bateu bandeiras × total" };
+      // Sem o TOTAL VENDAS para conferir, nada da Cielo fica como "lido".
+      campos[k] = { valor: v, estado: "confira", nota: x.ok ? undefined : "não bateu bandeiras × total" };
     }
     const t = candTotal.length ? Math.max(...candTotal) : null;
     if (t != null && t > 1) campos.c_total = { valor: t, estado: "confira" };
-    if (Object.values(campos).some((c) => c.estado !== "lido")) avisos.push(`Cielo: os tipos somam ${br(soma(Object.keys(res).map((k) => campos[k].valor)))}${t != null && t > 1 ? ` e o TOTAL VENDAS lido foi ${br(t)}` : " e não consegui ler o TOTAL VENDAS"}. Confira os valores marcados.`);
+    if (Object.keys(campos).length) avisos.push(`Cielo: os tipos somam ${br(soma(Object.keys(res).map((k) => campos[k].valor)))}${t != null && t > 1 ? ` e o TOTAL VENDAS lido foi ${br(t)}` : " e não consegui ler o TOTAL VENDAS"}. Confira os valores marcados.`);
   }
   return { campos, avisos };
 }

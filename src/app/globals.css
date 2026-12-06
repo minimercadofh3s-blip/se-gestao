@@ -304,6 +304,7 @@ table.fluxo tr.det{display:none}
 @media(max-width:640px){.ff-sang li{grid-template-columns:minmax(0,1fr) 36px}.ff-sang li>input:first-child{grid-column:1}.ff-sang li>input:nth-child(2),.ff-sang li>select{grid-column:1/-1}.ff-sang li .ff-x{grid-row:1;grid-column:2}}
 .ff-x{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:18px;line-height:1;color:var(--mute)}
 .ff-ok{margin:0;font-size:13px;color:var(--ok);background:var(--okSoft);padding:8px 12px;border-radius:10px}
+.ff-trava{margin:0;font-size:14px;line-height:1.45;color:var(--bad);background:var(--badSoft);border:1.5px solid var(--bad);padding:10px 12px;border-radius:10px}
 .ff-alerta{margin:0;font-size:13px;color:var(--warn);background:var(--warnSoft);padding:8px 12px;border-radius:10px}
 .ff-tabela{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));column-gap:24px}
 /* Comentário da célula (como a nota da planilha): cantinho laranja; o texto aparece ao passar o mouse */

@@ -179,6 +179,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
 
   async function salvar() {
     if (!v.s_total?.trim()) { setErro("Falta o total da sessão (venda do sistema)."); return; }
+    if (aConferir.length && !window.confirm(`Ainda falta conferir na notinha: ${aConferir.join(", ")}.\n\nSalvar mesmo assim?`)) return;
     if (!v.contado?.trim()) { setErro("Falta o dinheiro contado na gaveta."); return; }
     if (sangrias.some((s) => !s.valor)) { setErro("Tem sangria sem valor. Preencha ou tire da lista."); return; }
     setSalvando(true); setErro("");
@@ -229,6 +230,11 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
     ? <p className="ff-ok">✔ A soma bate com o total {nome}.</p>
     : <p className="ff-alerta">A soma dá {brl(Math.abs(dif))} {dif > 0 ? "a menos" : "a mais"} que o total {nome}. Confira os valores.</p>;
   const aberta = itens.find((i) => i.id === aberto);
+  // Travas da leitura pela foto: campos ainda "? confira" e diferença grande com números lidos pelo celular.
+  const nomeCampo = (k: string) => { const sec = SECOES.find((x) => x.campos.some(([j]) => j === k)); const cp = sec?.campos.find(([j]) => j === k); return cp ? `${cp[1]} (${sec!.titulo})` : k; };
+  const aConferir = Object.entries(lidos).filter(([k, l]) => l.estado === "confira" && v[k]?.trim()).map(([k]) => nomeCampo(k));
+  const doCelular = Object.keys(lidos).filter((k) => v[k]?.trim());
+  const difGrande = doCelular.length > 0 && c.venda > 0 && Math.abs(c.dif) >= 20;
 
   return (
     <>
@@ -312,6 +318,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
                   </>
                 )}
                 {s.id === "cielo" && confere(c.checaCielo, "da Cielo")}
+                {s.id === "cielo" && c.checaCielo === null && c.somaCielo > 0 && <p className="ff-alerta">Digite o “TOTAL VENDAS” da Cielo para o site conferir a soma.</p>}
                 {s.id === "itau" && confere(c.checaItau, "da máquina do Itaú")}
               </div>
             </div>
@@ -328,6 +335,13 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
               <div className="fech-res">
                 <span>Diferença <Pill tipo={c.dif >= 0 ? "p-ok" : "p-bad"}>{(c.dif > 0 ? "+" : "") + brl(c.dif)}</Pill> <small>{c.dif > 0 ? "sobra" : c.dif < 0 ? "falta" : ""}</small></span>
               </div>
+              {difGrande && (
+                <div className="ff-trava">
+                  <b>⚠ Diferença grande: {brl(Math.abs(c.dif))} {c.dif > 0 ? "de sobra" : "de falta"}.</b> Pode ser um número que o celular leu errado.
+                  Antes de salvar, olhe na notinha {aConferir.length ? <>primeiro: <b>{aConferir.join(", ")}</b>; depois </> : ""}os campos com “✓ lido” das máquinas.
+                </div>
+              )}
+              {!difGrande && aConferir.length > 0 && <div className="ff-trava">Falta conferir na notinha: <b>{aConferir.join(", ")}</b>.</div>}
               {c.venda > 0 && <pre className="ff-expl">{[v.contado?.trim() ? notaDinheiro(data, c.g("contado"), c.g("s_suprimento"), c.sisDin, c.sangria) : "", notas().diferenca].filter(Boolean).join("\n\n")}</pre>}
               <label className="ff-coment">Seu comentário (opcional)
                 <textarea rows={2} value={v.comentario ?? ""} placeholder="Ex.: a Irene paga amanhã os R$ 22,89" onChange={(e) => setV((x) => ({ ...x, comentario: e.target.value }))} />
