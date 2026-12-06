@@ -17,9 +17,12 @@ export async function anexarExtrato(_antes: ResultadoExtrato | null, form: FormD
   const arq = form.get("arquivo");
   if (!(arq instanceof File) || !arq.size) return { ok: false, erro: "Escolha o arquivo do extrato (.ofx)." };
   if (arq.size > 4 * 1024 * 1024) return { ok: false, erro: "Arquivo grande demais (até 4 MB). Exporte um período menor." };
+  const texto = await arq.text();
+  if (texto.startsWith("%PDF")) return { ok: false, erro: "Este arquivo é o PDF do extrato. No Itaú, escolha exportar em OFX (às vezes aparece como \"Money\" ou \"arquivo para sistemas\")." };
+  if (/^PK/.test(texto) || /\.(xlsx?|csv|txt)$/i.test(arq.name)) return { ok: false, erro: "Este arquivo é planilha ou texto. No Itaú, escolha exportar em OFX." };
   let e;
   try {
-    e = lerOfx(await arq.text());
+    e = lerOfx(texto);
   } catch {
     return { ok: false, erro: "Não consegui ler este arquivo. No Itaú, exporte o extrato no formato OFX." };
   }

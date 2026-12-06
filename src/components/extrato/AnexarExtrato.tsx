@@ -11,7 +11,7 @@ export function AnexarExtrato() {
   return (
     <form action={acao} className="ex-anexo">
       <label className="ex-arquivo">
-        <input type="file" name="arquivo" accept=".ofx,.OFX,application/x-ofx" required />
+        <input type="file" name="arquivo" required />
       </label>
       <button className="btn" disabled={enviando}>{enviando ? "Lendo o extrato…" : "Anexar extrato"}</button>
       {estado && <span className={"entrada-msg " + (estado.ok ? "ok" : "erro")}>{estado.ok ? estado.msg : estado.erro}</span>}
