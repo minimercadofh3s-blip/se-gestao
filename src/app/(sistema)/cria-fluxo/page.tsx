@@ -78,6 +78,8 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   const datas = Array.from({ length: 7 }, (_, i) => somarDias(ini, i));
   const desde = semana[0]?.data ?? null;
 
+  const saldoIniSemana = semana[0]?.saldoIni ?? null;
+  const saldoIniTxt = semana[0] ? (semana[0].data > ini ? `saldo de ${ddmm(somarDias(semana[0].data, -1))}` : `fim de ${dsem(somarDias(ini, -1))}, ${ddmm(somarDias(ini, -1))}`) : "";
   const realizado = semana.filter((d) => d.data < hoje && !d.estimado);
   const realAteOntem = realizado.reduce((s, d) => s + d.liquido, 0);
   const saldoFim = semana.at(-1)?.saldo ?? null;
@@ -144,7 +146,10 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
               <b>Ponto crítico de liquidez: {dsem(pc1.data)}, {ddmm(pc1.data)}.</b>
               <p>O saldo projetado é de <b>{brl(pc1.saldo)}</b>, {pc1.negativo ? "negativo" : `abaixo da reserva mínima de ${brl(cfg.reservaMin)}`}.
                 {pc1.sugestao
-                  ? <> Sugestão: renegociar o vencimento do título <b>{pc1.sugestao.fornecedor}</b> ({brl(pc1.sugestao.valor)}, {ddmm(pc1.sugestao.de)}) para {ddmm(pc1.sugestao.para)}. O saldo do dia passa a {brl(pc1.sugestao.saldoDepois)}.</>
+                  ? <> {pc1.sugestao.titulos.length === 1 ? "Sugestão: renegociar o vencimento do título " : "Sugestão: renegociar o vencimento destes títulos "}
+                    {pc1.sugestao.titulos.map((t, i) => <span key={t.fornecedor + t.pagarEm + i}>{i ? (i === pc1.sugestao!.titulos.length - 1 ? " e " : ", ") : ""}<b>{t.fornecedor}</b> ({brl(t.valor)}, {ddmm(t.pagarEm)})</span>)}
+                    {" "}para {ddmm(pc1.sugestao.para)} ({brl(pc1.sugestao.total)}). O menor saldo da semana passa a {brl(pc1.sugestao.saldoDepois)}.
+                    {!pc1.sugestao.basta && " Ainda não basta: além disso, segure compras a prazo e retiradas até esse dia."}</>
                   : " Segure compras a prazo e retiradas até esse dia."}
               </p>
             </div>
@@ -158,19 +163,32 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       )}
 
       <div className="c7 card">
-        <CardTopo titulo="Fluxo diário"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>entradas − saídas no banco</span></CardTopo>
+        <CardTopo titulo="Fluxo diário"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>conta Itaú · toque no dia para ver o que será pago</span></CardTopo>
         <div className="cb">
-          <div className="cf-dias">
+          <div className="cf-fluxo">
+            <div className="cf-fl cab"><span>Dia</span><span className="n">Em caixa</span><span className="n">A pagar</span><span className="n">Resta</span></div>
             {datas.map((d) => {
               const x = porDia.get(d);
-              const cls = "cf-dia" + (d === hoje ? " hoje" : "") + (!x ? " vazio" : x.liquido >= 0 ? " pos" : " neg");
-              return (
-                <div key={d} className={cls}>
-                  <b>{dsem(d).slice(0, 3)} {ddmm(d)}</b>
-                  <div className="v" title={x ? brl(x.liquido) : undefined}>{x ? brl0(x.liquido) : "—"}</div>
-                  <div className="s">{!x ? "antes do saldo" : x.estimado ? "projeção" : d < hoje ? "realizado" : "lançado"}</div>
+              const pagar = boletos.filter((b) => b.pagarEm === d && !b.pago);
+              const linha = (
+                <div className={"cf-fl" + (d === hoje ? " hoje" : "")}>
+                  <span><b>{dsem(d).slice(0, 3)} {ddmm(d)}</b><small>{!x ? "antes do saldo" : x.estimado ? "projeção" : d < hoje ? "realizado" : "lançado"}</small></span>
+                  <span className="n">{x ? brl0(x.saldoIni + x.entradas) : "—"}</span>
+                  <span className="n">{x ? brl0(-x.saidas) : "—"}</span>
+                  <span className={"n " + (!x ? "" : x.saldo < 0 ? "ruim" : x.saldo < cfg.reservaMin ? "at" : "bom")}><b>{x ? brl0(x.saldo) : "—"}</b></span>
                 </div>
               );
+              return x && x.saidas > 0 ? (
+                <details key={d} className="cf-fld">
+                  <summary>{linha}</summary>
+                  <div className="cf-fld-det">
+                    {pagar.map((b) => <div key={b.id} className="kv"><span>{b.fornecedor}<small>título{b.forma ? " · " + b.forma : ""}</small></span><b>{brl(b.valor)}</b></div>)}
+                    {x.fixas > 0 && <div className="kv"><span>Compras fixas<small>roteiro de compras</small></span><b>{brl(x.fixas)}</b></div>}
+                    {x.outras > 0 && <div className="kv"><span>Outras saídas<small>média conciliada por dia útil</small></span><b>{brl(x.outras)}</b></div>}
+                    <p className="cf-nota" style={{ margin: "4px 0 0" }}>Em caixa = saldo do início do dia {brl(x.saldoIni)} + entradas {brl(x.entradas)}.</p>
+                  </div>
+                </details>
+              ) : <div key={d}>{linha}</div>;
             })}
           </div>
           {desde && desde > ini && <p className="cf-nota">A previsão começa em {ddmm(desde)}, dia seguinte ao saldo informado ({ddmmaaaa(prev.saldo.data)}).</p>}
@@ -180,11 +198,14 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       <div className="c5 card">
         <CardTopo titulo="Orçamento da semana"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>{g ? "registrado na segunda" : "projeção atual"}</span></CardTopo>
         <div className="cb">
-          <div className="kv"><span>Recebimentos previstos<small>cartões e Pix das vendas</small></span><b>{brl(orc.recebimentos)}</b></div>
+          {saldoIniSemana != null && <div className="kv"><span>Saldo inicial no banco<small>{saldoIniTxt}</small></span><b>{brl(saldoIniSemana)}</b></div>}
+          <div className="kv"><span>+ Recebimentos previstos<small>cartões e Pix das vendas</small></span><b>{brl(orc.recebimentos)}</b></div>
           <div className="kv"><span>− Títulos (fornecedores)<small>boletos lançados</small></span><b>{brl(-orc.titulos)}</b></div>
           <div className="kv"><span>− Compras fixas<small>roteiro de compras</small></span><b>{brl(-orc.fixas)}</b></div>
           <div className="kv"><span>− Outras saídas<small>média conciliada (despesas e pró-labore){cfg.prolaboreSemana > 0 ? ` · pró-labore orçado ${brl(cfg.prolaboreSemana)}` : ""}</small></span><b>{brl(-orc.outras)}</b></div>
-          <div className="kv tot"><span>= Meta de geração de caixa</span><b>{brl(meta)}</b></div>
+          <div className="kv tot"><span>= Geração de caixa da semana<small>{meta < 0 ? "a semana consome caixa" : "meta da semana"}</small></span><b className={meta < 0 ? "ruim" : ""}>{brl(meta)}</b></div>
+          {saldoIniSemana != null && <div className="kv tot"><span>= Saldo final previsto (dom.)<small>saldo inicial + geração da semana</small></span><b className={saldoIniSemana + meta < 0 ? "ruim" : ""}>{brl(saldoIniSemana + meta)}</b></div>}
+          {cfg.caixaFisico != null && <div className="kv"><span>Caixa físico (espécie)<small>gaveta + cofre na abertura · não entra no banco, paga fornecedores em dinheiro</small></span><b>{brl(cfg.caixaFisico)}</b></div>}
           {g && Math.abs(orcAtual.meta - meta) >= 1 && <p className="cf-nota">Projeção atualizada: {brl(orcAtual.meta)} ({orcAtual.meta >= meta ? "+" : ""}{brl(orcAtual.meta - meta)} contra a meta). A diferença é analisada na Apuração semanal.</p>}
         </div>
       </div>

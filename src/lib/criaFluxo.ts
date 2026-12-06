@@ -15,7 +15,7 @@ export const CONFIG_PADRAO: ConfigFluxo = { abertura: null, saldoBanco: null, ca
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const soma = (l: number[]) => l.reduce((s, x) => s + x, 0);
 
-export type DiaFluxo = { data: string; entradas: number; saidas: number; liquido: number; acumulado: number; saldo: number; estimado: boolean };
+export type DiaFluxo = { data: string; saldoIni: number; entradas: number; saidas: number; titulos: number; fixas: number; outras: number; liquido: number; acumulado: number; saldo: number; estimado: boolean };
 export type Orcamento = { recebimentos: number; titulos: number; fixas: number; outras: number; meta: number };
 
 /** Dias da semana (segunda a domingo) a partir da previsão, com o acumulado de geração de caixa. */
@@ -25,7 +25,7 @@ export function diasDaSemana(dias: DiaPrevisao[], ini: string): DiaFluxo[] {
   return dias.filter((d) => d.data >= ini && d.data <= fim).map((d) => {
     const liquido = r2(d.entradas - d.saidas);
     ac = r2(ac + liquido);
-    return { data: d.data, entradas: d.entradas, saidas: d.saidas, liquido, acumulado: ac, saldo: d.saldo, estimado: d.estimado };
+    return { data: d.data, saldoIni: r2(d.saldo - liquido), entradas: d.entradas, saidas: d.saidas, titulos: d.boletos, fixas: d.fixas, outras: d.outras, liquido, acumulado: ac, saldo: d.saldo, estimado: d.estimado };
   });
 }
 
@@ -43,12 +43,13 @@ export function orcamentoGuardado(g: PrevistoGuardado): Orcamento {
 export type BoletoCritico = { fornecedor: string; valor: number; pagarEm: string };
 export type PontoCritico = {
   data: string; saldo: number; abaixoDaReserva: boolean; negativo: boolean;
-  sugestao: { fornecedor: string; valor: number; de: string; para: string; saldoDepois: number } | null;
+  /** Títulos a renegociar (maiores primeiro) até o menor saldo da semana chegar ao alvo (zero se negativo, senão a reserva). */
+  sugestao: { titulos: BoletoCritico[]; total: number; para: string; alvo: number; saldoDepois: number; basta: boolean } | null;
 };
 
 /**
- * Dia de menor saldo da semana. Se ficar abaixo da reserva mínima, sugere adiar o maior título
- * que vence até esse dia para a segunda seguinte (o saldo daquele dia sobe no valor do título).
+ * Dia de menor saldo da semana. Se ficar abaixo da reserva mínima, sugere adiar para a segunda seguinte
+ * os maiores títulos que vencem até esse dia, um a um, até o menor saldo da semana chegar ao alvo.
  */
 export function pontoCritico(semana: DiaFluxo[], reservaMin: number, abertos: BoletoCritico[], ini: string): PontoCritico | null {
   if (!semana.length) return null;
@@ -56,10 +57,19 @@ export function pontoCritico(semana: DiaFluxo[], reservaMin: number, abertos: Bo
   const abaixo = menor.saldo < reservaMin;
   let sugestao: PontoCritico["sugestao"] = null;
   if (abaixo) {
-    const proximaSeg = somarDias(ini, 7);
+    const para = somarDias(ini, 7);
+    const alvo = menor.saldo < 0 ? 0 : reservaMin;
     const candidatos = abertos.filter((b) => b.pagarEm >= semana[0].data && b.pagarEm <= menor.data).sort((a, b) => b.valor - a.valor);
-    const c = candidatos[0];
-    if (c) sugestao = { fornecedor: c.fornecedor, valor: c.valor, de: c.pagarEm, para: proximaSeg, saldoDepois: r2(menor.saldo + c.valor) };
+    const titulos: BoletoCritico[] = [];
+    const minimo = () => Math.min(...semana.map((d) => d.saldo + soma(titulos.filter((t) => t.pagarEm <= d.data).map((t) => t.valor))));
+    for (const c of candidatos) {
+      if (minimo() >= alvo || titulos.length >= 4) break;
+      titulos.push(c);
+    }
+    if (titulos.length) {
+      const depois = r2(minimo());
+      sugestao = { titulos, total: r2(soma(titulos.map((t) => t.valor))), para, alvo, saldoDepois: depois, basta: depois >= alvo };
+    }
   }
   return { data: menor.data, saldo: menor.saldo, abaixoDaReserva: abaixo, negativo: menor.saldo < 0, sugestao };
 }
@@ -105,4 +115,58 @@ export function simularRetirada(p: {
   if (novoMenor < reservaMin) return { tipo: "nao", titulo: "Não recomendado nesta semana.", itens };
   if (valor > meta) return { tipo: "atencao", titulo: "Cabe no saldo, mas passa da meta da semana.", itens };
   return { tipo: "sim", titulo: "Pode retirar.", itens };
+}
+
+/** Venda prevista num período: venda lançada nos dias com fechamento, média do mesmo dia da semana nos outros. */
+export function vendaPrevistaPeriodo(fechamentos: Fechamento[], de: string, ate: string, hoje: string): { total: number; lancada: number } {
+  const { media } = estimativaPorDiaDaSemana(fechamentos, hoje);
+  const real = new Map(fechamentos.filter((f) => f.vendaSistema > 0).map((f) => [f.data, f.vendaSistema]));
+  let total = 0, lancada = 0;
+  for (let d = de; d <= ate; d = somarDias(d, 1)) {
+    const v = real.get(d);
+    if (v != null) { total += v; lancada += v; } else if (d >= hoje || d >= somarDias(hoje, -1)) total += media[new Date(d + "T12:00:00Z").getUTCDay()];
+  }
+  return { total: r2(total), lancada: r2(lancada) };
+}
+
+export type SemanaPlano = {
+  ini: string; fim: string; dias: number; venda: number; lancada: number;
+  meta: number; prolabore: number; necessaria: number; teto: number;
+  alvo: number; prevista: number | null; saldoPrevisto: number | null; diferenca: number | null;
+};
+
+/**
+ * Plano do mês: divide a meta da política (pct × venda prevista) semana a semana, a partir da abertura.
+ * Meta = geração de caixa líquida (depois do pró-labore). Necessária = meta + pró-labore orçado.
+ * Saldo-alvo = saldo de abertura + metas acumuladas. Prevista = geração pela agenda (recebimentos − títulos − fixas − outras).
+ * Teto de compras = venda da semana anterior × 65% (regra do roteiro).
+ */
+export function planoDoMes(p: {
+  mes: string; inicio: string; saldoAbertura: number; pctMeta: number; prolaboreSemana: number;
+  fechamentos: Fechamento[]; hoje: string; dias: DiaPrevisao[];
+}): SemanaPlano[] {
+  const ultimo = somarDias(somarDias(p.mes + "-28", 4).slice(0, 7) + "-01", -1);
+  const fimPrev = p.dias.at(-1)?.data ?? "";
+  const out: SemanaPlano[] = [];
+  let alvo = p.saldoAbertura;
+  for (let ini = p.inicio; ini <= ultimo; ) {
+    const dow = (new Date(ini + "T12:00:00Z").getUTCDay() + 6) % 7;
+    const fim = [somarDias(ini, 6 - dow), ultimo].sort()[0];
+    const dias = Math.round((Date.parse(fim) - Date.parse(ini)) / 864e5) + 1;
+    const v = vendaPrevistaPeriodo(p.fechamentos, ini, fim, p.hoje);
+    const segIni = somarDias(ini, -dow);
+    const ant = vendaPrevistaPeriodo(p.fechamentos, somarDias(segIni, -7), somarDias(segIni, -1), p.hoje).total;
+    const meta = r2(v.total * p.pctMeta), prolabore = r2((p.prolaboreSemana * dias) / 7);
+    alvo = r2(alvo + meta);
+    const coberta = fimPrev >= fim && p.dias.some((d) => d.data <= ini);
+    let prevista: number | null = null, saldoPrevisto: number | null = null;
+    if (coberta) {
+      const ds = p.dias.filter((d) => d.data >= ini && d.data <= fim);
+      prevista = r2(soma(ds.map((d) => d.entradas - d.saidas)));
+      saldoPrevisto = ds.at(-1)?.saldo ?? null;
+    }
+    out.push({ ini, fim, dias, venda: v.total, lancada: v.lancada, meta, prolabore, necessaria: r2(meta + prolabore), teto: r2(ant * 0.65), alvo, prevista, saldoPrevisto, diferenca: saldoPrevisto == null ? null : r2(saldoPrevisto - alvo) });
+    ini = somarDias(fim, 1);
+  }
+  return out;
 }
