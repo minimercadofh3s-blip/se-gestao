@@ -30,6 +30,7 @@ create policy "gestor grava metas" on public.metas_mes for insert to authenticat
 create policy "gestor altera metas" on public.metas_mes for update to authenticated using (public.sou_gestor(loja_id)) with check (public.sou_gestor(loja_id));
 create policy "gestor apaga metas" on public.metas_mes for delete to authenticated using (public.sou_gestor(loja_id));
 revoke all on public.metas_mes from anon;
+grant select, insert, update, delete on public.metas_mes to authenticated;
 
 create table if not exists public.previsao_semana (
   loja_id     uuid not null references public.lojas(id) on delete cascade,
@@ -45,3 +46,4 @@ drop policy if exists "membro grava a previsão da semana" on public.previsao_se
 create policy "membro vê a previsão da semana" on public.previsao_semana for select to authenticated using (public.sou_membro(loja_id));
 create policy "membro grava a previsão da semana" on public.previsao_semana for insert to authenticated with check (public.sou_membro(loja_id));
 revoke all on public.previsao_semana from anon;
+grant select, insert on public.previsao_semana to authenticated;

@@ -5,7 +5,8 @@ import { supabaseServidor } from "./supabase/servidor";
 import type { Metas } from "./metas";
 import type { PrevistoGuardado } from "./capacidade";
 
-const semTabela = (msg: string) => /metas_mes|previsao_semana|does not exist|schema cache/i.test(msg);
+// Tabela que não existe ou sem permissão (o "grant" para os usuários do site): os dois pedem um passo no Supabase.
+const semTabela = (msg: string) => /does not exist|schema cache|permission denied/i.test(msg);
 
 export async function metasDoMes(lojaId: string, mes: string): Promise<{ metas: Metas | null; falta?: boolean }> {
   const supabase = await supabaseServidor();
