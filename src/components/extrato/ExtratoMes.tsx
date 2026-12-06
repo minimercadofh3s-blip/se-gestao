@@ -9,6 +9,29 @@ import { TrocarGrupo } from "./TrocarGrupo";
 
 const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 const PESSOAL = "Pró-labore e gastos pessoais";
+/** O que é cada grupo, em uma linha (o motivo de o dinheiro estar ali). */
+const MOTIVO: Record<string, string> = {
+  "Cartão débito (Cielo)": "vendas no débito · caem no dia útil seguinte",
+  "Cartão crédito (Cielo)": "vendas no crédito · caem em ~30 dias",
+  "Vale-alimentação": "Ticket, Pluxee, VR · caem em ~30 dias",
+  "Pix das vendas": "Pix recebido no caixa da loja",
+  "Depósito de dinheiro": "dinheiro da gaveta levado ao banco",
+  "Empréstimo recebido": "dinheiro emprestado · vai ter que voltar",
+  "Aporte ou transferência": "dinheiro seu colocado na loja",
+  "Devolução": "fornecedor devolvendo diferença",
+  "Rendimento": "juros da conta",
+  "Outra entrada": "sem explicação · responda acima",
+  "Boleto de fornecedor": "boletos pagos pela conta",
+  "Compra de mercadoria": "compras pagas no Pix",
+  "Despesa da loja": "contas, serviços, maquininha",
+  "Folha e encargos": "salários e adiantamentos",
+  "Impostos": "DAS e guias",
+  "Tarifas e juros": "cobranças do banco",
+  "Empréstimo": "pagamento de empréstimo",
+  "Pró-labore e gastos pessoais": "seu, não é da loja",
+  "Repasse (não é da loja)": "entrou e saiu, não é da loja",
+  "Não identificado": "sem explicação · responda acima",
+};
 const ORIGEM: Record<string, string> = { manual: "corrigido", regra: "respondido", planilha: "da planilha", auto: "automático", pergunta: "a responder" };
 
 export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; podeResponder: boolean; semana?: boolean }) {
@@ -65,6 +88,29 @@ export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; pod
       <Kpi icone="alert" rotulo="Para responder" valor={String(r.perguntas.length)} detalhe={r.perguntas.length ? brl(aResponder) + " sem explicação" : "tudo explicado"} cor={r.perguntas.length ? "y" : "g"} />
 
       <div className="card c12">
+        <div className="ch"><h2>Entradas × Saídas</h2><span className="sub2">{semana ? "da semana" : "do mês"} · lado a lado</span></div>
+        <div className="ex-t">
+          {(["e", "s"] as const).map((lado) => (
+            <div key={lado} className={"ex-tl " + (lado === "e" ? "ent" : "sai")}>
+              <div className="ex-tc"><span>{lado === "e" ? "Entradas" : "Saídas"}</span><b>{brl(lado === "e" ? r.totalEntradas : r.totalSaidas)}</b></div>
+              {lista(lado).map((g) => (
+                <div key={g.grupo} className={"ex-ti" + (g.grupo === "Não identificado" || g.grupo === "Outra entrada" ? " falta" : "") + (g.grupo === PESSOAL ? " pessoal" : "")}>
+                  <span>{g.grupo}<small>{MOTIVO[g.grupo] ?? ""}</small></span>
+                  <b>{brl(g.total)}</b>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="ex-tconta">
+          <span>Saldo inicial <b>{r.saldoInicial != null ? brl(r.saldoInicial) : "—"}</b></span>
+          <span>+ Entradas <b>{brl(r.totalEntradas)}</b></span>
+          <span>− Saídas <b>{brl(r.totalSaidas)}</b></span>
+          <span>= Saldo final <b>{r.saldoFinal != null ? brl(r.saldoFinal) : "—"}</b>{comSaldo.length === r.semanas.length && bateram.length === r.semanas.length ? " ✓ bateu com o extrato" : ""}</span>
+        </div>
+      </div>
+
+      <div className="card c12">
         <div className="ch"><h2>O que é cada um?</h2><span className="sub2">o site reconheceu sozinho o resto · a resposta vale para os próximos extratos</span></div>
         <div className="ex-corpo"><Perguntas perguntas={perguntas} podeResponder={podeResponder} /></div>
       </div>
@@ -89,7 +135,7 @@ export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; pod
       </div>
 
       <div className="card c6">
-        <div className="ch"><h2>Para onde foi o dinheiro</h2><span className="sub2">toque num grupo para ver os lançamentos · errado? troque na lista</span></div>
+        <div className="ch"><h2>Lançamentos das saídas</h2><span className="sub2">toque num grupo para ver · errado? troque na lista</span></div>
         <div className="ex-corpo">
         <div className="kv"><span>Saídas da loja</span><b>{brl(saidasLoja - pessoal)}</b></div>
         <div className="kv"><span>Pró-labore e gastos pessoais</span><b>{brl(pessoal)}</b></div>
@@ -99,7 +145,7 @@ export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; pod
       </div>
 
       <div className="card c6">
-        <div className="ch"><h2>De onde veio o dinheiro</h2><span className="sub2">venda (cartão, vale, Pix) e o que não é venda</span></div>
+        <div className="ch"><h2>Lançamentos das entradas</h2><span className="sub2">toque num grupo para ver · errado? troque na lista</span></div>
         <div className="ex-corpo">{tabela("e", r.totalEntradas)}</div>
       </div>
     </>
