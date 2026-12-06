@@ -35,7 +35,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
   const topo = (
     <div className="card c12">
       <div className="ch"><h2>Extrato do Itaú</h2><span className="sub2">toda segunda: no app do Itaú, Extrato › Exportar › OFX, e anexe aqui</span></div>
-      {ultimoDia && <p className="ex-ultimo">Extrato no site até <b>{ddmmaaaa(ultimoDia)}</b>. O próximo arquivo é de <b>{ddmmaaaa(somarDias(ultimoDia, 1))}</b> até ontem.</p>}
+      {ultimoDia && <p className="ex-ultimo">Extrato no site até <b>{ddmmaaaa(ultimoDia)}</b>. Exporte o próximo começando em <b>{ddmmaaaa(somarDias(ultimoDia, -2))}</b>: o Pix de sábado e domingo o Itaú só lança na segunda, e o que se repetir não entra duas vezes.</p>}
       <div className="ex-corpo">
       {ext.falta ? <p className="entrada-msg erro">Falta criar as tabelas do extrato no banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0017_extrato.sql e clique em Run.</p>
         : podeResponder ? <AnexarExtrato /> : <p className="hf-mute">O dono ou o gerente anexam o extrato.</p>}
