@@ -60,6 +60,8 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   const [salvando, setSalvando] = useState(false);
   const [fim, setFim] = useState<{ aviso: string; dif: number } | null>(null);
   const [lidos, setLidos] = useState<Record<string, CampoLido>>({});
+  // Checks do dono: cada valor lido pela foto que ele já bateu com a notinha.
+  const [conferidos, setConferidos] = useState<Record<string, boolean>>({});
   const [leitura, setLeitura] = useState<{ lendo: string; achou: string[]; avisos: string[]; sangriaFita: number | null } | null>(null);
   const [recado, setRecado] = useState("");
   const [recadoMsg, setRecadoMsg] = useState("");
@@ -99,6 +101,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
           return novo;
         });
         setLidos((l) => ({ ...l, ...r.campos }));
+        setConferidos((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !(k in r.campos))));
         setLeitura((l) => ({
           lendo: "", sangriaFita: r.sangriaFita ?? l?.sangriaFita ?? null,
           achou: [...new Set([...(l?.achou ?? []), ...r.achou])],
@@ -210,7 +213,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   function recomecar() {
     itens.forEach((i) => URL.revokeObjectURL(i.url));
     setItens([]); setAberto(null); setV({}); setSangrias([]); setErro(""); setFim(null); setData(dia ?? hoje);
-    setLidos({}); setLeitura(null); lidoBruto.current = []; setCopiado(""); setRecado(""); setRecadoMsg("");
+    setLidos({}); setConferidos({}); setLeitura(null); lidoBruto.current = []; setCopiado(""); setRecado(""); setRecadoMsg("");
   }
 
   if (fim) return (
@@ -225,12 +228,19 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   );
 
   const input = (k: string, rotulo: string, dica?: string) => {
-    const l = lidos[k];
+    const l = lidos[k], ok = !!conferidos[k];
     return (
-      <label key={k} className={"ff-campo" + (l ? " ff-lido-" + l.estado : "")}>
-        <span className="ff-rot">{rotulo}{l && <span className={"ff-tag " + l.estado}>{l.estado === "lido" ? "✓ lido" : "? confira"}</span>}</span>
+      <label key={k} className={"ff-campo" + (l ? " ff-lido-" + (ok ? "conferido" : l.estado) : "")}>
+        <span className="ff-rot">{rotulo}
+          {l && (
+            <button type="button" className={"ff-check " + (ok ? "ok" : l.estado)} aria-pressed={ok}
+              onClick={(e) => { e.preventDefault(); setConferidos((c) => ({ ...c, [k]: !c[k] })); }}>
+              {ok ? "☑ Conferido" : l.estado === "lido" ? "☐ Conferir" : "☐ Confira!"}
+            </button>
+          )}
+        </span>
         <input inputMode={k === "p_qtd" ? "numeric" : "decimal"} autoComplete="off" placeholder={k === "p_qtd" ? "0" : "0,00"} value={v[k] ?? ""}
-          onChange={(e) => { setV((x) => ({ ...x, [k]: e.target.value })); if (lidos[k]) setLidos(({ [k]: _fora, ...resto }) => resto); }} />
+          onChange={(e) => { setV((x) => ({ ...x, [k]: e.target.value })); if (lidos[k]) { setLidos(({ [k]: _fora, ...resto }) => resto); setConferidos(({ [k]: _c, ...resto }) => resto); } }} />
         {l?.nota && <small className="ff-nota">{l.nota}</small>}
         {dica && <small className="ff-nota">no papel: {dica}</small>}
       </label>
@@ -242,7 +252,9 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   const aberta = itens.find((i) => i.id === aberto);
   // Travas da leitura pela foto: campos ainda "? confira" e diferença grande com números lidos pelo celular.
   const nomeCampo = (k: string) => { const sec = SECOES.find((x) => x.campos.some(([j]) => j === k)); const cp = sec?.campos.find(([j]) => j === k); return cp ? `${cp[1]} (${sec!.titulo})` : k; };
-  const aConferir = Object.entries(lidos).filter(([k, l]) => l.estado === "confira" && v[k]?.trim()).map(([k]) => nomeCampo(k));
+  const aConferir = Object.entries(lidos).filter(([k, l]) => l.estado === "confira" && !conferidos[k] && v[k]?.trim()).map(([k]) => nomeCampo(k));
+  const daFoto = Object.keys(lidos).filter((k) => v[k]?.trim());
+  const jaConferidos = daFoto.filter((k) => conferidos[k]).length;
   const doCelular = Object.keys(lidos).filter((k) => v[k]?.trim());
   const difGrande = doCelular.length > 0 && c.venda > 0 && Math.abs(c.dif) >= 20;
 
@@ -266,7 +278,13 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
           {leitura?.lendo && <p className="ff-lendo"><span className="ff-gira" aria-hidden="true" />{leitura.lendo}</p>}
           {leitura && !leitura.lendo && (
             <div className="ff-leitura">
-              {leitura.achou.length > 0 && <p className="ff-ok">📷 Li: {leitura.achou.join(", ")}. Confira os campos marcados com “? confira” olhando a notinha.</p>}
+              {leitura.achou.length > 0 && <p className="ff-ok">📷 Li: {leitura.achou.join(", ")}. Bata cada valor com a notinha e toque em “☐” para dar o check.</p>}
+              {daFoto.length > 0 && (
+                <p className={"ff-progresso" + (jaConferidos === daFoto.length ? " tudo" : "")}>
+                  {jaConferidos === daFoto.length ? "☑ Tudo conferido!" : `☑ Conferidos ${jaConferidos} de ${daFoto.length}`}
+                  <span><i style={{ width: `${(100 * jaConferidos) / daFoto.length}%` }} /></span>
+                </p>
+              )}
               {leitura.avisos.map((a) => <p key={a} className="ff-alerta">{a}</p>)}
               {lidoBruto.current.length > 0 && (
                 <>
@@ -355,7 +373,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
               {difGrande && (
                 <div className="ff-trava">
                   <b>⚠ Diferença grande: {brl(Math.abs(c.dif))} {c.dif > 0 ? "de sobra" : "de falta"}.</b> Pode ser um número que o celular leu errado.
-                  Antes de salvar, olhe na notinha {aConferir.length ? <>primeiro: <b>{aConferir.join(", ")}</b>; depois </> : ""}os campos com “✓ lido” das máquinas.
+                  Antes de salvar, olhe na notinha {aConferir.length ? <>primeiro: <b>{aConferir.join(", ")}</b>; depois </> : ""}os valores que ainda estão sem ☑.
                 </div>
               )}
               {!difGrande && aConferir.length > 0 && <div className="ff-trava">Falta conferir na notinha: <b>{aConferir.join(", ")}</b>.</div>}
