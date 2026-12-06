@@ -21,11 +21,15 @@ export function montarHoraHora({ hoje, hora, inicio, dias }: { hoje: string; hor
   // Compara só até a última hora que já chegou (a hora em andamento pode ainda não estar na planilha).
   const ultima = dHoje ? dHoje.horas.reduce((u, v, i) => (v > 0 ? i : u), -1) : -1;
   const corte = ultima >= 0 ? Math.min(ate, ultima) : ate;
-  const vendido = acum(dHoje, corte), antMesmoHorario = acum(ant, corte);
+  // A rotina da loja grava às hh:10, então a última hora que chegou tem só ~10 minutos de venda.
+  // Nos outros dias usamos o mesmo pedaço dessa hora, para a comparação ser justa.
+  const parcial = ultima >= 0 && ultima === corte && hora - inicio <= corte + 1 ? 10 / 60 : 1;
+  const acumRef = (d: VendaHora | undefined) => (d ? acum(d, corte - 1) + (d.horas[corte] ?? 0) * parcial : 0);
+  const vendido = acum(dHoje, corte), antMesmoHorario = acumRef(ant);
 
   // Parte do dia que costuma estar vendida até esta hora (últimos 4 mesmos dias da semana).
   const iguais = [7, 14, 21, 28].map((k) => de.get(somarDias(hoje, -k))).filter((d): d is VendaHora => !!d && d.total > 0);
-  const partes = iguais.map((d) => acum(d, corte) / d.total).filter((p) => p > 0);
+  const partes = iguais.map((d) => acumRef(d) / d.total).filter((p) => p > 0);
   const parte = partes.length ? soma(partes) / partes.length : null;
   const previsao = parte && vendido && parte < 0.98 ? vendido / parte : null;
 
