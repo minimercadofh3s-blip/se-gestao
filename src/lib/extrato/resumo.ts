@@ -103,7 +103,7 @@ export function conciliacaoDoExtrato(r: ResumoExtrato): Conciliacao {
     entradas: {
       cartoes: r2(tot("Cartão débito (Cielo)", E) + tot("Cartão crédito (Cielo)", E)), vale: tot("Vale-alimentação", E), pix: tot("Pix das vendas", E),
       deposito: r2(tot("Depósito de dinheiro", E) - repasse),
-      outros: r2(tot("Aporte ou transferência", E) + tot("Devolução", E) + tot("Rendimento", E) + tot("Outra entrada", E)),
+      outros: r2(tot("Empréstimo recebido", E) + tot("Aporte ou transferência", E) + tot("Devolução", E) + tot("Rendimento", E) + tot("Outra entrada", E)),
       total: r2(r.totalEntradas - repasse), semanas: r.semanas.length,
     },
   };

@@ -4,8 +4,12 @@
 // Nenhum nome de pessoa fica no código: o que é de cada um vem das respostas guardadas no banco de dados ou das planilhas.
 import { normal } from "../planilhas/lerCompras";
 
-export const ENTRADAS = ["Cartão débito (Cielo)", "Cartão crédito (Cielo)", "Vale-alimentação", "Pix das vendas", "Depósito de dinheiro", "Aporte ou transferência", "Devolução", "Rendimento", "Outra entrada"] as const;
+export const ENTRADAS = ["Cartão débito (Cielo)", "Cartão crédito (Cielo)", "Vale-alimentação", "Pix das vendas", "Depósito de dinheiro", "Empréstimo recebido", "Aporte ou transferência", "Devolução", "Rendimento", "Outra entrada"] as const;
 export const SAIDAS = ["Boleto de fornecedor", "Compra de mercadoria", "Despesa da loja", "Folha e encargos", "Impostos", "Tarifas e juros", "Empréstimo", "Pró-labore e gastos pessoais", "Repasse (não é da loja)", "Não identificado"] as const;
+
+/** Nome guardado para a resposta: entradas levam "+" na frente, para o mesmo nome poder ter uma resposta de entrada e outra de saída
+ * (ex.: o empréstimo que entra e a devolução que sai). */
+export const nomeDaRegra = (nome: string, grupo: string) => ((ENTRADAS as readonly string[]).includes(grupo) ? "+" + nome : nome);
 export type Grupo = (typeof ENTRADAS)[number] | (typeof SAIDAS)[number];
 export type Origem = "manual" | "regra" | "planilha" | "auto" | "pergunta";
 export type Classificado = { grupo: Grupo; origem: Origem; nome: string };

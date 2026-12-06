@@ -2,7 +2,7 @@
 // Banco › Conciliação: anexar o extrato OFX do Itaú e responder o que cada saída é.
 import { revalidatePath } from "next/cache";
 import { lojaAtual } from "@/lib/dados";
-import { ENTRADAS, SAIDAS, nomeDo } from "@/lib/extrato/classificar";
+import { ENTRADAS, SAIDAS, nomeDaRegra, nomeDo } from "@/lib/extrato/classificar";
 import { lerOfx } from "@/lib/extrato/ofx";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 
@@ -56,7 +56,12 @@ export async function responderNome(descricao: string, grupo: string): Promise<R
   const nome = nomeDo(descricao);
   if (nome.length < 3) return { ok: false, erro: "Este lançamento não tem nome para lembrar." };
   const supabase = await supabaseServidor();
-  const { error } = await supabase.from("extrato_regras").upsert({ loja_id: sessao.loja.id, nome, grupo, por: sessao.email, atualizado: new Date().toISOString() }, { onConflict: "loja_id,nome" });
+  // Resposta antiga de entrada guardada sem o "+": passa para o nome com "+" antes de a resposta de saída ocupar o lugar dela.
+  if (!(ENTRADAS as readonly string[]).includes(grupo)) {
+    const { data: velha } = await supabase.from("extrato_regras").select("grupo").eq("loja_id", sessao.loja.id).eq("nome", nome).maybeSingle();
+    if (velha && (ENTRADAS as readonly string[]).includes(velha.grupo)) await supabase.from("extrato_regras").upsert({ loja_id: sessao.loja.id, nome: "+" + nome, grupo: velha.grupo, por: sessao.email, atualizado: new Date().toISOString() }, { onConflict: "loja_id,nome" });
+  }
+  const { error } = await supabase.from("extrato_regras").upsert({ loja_id: sessao.loja.id, nome: nomeDaRegra(nome, grupo), grupo, por: sessao.email, atualizado: new Date().toISOString() }, { onConflict: "loja_id,nome" });
   if (error) return { ok: false, erro: /extrato_regras/.test(error.message) ? FALTA : "Não foi possível salvar: " + error.message };
   revalidatePath("/", "layout");
   return { ok: true };
