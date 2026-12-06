@@ -37,7 +37,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   if (ini > maxIni) ini = maxIni;
   const fim = somarDias(ini, 6), mes = hoje.slice(0, 7);
 
-  const [{ cfg, falta }, prev, guardadas, fech, boletos, dre] = await Promise.all([
+  const [{ cfg, falta, erro }, prev, guardadas, fech, boletos, dre] = await Promise.all([
     configDaLoja(loja.id),
     seguro(previsaoDaLoja(loja, hoje, 14), null),
     seguro(previsoesGuardadas(loja.id, ini), new Map()),
@@ -54,7 +54,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
     </div>
   );
   const aviso = falta ? (
-    <div className="card c12 aviso-banco"><b>Falta um passo para salvar os parâmetros</b><p>As tabelas do Cria Fluxo ainda não existem no banco de dados. <b>Como resolver:</b> no Supabase, abra <b>SQL Editor</b>, cole o conteúdo do arquivo <code>supabase/migrations/0016_cria_fluxo.sql</code> e clique em <b>Run</b>. Depois recarregue esta página. Enquanto isso, a meta usa os parâmetros padrão (5% da venda, reserva mínima de R$ 7.000).</p></div>
+    <div className="card c12 aviso-banco"><b>Falta um passo para salvar os parâmetros</b><p>As tabelas do Cria Fluxo ainda não existem no banco de dados. <b>Como resolver:</b> no Supabase, abra <b>SQL Editor</b>, cole o conteúdo do arquivo <code>supabase/migrations/0016_cria_fluxo.sql</code> e clique em <b>Run</b>. Depois recarregue esta página. Enquanto isso, a meta usa os parâmetros padrão (5% da venda, reserva mínima de R$ 7.000).</p>{erro && <p style={{ fontSize: 12, color: "var(--mute)" }}>Mensagem do banco: {erro}</p>}</div>
   ) : null;
 
   if (!prev) {

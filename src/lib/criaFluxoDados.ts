@@ -6,14 +6,14 @@ import { CONFIG_PADRAO, type ConfigFluxo } from "./criaFluxo";
 
 const semTabela = (msg: string) => /cria_fluxo_config|does not exist|schema cache/i.test(msg);
 
-export async function configDaLoja(lojaId: string): Promise<{ cfg: ConfigFluxo; salvo: boolean; falta: boolean }> {
+export async function configDaLoja(lojaId: string): Promise<{ cfg: ConfigFluxo; salvo: boolean; falta: boolean; erro?: string }> {
   const supabase = await supabaseServidor();
   const { data, error } = await supabase
     .from("cria_fluxo_config")
     .select("abertura, saldo_banco, caixa_fisico, pct_meta, prolabore_semana, reserva_min, reserva_seg")
     .eq("loja_id", lojaId)
     .maybeSingle();
-  if (error) return { cfg: CONFIG_PADRAO, salvo: false, falta: semTabela(error.message) };
+  if (error) return { cfg: CONFIG_PADRAO, salvo: false, falta: semTabela(error.message), erro: error.message };
   if (!data) return { cfg: CONFIG_PADRAO, salvo: false, falta: false };
   const n = (v: unknown) => (v == null ? null : Number(v));
   return {
