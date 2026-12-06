@@ -170,3 +170,14 @@ export function planoDoMes(p: {
   }
   return out;
 }
+
+/** Semana (segunda a domingo) do fluxo de caixa diário, no formato usado pelo gráfico, ponto crítico e simulador. */
+export function semanaDoCaixa(dias: { data: string; bancoIni: number; especieIni: number; entradas: number; aPagar: number; titulos: number; roteiro: number; despesas: number; folha: number; resta: number; estimado: boolean }[], ini: string): DiaFluxo[] {
+  const fim = somarDias(ini, 6);
+  let ac = 0;
+  return dias.filter((d) => d.data >= ini && d.data <= fim).map((d) => {
+    const liquido = r2(d.entradas - d.aPagar);
+    ac = r2(ac + liquido);
+    return { data: d.data, saldoIni: r2(d.bancoIni + d.especieIni), entradas: d.entradas, saidas: d.aPagar, titulos: d.titulos, fixas: d.roteiro, outras: r2(d.despesas + d.folha), liquido, acumulado: ac, saldo: d.resta, estimado: d.estimado };
+  });
+}

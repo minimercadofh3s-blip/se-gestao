@@ -4,11 +4,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CardTopo, Prog } from "@/components/ui";
 import { planoDoMes } from "@/lib/criaFluxo";
-import { configDaLoja } from "@/lib/criaFluxoDados";
+import { configDaLoja, fluxoDaLoja } from "@/lib/criaFluxoDados";
 import { fechamentosDaLoja, lojaAtual } from "@/lib/dados";
 import { ddmm, ddmmaaaa, hojeISO, somarDias } from "@/lib/datas";
 import { brl, pc } from "@/lib/formato";
-import { previsaoDaLoja } from "@/lib/previsaoLoja";
+import type { DiaPrevisao } from "@/lib/previsao";
 
 const seguro = <T,>(p: Promise<T>, padrao: T) => p.catch(() => padrao);
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -22,11 +22,15 @@ export default async function PlanoDoMes() {
   const ultimo = somarDias(somarDias(mes + "-28", 4).slice(0, 7) + "-01", -1);
   const diasAteFim = Math.round((Date.parse(ultimo) - Date.parse(hoje)) / 864e5);
 
-  const [{ cfg }, prev, fech] = await Promise.all([
-    configDaLoja(loja.id),
-    seguro(previsaoDaLoja(loja, hoje, Math.max(14, diasAteFim)), null),
+  const { cfg } = await configDaLoja(loja.id);
+  const [fc, fech] = await Promise.all([
+    seguro(fluxoDaLoja(loja, cfg, hoje, somarDias(hoje, Math.max(14, diasAteFim))), null),
     seguro(fechamentosDaLoja(loja.id, somarDias(hoje, -60), hoje), []),
   ]);
+  // O plano usa o fluxo do Cria Fluxo (débito + Pix + dinheiro; banco + espécie).
+  const diasFluxo = (fc?.dias ?? []).map((d) => ({ data: d.data, entradas: d.entradas, saidas: d.aPagar, saldo: d.resta, estimado: d.estimado }) as DiaPrevisao);
+  const prev = fc ? { saldo: { data: fc.saldoEm, saldo: fc.saldoBanco + fc.especie }, dias: diasFluxo } : null;
+  const antecipacaoMes = (fc?.dias ?? []).filter((d) => d.data.startsWith(mes)).reduce((s, d) => s + d.antecipar, 0);
 
   if (!cfg.abertura || cfg.saldoBanco == null) {
     return (
@@ -38,7 +42,7 @@ export default async function PlanoDoMes() {
   }
 
   const inicio = cfg.abertura.startsWith(mes) ? somarDias(cfg.abertura, 1) : hoje;
-  const saldoIni = cfg.abertura.startsWith(mes) ? cfg.saldoBanco : prev?.saldo.saldo ?? cfg.saldoBanco;
+  const saldoIni = cfg.abertura.startsWith(mes) ? cfg.saldoBanco + (cfg.caixaFisico ?? 0) : prev?.saldo.saldo ?? cfg.saldoBanco;
   const semanas = planoDoMes({ mes, inicio, saldoAbertura: saldoIni, pctMeta: cfg.pctMeta, prolaboreSemana: cfg.prolaboreSemana, fechamentos: fech, hoje, dias: prev?.dias ?? [] });
   const metaTotal = semanas.reduce((s, w) => s + w.meta, 0);
   const proTotal = semanas.reduce((s, w) => s + w.prolabore, 0);
@@ -70,7 +74,7 @@ export default async function PlanoDoMes() {
         <div className="mini">
           <div><small>Saldo-alvo {ddmm(ultimo)}</small><b>{brl(alvoFim)}</b></div>
           <div><small>Previsto pela agenda</small><b>{prevFim == null ? "—" : brl(prevFim)}</b></div>
-          <div><small>Pró-labore orçado</small><b>{brl(proTotal)}</b></div>
+          <div><small>Antecipação prevista</small><b>{brl(antecipacaoMes)}</b></div>
         </div>
       </div>
 
@@ -107,13 +111,13 @@ export default async function PlanoDoMes() {
             );
           })}
         </div>
-        <p className="cf-nota" style={{ padding: "0 20px 16px", margin: 0 }}>Saldo-alvo = saldo de abertura ({brl(saldoIni)} em {ddmmaaaa(cfg.abertura)}) + metas acumuladas. &quot;Previsto pela agenda&quot; é o saldo do banco projetado com as vendas previstas, os títulos lançados, as compras fixas e a média das outras saídas.</p>
+        <p className="cf-nota" style={{ padding: "0 20px 16px", margin: 0 }}>Saldo-alvo = banco + espécie na abertura ({brl(saldoIni)} em {ddmmaaaa(cfg.abertura)}) + metas acumuladas. &quot;Previsto pela agenda&quot; é banco + espécie projetados com débito, Pix e dinheiro das vendas, os títulos lançados, as compras do roteiro, a folha (dias 15 e 30), o 13º e a média das despesas. Crédito e vale não entram (antecipação). Pró-labore orçado no período: {brl(proTotal)}.</p>
       </div>
 
       <div className="c6 card">
         <CardTopo titulo="Reserva de caixa"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>alvo: {brl(cfg.reservaSeg)}</span></CardTopo>
         <div className="cb">
-          <div className="kv"><span>Saldo no banco agora<small>{prev ? `informado em ${ddmm(prev.saldo.data)}` : "abertura"}</small></span><b>{brl(saldoAgora)}</b></div>
+          <div className="kv"><span>Banco + espécie agora<small>{prev ? `saldo informado em ${ddmm(prev.saldo.data)}` : "abertura"}</small></span><b>{brl(saldoAgora)}</b></div>
           <Prog pct={(saldoAgora / cfg.reservaSeg) * 100} style={{ margin: "10px 0 6px" }} />
           <div className="kv"><span>Reserva mínima ({brl(cfg.reservaMin)})</span><b>{ateMin == null ? "—" : ateMin === 0 ? "alcançada" : `~${ateMin} semana${ateMin > 1 ? "s" : ""}`}</b></div>
           <div className="kv"><span>Reserva de segurança ({brl(cfg.reservaSeg)})</span><b>{ateSeg == null ? "—" : ateSeg === 0 ? "alcançada" : `~${ateSeg} semanas`}</b></div>

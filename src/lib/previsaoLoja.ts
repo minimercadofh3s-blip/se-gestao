@@ -9,18 +9,8 @@ import { fixasAEntrar, roteirosDaLoja } from "@/lib/planilhas/teto";
 
 export type PrevisaoLoja = { saldo: Saldo; ate: string; dias: DiaPrevisao[]; outras: number; baseOutras: string; fixas: { data: string; valor: number }[] };
 
-export async function previsaoDaLoja(loja: Loja, hoje: string, diasAFrente = 10): Promise<PrevisaoLoja | null> {
-  const saldo = await saldoAtual(loja.id);
-  if (!saldo) return null;
-  const ate = somarDias(hoje, diasAFrente);
-  const [fech, boletos, conc, rot] = await Promise.all([
-    fechamentosDaLoja(loja.id, somarDias(saldo.data, -45), hoje),
-    boletosDaLoja(loja.id, somarDias(saldo.data, 1), ate),
-    conciliacoesDaLoja(loja.cnpj),
-    roteirosDaLoja(loja.cnpj, hoje),
-  ]);
-
-  // Outras saídas por dia útil: média das semanas já conciliadas (despesas, compras fora da planilha, pró-labore).
+/** Outras saídas por dia útil: média das semanas já conciliadas (despesas, compras fora da planilha, pró-labore, folha). */
+export function outrasDaConciliacao(conc: Awaited<ReturnType<typeof conciliacoesDaLoja>>): { outras: number; baseOutras: string } {
   const ult = conc?.lista.at(-1);
   let outras = 0, baseOutras = "sem conciliação ligada";
   if (ult) {
@@ -32,6 +22,21 @@ export async function previsaoDaLoja(loja: Loja, hoje: string, diasAFrente = 10)
     outras = uteis ? saidasForaDosBoletos(ult) / uteis : 0;
     baseOutras = `média da conciliação até ${ddmm(fim)} (${uteis} dias úteis)`;
   }
+  return { outras, baseOutras };
+}
+
+export async function previsaoDaLoja(loja: Loja, hoje: string, diasAFrente = 10): Promise<PrevisaoLoja | null> {
+  const saldo = await saldoAtual(loja.id);
+  if (!saldo) return null;
+  const ate = somarDias(hoje, diasAFrente);
+  const [fech, boletos, conc, rot] = await Promise.all([
+    fechamentosDaLoja(loja.id, somarDias(saldo.data, -45), hoje),
+    boletosDaLoja(loja.id, somarDias(saldo.data, 1), ate),
+    conciliacoesDaLoja(loja.cnpj),
+    roteirosDaLoja(loja.cnpj, hoje),
+  ]);
+
+  const { outras, baseOutras } = outrasDaConciliacao(conc);
   const fixas = rot ? fixasAEntrar(rot.roteiros, hoje).filter((f) => f.data > saldo.data && f.data <= ate) : [];
   const dias = preverSaldo({ saldo: saldo.saldo, saldoEm: saldo.data, ate, hoje, fechamentos: fech, boletos, outrasPorDiaUtil: outras, fixasAEntrar: fixas });
   return { saldo, ate, dias, outras, baseOutras, fixas };
