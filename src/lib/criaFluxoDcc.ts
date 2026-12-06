@@ -1,0 +1,224 @@
+// Cria Fluxo › DCC (Demonstração de Construção do Caixa).
+// Parte do que a venda GEROU (fechamento de caixa, por forma de pagamento), tira o que foi PAGO de fato
+// (conciliação do Itaú + compras pagas com dinheiro da gaveta) e chega no caixa que DEVIA ter se formado.
+// Compara com o que se formou no banco (a DFC) e rastreia a diferença forma por forma: o que devia chegar, o que chegou, o que faltou.
+import type { ConfigFluxo } from "./criaFluxo";
+import type { Boleto } from "./dados";
+import type { Fechamento } from "./fluxo";
+import type { Conciliacao } from "./planilhas/lerConciliacao";
+import type { Dre, LinhaDre } from "./planilhas/lerDre";
+import { normal } from "./planilhas/lerCompras";
+
+const ABREV: Record<string, string> = { JAN: "01", FEV: "02", MAR: "03", ABR: "04", MAI: "05", JUN: "06", JUL: "07", AGO: "08", SET: "09", OUT: "10", NOV: "11", DEZ: "12" };
+/** "Nov/26" → "2026-11". */
+export function mesDaDre(rotulo: string): string | null {
+  const m = /^([A-Za-zç]{3})\/(\d{2})$/.exec(rotulo.trim());
+  const mm = m ? ABREV[normal(m[1])] : undefined;
+  return m && mm ? `20${m[2]}-${mm}` : null;
+}
+
+export type Tipo = "ok" | "atencao" | "ruim";
+export type LinhaRastreio = { nome: string; prazo: string; devia: number; chegou: number | null; faltou: number | null; tipo: Tipo; explica: string };
+export type Dcc = {
+  mes: string;
+  dias: number;
+  temBanco: boolean;
+  /** 1. Quanto a venda gerou. */
+  gerado: { debito: number; pix: number; dinheiro: number; sangria: number; credito: number; vale: number; convenio: number; bruto: number; taxas: number; liquido: number };
+  /** 2. Quanto foi pago de fato (null = sem conciliação do banco). */
+  pago: {
+    boletos: number | null; comprasPix: number | null; comprasNaoLancadas: number | null; fornDinheiro: number; fornSangria: number;
+    despesas: number | null; naoIdentificado: number | null; operacao: number | null; retiradas: number | null; total: number | null;
+  };
+  /** 3. Quanto devia ter sobrado. */
+  devia: number | null;
+  /** 4. Quanto sobrou (DFC do Itaú). */
+  banco: { inicial: number; final: number; entradas: number; saidas: number; formou: number } | null;
+  /** 5. A diferença e onde ela está. */
+  escapou: number | null;
+  rastreio: LinhaRastreio[];
+  dre: { venda: number; lucro: number; retiradas: number; taxas: number; financeiro: number };
+  conversao: number | null;
+  taxaEfetiva: number;
+  retiradas: { banco: number | null; dre: number; limite: number };
+  cartaoEmpresa: number;
+  quebraCaixa: number;
+  obs: string[];
+  pendencias: { item: string; valor: number }[];
+  veredito: { tipo: Tipo; texto: string }[];
+};
+
+const linhaQue = (linhas: LinhaDre[], comeco: string) => linhas.find((l) => normal(l.conta).startsWith(normal(comeco)));
+const val = (l: LinhaDre | undefined, i: number) => l?.valores[i]?.n ?? 0;
+const ultimoDia = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+const moeda = (v: number) => "R$ " + Math.round(v).toLocaleString("pt-BR");
+const pct = (v: number) => (v * 100).toFixed(1).replace(".", ",") + "%";
+const NOME_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** Saídas do banco por grupo da conciliação. */
+function saidasDoBanco(c: Conciliacao) {
+  const s = { boletos: 0, comprasPix: 0, comprasNaoLancadas: 0, despesas: 0, retiradas: 0, naoIdentificado: 0 };
+  for (const g of c.grupos) {
+    const n = normal(g.grupo);
+    if (n.startsWith("BOLETOS")) s.boletos += g.total;
+    else if (n.includes("NAO LANCADA")) s.comprasNaoLancadas += g.total;
+    else if (n.includes("LANCADA EM COMPRAS")) s.comprasPix += g.total;
+    else if (n.includes("DESPESA")) s.despesas += g.total;
+    else if (n.includes("PRO-LABORE") || n.includes("RETIRADA")) s.retiradas += g.total;
+    else s.naoIdentificado += g.total;
+  }
+  return s;
+}
+
+/** A DCC de um mês. */
+export function dccDoMes(p: {
+  mes: string; dre: { venda: number; lucro: number; retiradas: number; taxas: number; financeiro: number };
+  fechamentos: Fechamento[]; boletos: Boleto[]; conciliacao?: Conciliacao; cfg: ConfigFluxo;
+}): Dcc {
+  const { mes, dre, cfg } = p;
+  const dias = ultimoDia(mes);
+  const f = p.fechamentos.filter((x) => x.data.startsWith(mes));
+  const s = (k: (x: Fechamento) => number) => f.reduce((a, x) => a + k(x), 0);
+  const debito = s((x) => x.debito), pix = s((x) => x.pix), dinheiro = s((x) => x.dinheiro), sangria = s((x) => x.sangria);
+  const credito = s((x) => x.credito), vale = s((x) => x.alimentacao), convenio = s((x) => x.convenio);
+  const quebraCaixa = s((x) => x.dinheiro + x.debito + x.credito + x.alimentacao + x.convenio + x.pix - x.vendaSistema + x.sangria);
+  const bruto = debito + pix + dinheiro + sangria + credito + vale;
+  const taxas = dre.taxas;
+  const liquido = bruto - taxas;
+  // Taxa das maquininhas repartida entre débito, crédito e pix pelo volume (é o que a DRE junta em "Taxas de cartão e PIX").
+  const baseTaxa = debito + credito + pix || 1;
+  const liq = (v: number) => v - taxas * (v / baseTaxa);
+
+  // Compras pagas fora do banco (planilha de Compras): dinheiro da gaveta, sangria, cartão de crédito da empresa.
+  let fornDinheiro = 0, fornSangria = 0, cartaoEmpresa = 0;
+  for (const b of p.boletos) {
+    if (!b.pago || !b.pagarEm.startsWith(mes)) continue;
+    const forma = normal(b.forma);
+    if (forma.includes("SANGRIA")) fornSangria += b.valor;
+    else if (forma.includes("DINHEIRO") || forma.includes("A VISTA")) fornDinheiro += b.valor;
+    else if (forma.includes("CARTAO")) cartaoEmpresa += b.valor;
+  }
+
+  const c = p.conciliacao;
+  const sem = c?.semanas.filter((x) => x.saldoInicial != null && x.saldoFinal != null) ?? [];
+  const temBanco = !!c && sem.length > 0;
+  const sb = temBanco ? saidasDoBanco(c!) : null;
+  const banco = temBanco
+    ? (() => {
+        const inicial = sem[0].saldoInicial!, final = sem.at(-1)!.saldoFinal!;
+        return { inicial, final, entradas: sem.reduce((a, x) => a + (x.entradas ?? 0), 0), saidas: sem.reduce((a, x) => a + (x.saidas ?? 0), 0), formou: final - inicial };
+      })()
+    : null;
+  const operacao = sb ? sb.boletos + sb.comprasPix + sb.comprasNaoLancadas + fornDinheiro + fornSangria + sb.despesas + sb.naoIdentificado : null;
+  const total = sb && operacao != null ? operacao + sb.retiradas : null;
+  const devia = total != null ? liquido - total : null;
+  const escapou = devia != null && banco ? devia - banco.formou : null;
+  const e = c?.entradas;
+
+  // Rastreio forma por forma.
+  const rastreio: LinhaRastreio[] = [];
+  const debLiq = liq(debito), creLiq = liq(credito), pixLiq = liq(pix);
+  const gaveta = dinheiro + sangria;
+  if (temBanco && e) {
+    const chegouDeb = Math.min(e.cartoes, debLiq), chegouCre = e.cartoes - chegouDeb;
+    rastreio.push({
+      nome: "Crédito", prazo: "Cielo, D+30", devia: creLiq, chegou: chegouCre, faltou: creLiq - chegouCre, tipo: "ruim",
+      explica: `A Cielo depositou ${moeda(e.cartoes)} no mês somando débito e crédito. Isso ${e.cartoes < debLiq ? "não cobre nem o débito" : "cobre o débito e sobra pouco"}: o crédito não está chegando ao Itaú. Sem saber para onde ele vai, é dinheiro que existiu e não virou caixa.`,
+    });
+    rastreio.push({
+      nome: "Débito", prazo: "Cielo, D+1 útil", devia: debLiq, chegou: chegouDeb, faltou: debLiq - chegouDeb, tipo: "atencao",
+      explica: "Parte pode ser o débito do último dia do mês, que cai no mês seguinte. O resto é repasse a menor da Cielo ou débito que caiu em outra conta.",
+    });
+    rastreio.push({
+      nome: "Vale-alimentação", prazo: "Ticket, Pluxee, VR, ≈D+30", devia: vale, chegou: e.vale, faltou: vale - e.vale, tipo: "atencao",
+      explica: "Cada operadora paga num prazo e cobra a sua taxa. Diferença grande indica vale retido ou pago em outra conta.",
+    });
+    rastreio.push({
+      nome: "Pix", prazo: "na hora", devia: pixLiq, chegou: e.pix, faltou: pixLiq - e.pix, tipo: "atencao",
+      explica: "Pix cai na hora. Se falta, houve pix das vendas recebido em outra chave ou conta.",
+    });
+    const destino = fornDinheiro + fornSangria + e.deposito;
+    rastreio.push({
+      nome: "Dinheiro da gaveta", prazo: "paga compras ou é depositado", devia: gaveta, chegou: destino, faltou: gaveta - destino, tipo: gaveta - destino > 0 ? "ruim" : "ok",
+      explica: `Entraram ${moeda(gaveta)} na gaveta (${moeda(dinheiro)} conferidos + ${moeda(sangria)} de sangria). Saíram ${moeda(fornDinheiro)} em compras pagas em dinheiro, ${moeda(fornSangria)} em compras pagas na sangria e ${moeda(e.deposito)} depositados no Itaú.` +
+        (gaveta - destino < 0 ? " Saiu mais do que entrou: usou sobra da gaveta do mês anterior." : gaveta - destino > 0 ? " O que sobra sem destino devia estar na gaveta. Se não está, saiu sem registro." : ""),
+    });
+    if (e.outros) rastreio.push({
+      nome: "Entradas que não são venda", prazo: "devoluções, rendimento", devia: 0, chegou: e.outros, faltou: -e.outros, tipo: "ok",
+      explica: "Dinheiro que entrou no banco sem ser venda: reduz a diferença.",
+    });
+    const soma = rastreio.reduce((a, r) => a + (r.faltou ?? 0), 0);
+    if (escapou != null && Math.abs(escapou - soma) >= 1) rastreio.push({
+      nome: "Ajuste de conferência", prazo: "", devia: 0, chegou: null, faltou: escapou - soma, tipo: "atencao",
+      explica: "Diferença entre o resumo da conciliação e as abas das semanas.",
+    });
+    for (const r of rastreio) if (r.faltou != null && r.faltou <= 0 && r.tipo !== "ok") r.tipo = "ok";
+    rastreio.sort((a, b) => (b.faltou ?? 0) - (a.faltou ?? 0));
+  } else {
+    rastreio.push({
+      nome: "Dinheiro da gaveta", prazo: "paga compras ou é depositado", devia: gaveta, chegou: fornDinheiro + fornSangria, faltou: gaveta - fornDinheiro - fornSangria, tipo: "atencao",
+      explica: `Entraram ${moeda(gaveta)} na gaveta e ${moeda(fornDinheiro + fornSangria)} pagaram compras. O resto devia ter sido depositado ou estar na gaveta. Sem a conciliação do banco, não dá para confirmar.`,
+    });
+  }
+
+  // Veredito: os motivos do caixa não ter se formado, do maior para o menor.
+  const veredito: Dcc["veredito"] = [];
+  const nm = NOME_MES[Number(mes.slice(5, 7)) - 1];
+  if (escapou != null && banco) {
+    veredito.push(escapou > 0
+      ? { tipo: "ruim", texto: `Em ${nm}, a venda gerou ${moeda(liquido)} já sem as taxas, foram pagos ${moeda(total!)}, e devia ter sobrado ${moeda(devia!)}. O banco cresceu ${moeda(banco.formou)}. Faltou formar ${moeda(escapou)} de caixa.` }
+      : { tipo: "ok", texto: `Em ${nm}, o caixa formado (${moeda(banco.formou)}) cobriu o que devia ter sobrado (${moeda(devia!)}).` });
+    const limiar = Math.max(200, liquido * 0.01);
+    for (const r of rastreio) {
+      if (r.faltou == null || r.faltou < limiar || r.nome === "Ajuste de conferência") continue;
+      veredito.push({ tipo: r.tipo === "ok" ? "atencao" : r.tipo, texto: `${r.nome}: faltaram ${moeda(r.faltou)} (${pct(r.faltou / escapou!)} do que escapou). Devia chegar ${moeda(r.devia)}, chegou ${moeda(r.chegou ?? 0)}.` });
+    }
+  } else {
+    veredito.push({ tipo: "atencao", texto: `Sem a conciliação do Itaú de ${nm}: dá para saber o que a venda gerou, mas não quanto virou caixa.` });
+  }
+  const limite = cfg.prolaboreSemana * (dias / 7);
+  if (sb && sb.retiradas > limite) veredito.push({ tipo: "ruim", texto: `Retiradas pessoais pelo banco: ${moeda(sb.retiradas)}, ${moeda(sb.retiradas - limite)} acima do limite de ${moeda(limite)} (${moeda(cfg.prolaboreSemana)} por semana).` });
+  if (sb && dre.retiradas - sb.retiradas >= 100) veredito.push({ tipo: "atencao", texto: `A DRE registra ${moeda(dre.retiradas)} de retiradas e o banco mostra ${moeda(sb.retiradas)}: ${moeda(dre.retiradas - sb.retiradas)} saíram por outro caminho (gaveta ou outra conta).` });
+  if (sb?.comprasNaoLancadas) veredito.push({ tipo: "atencao", texto: `${moeda(sb.comprasNaoLancadas)} de compras pagas no Pix que não estão na planilha de Compras: entram como custo sem nota.` });
+  if (sb?.naoIdentificado) veredito.push({ tipo: "atencao", texto: `${moeda(sb.naoIdentificado)} saíram do banco sem identificação.` });
+  const obs = c ? c.semanas.filter((x) => x.saldoInicial == null && x.bate).map((x) => `${x.semana}: ${x.bate.toLowerCase()}`) : [];
+  for (const o of obs) if (/folha/i.test(o)) veredito.push({ tipo: "atencao", texto: `A folha de fim de mês ainda não está no extrato (${o}). Quando entrar, o caixa formado diminui.` });
+  if (cartaoEmpresa > 0) veredito.push({ tipo: "atencao", texto: `${moeda(cartaoEmpresa)} de compras pagas no cartão de crédito da empresa: não saíram do caixa neste mês, saem na fatura.` });
+  if (Math.abs(quebraCaixa) >= 50) veredito.push({ tipo: quebraCaixa < 0 ? "ruim" : "atencao", texto: `Conferência dos caixas no mês: ${quebraCaixa < 0 ? "faltaram" : "sobraram"} ${moeda(Math.abs(quebraCaixa))} em relação à venda do sistema.` });
+  const pendencias = (c?.pendencias ?? []).filter((x) => !/resolvid/i.test(x.status) && x.valor).map((x) => ({ item: x.item, valor: x.valor! }));
+  if (pendencias.length) veredito.push({ tipo: "atencao", texto: `${pendencias.length} ${pendencias.length > 1 ? "pendências" : "pendência"} da conciliação em aberto (${moeda(pendencias.reduce((a, x) => a + x.valor, 0))}).` });
+
+  return {
+    mes, dias, temBanco,
+    gerado: { debito, pix, dinheiro, sangria, credito, vale, convenio, bruto, taxas, liquido },
+    pago: {
+      boletos: sb?.boletos ?? null, comprasPix: sb?.comprasPix ?? null, comprasNaoLancadas: sb?.comprasNaoLancadas ?? null, fornDinheiro, fornSangria,
+      despesas: sb?.despesas ?? null, naoIdentificado: sb?.naoIdentificado ?? null, operacao, retiradas: sb?.retiradas ?? null, total,
+    },
+    devia, banco, escapou, rastreio, dre,
+    conversao: banco && dre.lucro > 0 ? banco.formou / dre.lucro : null,
+    taxaEfetiva: taxas / baseTaxa,
+    retiradas: { banco: sb?.retiradas ?? null, dre: dre.retiradas, limite },
+    cartaoEmpresa, quebraCaixa, obs, pendencias, veredito,
+  };
+}
+
+/** A DCC de cada mês fechado da DRE que tem fechamentos de caixa (mais recente primeiro). */
+export function dccDosMeses(p: { dre: Dre; fechamentos: Fechamento[]; boletos: Boleto[]; conciliacoes: Conciliacao[]; cfg: ConfigFluxo }): Dcc[] {
+  const L = p.dre.linhas;
+  const out: Dcc[] = [];
+  p.dre.meses.forEach((rotulo, i) => {
+    const mes = mesDaDre(rotulo);
+    if (!mes || !/fechado/i.test(p.dre.situacao[i] ?? "")) return;
+    if (!p.fechamentos.some((f) => f.data.startsWith(mes))) return;
+    const dre = {
+      venda: val(linhaQue(L, "1."), i),
+      lucro: val(linhaQue(L, "13."), i),
+      retiradas: -val(linhaQue(L, "Pró-labore"), i),
+      taxas: -val(linhaQue(L, "Taxas de cartão"), i),
+      financeiro: -val(linhaQue(L, "10."), i),
+    };
+    out.push(dccDoMes({ mes, dre, fechamentos: p.fechamentos, boletos: p.boletos, conciliacao: p.conciliacoes.find((c) => c.mes === mes), cfg: p.cfg }));
+  });
+  return out.sort((a, b) => (a.mes < b.mes ? 1 : -1));
+}
