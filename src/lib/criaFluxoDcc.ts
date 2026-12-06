@@ -8,6 +8,7 @@ import type { Fechamento } from "./fluxo";
 import type { Conciliacao } from "./planilhas/lerConciliacao";
 import type { Dre, LinhaDre } from "./planilhas/lerDre";
 import { normal } from "./planilhas/lerCompras";
+import { proximoDiaUtil, somarDias } from "./datas";
 
 const ABREV: Record<string, string> = { JAN: "01", FEV: "02", MAR: "03", ABR: "04", MAI: "05", JUN: "06", JUL: "07", AGO: "08", SET: "09", OUT: "10", NOV: "11", DEZ: "12" };
 /** "Nov/26" → "2026-11". */
@@ -28,6 +29,8 @@ export type Dcc = {
   temBanco: boolean;
   /** 1. Quanto a venda gerou. */
   gerado: { debito: number; pix: number; dinheiro: number; sangria: number; credito: number; vale: number; convenio: number; bruto: number; taxas: number; liquido: number };
+  /** Ajuste de prazo (regime de caixa): débito cai em D+1 útil, crédito e vale em D+30. Já sem as taxas. */
+  prazo: { doAnterior: number; paraDepois: number; aReceber: number };
   /** 2. Quanto foi pago de fato (null = sem conciliação do banco). */
   pago: {
     boletos: number | null; comprasPix: number | null; comprasNaoLancadas: number | null; fornDinheiro: number; fornSangria: number;
@@ -93,6 +96,25 @@ export function dccDoMes(p: {
   // Taxa das maquininhas repartida entre débito, crédito e pix pelo volume (é o que a DRE junta em "Taxas de cartão e PIX").
   const baseTaxa = debito + credito + pix || 1;
   const liq = (v: number) => v - taxas * (v / baseTaxa);
+  const fator = 1 - taxas / baseTaxa;
+
+  // Ajuste de prazo: o banco do período recebe o débito, o crédito e o vale pela data em que CAEM, não pela data da venda.
+  const ini = mes + "-01", fim = ate ?? `${mes}-${String(ultimoDia(mes)).padStart(2, "0")}`;
+  const cai = (d: string, dias: number) => proximoDiaUtil(somarDias(d, dias));
+  const ant = { deb: 0, cre: 0, vale: 0 }, dep = { deb: 0, cre: 0, vale: 0 };
+  for (const x of p.fechamentos) {
+    const prazos: [keyof typeof ant, number, number][] = [["deb", x.debito, 1], ["cre", x.credito, 30], ["vale", x.alimentacao, 30]];
+    for (const [k, v, dias] of prazos) {
+      if (!v) continue;
+      const quando = cai(x.data, dias);
+      if (x.data < ini && quando >= ini && quando <= fim) ant[k] += v;
+      else if (x.data >= ini && x.data <= fim && quando > fim) dep[k] += v;
+    }
+  }
+  const taxaDe = (k: keyof typeof ant, v: number) => (k === "vale" ? v : v * fator);
+  const doAnterior = (Object.keys(ant) as (keyof typeof ant)[]).reduce((a, k) => a + taxaDe(k, ant[k]), 0);
+  const paraDepois = (Object.keys(dep) as (keyof typeof dep)[]).reduce((a, k) => a + taxaDe(k, dep[k]), 0);
+  const aReceber = liquido + doAnterior - paraDepois;
 
   // Compras pagas fora do banco (planilha de Compras): dinheiro da gaveta, sangria, cartão de crédito da empresa.
   let fornDinheiro = 0, fornSangria = 0, cartaoEmpresa = 0;
@@ -116,26 +138,27 @@ export function dccDoMes(p: {
     : null;
   const operacao = sb ? sb.boletos + sb.comprasPix + sb.comprasNaoLancadas + fornDinheiro + fornSangria + sb.despesas + sb.naoIdentificado : null;
   const total = sb && operacao != null ? operacao + sb.retiradas : null;
-  const devia = total != null ? liquido - total : null;
+  const devia = total != null ? aReceber - total : null;
   const escapou = devia != null && banco ? devia - banco.formou : null;
   const e = c?.entradas;
 
   // Rastreio forma por forma.
   const rastreio: LinhaRastreio[] = [];
-  const debLiq = liq(debito), creLiq = liq(credito), pixLiq = liq(pix);
+  const debLiq = liq(debito) + (ant.deb - dep.deb) * fator, creLiq = liq(credito) + (ant.cre - dep.cre) * fator, pixLiq = liq(pix);
+  const valeCaixa = vale + ant.vale - dep.vale;
   const gaveta = dinheiro + sangria;
   if (temBanco && e) {
     const chegouDeb = Math.min(e.cartoes, debLiq), chegouCre = e.cartoes - chegouDeb;
     rastreio.push({
-      nome: "Crédito", prazo: "Cielo, D+30", devia: creLiq, chegou: chegouCre, faltou: creLiq - chegouCre, tipo: "ruim",
+      nome: "Crédito", prazo: "Cielo, D+30 · pela data em que cai", devia: creLiq, chegou: chegouCre, faltou: creLiq - chegouCre, tipo: "ruim",
       explica: `A Cielo depositou ${moeda(e.cartoes)} no mês somando débito e crédito. Isso ${e.cartoes < debLiq ? "não cobre nem o débito" : "cobre o débito e sobra pouco"}: o crédito não está chegando ao Itaú. Sem saber para onde ele vai, é dinheiro que existiu e não virou caixa.`,
     });
     rastreio.push({
-      nome: "Débito", prazo: "Cielo, D+1 útil", devia: debLiq, chegou: chegouDeb, faltou: debLiq - chegouDeb, tipo: "atencao",
-      explica: "Parte pode ser o débito do último dia do mês, que cai no mês seguinte. O resto é repasse a menor da Cielo ou débito que caiu em outra conta.",
+      nome: "Débito", prazo: "Cielo, D+1 útil · pela data em que cai", devia: debLiq, chegou: chegouDeb, faltou: debLiq - chegouDeb, tipo: "atencao",
+      explica: "Já conta o débito pela data em que cai (o do fim do mês anterior entra, o dos últimos dias deste mês fica para o próximo). Se ainda falta, é repasse a menor da Cielo ou débito que caiu em outra conta.",
     });
     rastreio.push({
-      nome: "Vale-alimentação", prazo: "Ticket, Pluxee, VR, ≈D+30", devia: vale, chegou: e.vale, faltou: vale - e.vale, tipo: "atencao",
+      nome: "Vale-alimentação", prazo: "Ticket, Pluxee, VR, ≈D+30", devia: valeCaixa, chegou: e.vale, faltou: valeCaixa - e.vale, tipo: "atencao",
       explica: "Cada operadora paga num prazo e cobra a sua taxa. Diferença grande indica vale retido ou pago em outra conta.",
     });
     rastreio.push({
@@ -171,7 +194,7 @@ export function dccDoMes(p: {
   const nm = NOME_MES[Number(mes.slice(5, 7)) - 1];
   if (escapou != null && banco) {
     veredito.push(escapou > 0
-      ? { tipo: "ruim", texto: `Em ${nm}, a venda gerou ${moeda(liquido)} já sem as taxas, foram pagos ${moeda(total!)}, e devia ter sobrado ${moeda(devia!)}. O banco cresceu ${moeda(banco.formou)}. Faltou formar ${moeda(escapou)} de caixa.` }
+      ? { tipo: "ruim", texto: `Em ${nm}, a venda gerou ${moeda(liquido)} já sem as taxas${Math.abs(doAnterior - paraDepois) >= 100 ? ` e, pelo prazo de cada cartão, ${moeda(aReceber)} caíam no período` : ""}, foram pagos ${moeda(total!)}, e devia ter sobrado ${moeda(devia!)}. O banco cresceu ${moeda(banco.formou)}. Faltou formar ${moeda(escapou)} de caixa.` }
       : { tipo: "ok", texto: `Em ${nm}, o caixa formado (${moeda(banco.formou)}) cobriu o que devia ter sobrado (${moeda(devia!)}).` });
     const limiar = Math.max(200, liquido * 0.01);
     for (const r of rastreio) {
@@ -196,6 +219,7 @@ export function dccDoMes(p: {
   return {
     mes, parcial: !!ate, ate, dias, temBanco,
     gerado: { debito, pix, dinheiro, sangria, credito, vale, convenio, bruto, taxas, liquido },
+    prazo: { doAnterior, paraDepois, aReceber },
     pago: {
       boletos: sb?.boletos ?? null, comprasPix: sb?.comprasPix ?? null, comprasNaoLancadas: sb?.comprasNaoLancadas ?? null, fornDinheiro, fornSangria,
       despesas: sb?.despesas ?? null, naoIdentificado: sb?.naoIdentificado ?? null, operacao, retiradas: sb?.retiradas ?? null, total,

@@ -26,6 +26,7 @@ export function TelaDcc({ meses }: { meses: Dcc[] }) {
             <tr><th>Venda (DRE)</th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.dre.venda)}</td>)}</tr>
             <tr><th>Lucro líquido (DRE)</th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.dre.lucro)}</td>)}</tr>
             <tr><th>Caixa gerado pela venda<small>sem as taxas das maquininhas</small></th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.gerado.liquido)}</td>)}</tr>
+            <tr><th>Ajuste de prazo<small>cartão e vale pela data em que caem</small></th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.prazo.doAnterior - m.prazo.paraDepois)}</td>)}</tr>
             <tr className="hf-tot"><th>Caixa que devia se formar</th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.devia)}</td>)}</tr>
             <tr><th>Caixa que se formou (banco)</th>{cron.map((m) => <td key={m.mes} className="n">{m.banco ? r$(m.banco.formou) : <span className="hf-mute">sem conciliação</span>}</td>)}</tr>
             <tr className="hf-fin"><th>Escapou</th>{cron.map((m) => <td key={m.mes} className={"n" + (m.escapou != null && m.escapou > 0 ? " ruim" : "")}>{r$(m.escapou)}</td>)}</tr>
@@ -98,6 +99,9 @@ function Mes({ m }: { m: Dcc }) {
           {m.devia == null ? <p className="hf-mute">Precisa da conciliação do Itaú para fechar.</p> : <table className="hf-t">
             <tbody>
               <tr><th>Caixa gerado (1)</th><td className="n">{r$(g.liquido)}</td></tr>
+              <tr><th>(+) Vendas do mês anterior que caíram agora<small>débito do fim do mês, crédito e vale de 30 dias atrás</small></th><td className="n">{r$(m.prazo.doAnterior)}</td></tr>
+              <tr><th>(−) Vendas deste período que só caem depois<small>débito dos últimos dias, crédito e vale dos próximos 30 dias</small></th><td className="n">{r$(-m.prazo.paraDepois)}</td></tr>
+              <tr className="hf-tot"><th>(=) Caixa a receber no período</th><td className="n">{r$(m.prazo.aReceber)}</td></tr>
               <tr><th>(−) Total pago (2)</th><td className="n">{r$(neg(p.total))}</td></tr>
               <tr className="hf-fin"><th>(=) Caixa que devia se formar</th><td className="n">{r$(m.devia)}</td></tr>
             </tbody>
