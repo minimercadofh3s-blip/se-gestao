@@ -17,7 +17,7 @@ export type LeituraNotinhas = {
   sangriaFita: number | null;         // sangria total da fita, para conferir com as sangrias digitadas
 };
 
-type Linha = { texto: string; norm: string; y: number; x: number };
+type Linha = { texto: string; norm: string; y: number; x: number; xc: number };
 type Tipo = "fita" | "cielo" | "pix" | "itau";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -42,10 +42,10 @@ function tipoDominante(ls: Linha[]): Tipo | null {
 }
 
 /** Cortes verticais: faixas da foto por onde quase nenhuma palavra passa (entre as notinhas, ou entre nome e valor). */
-function cortes(ps: Palavra[], largura: number): number[] {
+function cortes(ps: Palavra[], largura: number, limiteMin = 2): number[] {
   const N = 200, passo = largura / N, conta = new Array(N).fill(0);
   for (const p of ps) for (let b = Math.floor(p.x / passo); b <= Math.min(N - 1, Math.floor((p.x + p.w) / passo)); b++) conta[b]++;
-  const limite = Math.max(2, Math.round(ps.length * 0.004)); // marca-d'água e sujeira deixam 1 ou 2
+  const limite = Math.max(limiteMin, Math.round(ps.length * 0.004)); // marca-d'água e sujeira deixam 1 ou 2
   const r: number[] = [];
   let ini = -1;
   for (let b = 0; b <= N; b++) {
@@ -59,22 +59,49 @@ function cortes(ps: Palavra[], largura: number): number[] {
   return r;
 }
 
-/** Separa as palavras por notinha: corta nas faixas vazias e junta de novo as faixas que são da mesma notinha
- *  (a fita do sistema tem um vão grande entre o nome e o valor). */
+/** Separa as palavras por notinha. A página é cortada em faixas de cima para baixo e, em cada faixa, as colunas
+ *  são achadas pelos vãos vazios; as colunas de faixas vizinhas que se sobrepõem são a mesma notinha. Assim uma
+ *  notinha torta (cada uma fica num ângulo no scanner) não invade a vizinha. Depois junta de novo as colunas que
+ *  são da mesma notinha (a fita do sistema tem um vão grande entre o nome e o valor). */
 export function colunas(ps: Palavra[], largura: number): Palavra[][] {
-  const boas = ps.filter((p) => p.t.trim() && p.conf >= 40 && p.w > 0 && p.h > 0);
+  const todas = ps.filter((q) => q.t.trim() && q.w > 0 && q.h > 0 && /[A-Za-z0-9]/.test(q.t));
+  const boas = todas.filter((p) => p.conf >= 40 && !/^[|\[\]()!:;.,'"“”-]+$/.test(p.t));
   if (!boas.length) return [];
-  const cs = cortes(boas, largura);
-  let grupos: Palavra[][] = Array.from({ length: cs.length + 1 }, () => []);
-  // As palavras de pouca confiança não decidem onde cortar, mas entram (sombra e papel fino baixam a confiança de "TOTAL").
-  for (const p of ps.filter((q) => q.t.trim() && q.w > 0 && q.h > 0 && /[A-Za-z0-9]/.test(q.t))) {
-    const cx = p.x + p.w / 2;
-    let i = 0;
-    while (i < cs.length && cx > cs[i]) i++;
-    grupos[i].push(p);
+  const topo = Math.min(...boas.map((p) => p.y)), fundo = Math.max(...boas.map((p) => p.y + p.h));
+  const FAIXAS = 10, alturaFaixa = (fundo - topo) / FAIXAS + 1;
+  const faixaDe = (p: Palavra) => Math.min(FAIXAS - 1, Math.max(0, Math.floor((p.y + p.h / 2 - topo) / alturaFaixa)));
+  // Pedaços: [faixa, intervalo de x]. Cada palavra entra no pedaço da sua faixa que contém o seu centro.
+  type Pedaco = { faixa: number; x0: number; x1: number; ps: Palavra[]; pai: number };
+  const pedacos: Pedaco[] = [];
+  for (let f = 0; f < FAIXAS; f++) {
+    const daFaixa = boas.filter((p) => faixaDe(p) === f);
+    if (!daFaixa.length) continue;
+    const cs = cortes(daFaixa, largura, 0); // faixa tem poucas palavras: qualquer palavra conta
+    const lim = [0, ...cs, largura];
+    for (let i = 0; i + 1 < lim.length; i++) {
+      const dentro = daFaixa.filter((p) => { const cx = p.x + p.w / 2; return cx >= lim[i] && cx < lim[i + 1]; });
+      if (!dentro.length) continue;
+      pedacos.push({ faixa: f, x0: Math.min(...dentro.map((p) => p.x)), x1: Math.max(...dentro.map((p) => p.x + p.w)), ps: [], pai: pedacos.length });
+    }
   }
-  grupos = grupos.filter((g) => g.length >= 3);
-  // Junta à esquerda a faixa sem título que não tem vocabulário próprio ou é da mesma notinha da vizinha.
+  const raiz = (i: number): number => (pedacos[i].pai === i ? i : (pedacos[i].pai = raiz(pedacos[i].pai)));
+  // Liga cada pedaço ao da faixa de cima (ou duas acima) com que mais se sobrepõe.
+  for (const [i, pd] of pedacos.entries()) {
+    for (const d of [1, 2]) {
+      const cima = pedacos.map((q, j) => ({ j, ov: q.faixa === pd.faixa - d ? Math.min(q.x1, pd.x1) - Math.max(q.x0, pd.x0) : -1 })).filter((c) => c.ov > 0).sort((a, b) => b.ov - a.ov)[0];
+      if (cima) { pedacos[raiz(i)].pai = raiz(cima.j); break; }
+    }
+  }
+  for (const p of todas) {
+    const f = faixaDe(p), cx = p.x + p.w / 2;
+    const alvo = pedacos.filter((q) => q.faixa === f).sort((a, b) => (cx >= b.x0 && cx <= b.x1 ? 1 : 0) - (cx >= a.x0 && cx <= a.x1 ? 1 : 0) || Math.min(Math.abs(cx - a.x0), Math.abs(cx - a.x1)) - Math.min(Math.abs(cx - b.x0), Math.abs(cx - b.x1)))[0];
+    if (alvo) alvo.ps.push(p);
+  }
+  const porRaiz = new Map<number, Palavra[]>();
+  for (const [i, pd] of pedacos.entries()) { const r = raiz(i); porRaiz.set(r, [...(porRaiz.get(r) ?? []), ...pd.ps]); }
+  const grupos = [...porRaiz.values()].filter((g) => g.length >= 3)
+    .map((g) => ({ g, x: g.reduce((t, p) => t + p.x + p.w / 2, 0) / g.length })).sort((a, b) => a.x - b.x).map((c) => c.g);
+  // Junta à esquerda o grupo sem título que não tem vocabulário próprio ou é da mesma notinha do vizinho.
   const info = (g: Palavra[]) => { const ls = linhas(g); return { titulo: ls.some((l) => tipoDoTitulo(l.norm)), tipo: tipoDominante(ls) }; };
   const juntos: Palavra[][] = [];
   for (const g of grupos) {
@@ -101,12 +128,18 @@ export function linhas(ps: Palavra[]): Linha[] {
     for (const g of m.values()) grupos.push(...porAltura(g, alt));
   } else grupos = porAltura(ps, alt);
   let ls = grupos.map(paraLinha).sort((a, b) => a.y - b.y);
-  // Valor que ficou numa linha só dele: cola na linha da mesma altura que tem nome e não tem valor.
-  const soNumero = (l: Linha) => /^(R\$)?[\d\s.,:;=—–-]+$/.test(l.texto.replace(/R\s?\$/g, "R$")) && valores(l.texto).length > 0;
+  // Inclinação do papel: nas linhas com palavras longe uma da outra, quanto o y muda por x.
+  const incl = grupos.map((g) => [...g].sort((a, b) => a.x - b.x)).filter((g) => g.length >= 2 && g.at(-1)!.x - g[0].x > alt * 6)
+    .map((g) => (g.at(-1)!.y + g.at(-1)!.h / 2 - (g[0].y + g[0].h / 2)) / (g.at(-1)!.x + g.at(-1)!.w / 2 - (g[0].x + g[0].w / 2))).sort((a, b) => a - b);
+  const inclinacao = incl.length >= 3 ? incl[Math.floor(incl.length / 2)] : 0;
+  // Valor que ficou numa linha só dele: cola na linha da mesma altura (pela inclinação) que tem nome e não tem valor.
+  const limpo = (t: string) => t.replace(/R\s?\$/g, "R$").replace(/[|\]]/g, " ").trim();
+  const soNumero = (l: Linha) => /^(R\$)?[\d\s.,:;=—–-]+$/.test(limpo(l.texto)) && (valores(l.texto).length > 0 || /^\d{3,6}$/.test(limpo(l.texto)));
   const usados = new Set<Linha>();
+  const dy = (l: Linha, n: Linha) => Math.abs(n.y + inclinacao * (l.xc - n.xc) - l.y);
   for (const n of ls.filter(soNumero)) {
-    const alvo = ls.filter((l) => !soNumero(l) && !usados.has(l) && l.x < n.x && !valores(l.texto).length && Math.abs(l.y - n.y) < alt * 0.7)
-      .sort((a, b) => Math.abs(a.y - n.y) - Math.abs(b.y - n.y))[0];
+    const alvo = ls.filter((l) => !soNumero(l) && !usados.has(l) && l.x < n.x && !valores(l.texto).length && dy(l, n) < alt * 0.7)
+      .sort((a, b) => dy(a, n) - dy(b, n))[0];
     if (alvo) { alvo.texto += " " + n.texto; alvo.norm = normal(alvo.texto); usados.add(alvo); usados.add(n); }
   }
   ls = ls.filter((l) => !(usados.has(l) && soNumero(l)));
@@ -126,7 +159,7 @@ function porAltura(ps: Palavra[], alt: number): Palavra[][] {
 function paraLinha(g: Palavra[]): Linha {
   const s = [...g].sort((a, b) => a.x - b.x);
   const texto = s.map((p) => p.t).join(" ");
-  return { texto, norm: normal(texto), y: s.reduce((t, p) => t + p.y + p.h / 2, 0) / s.length, x: s[0].x };
+  return { texto, norm: normal(texto), y: s.reduce((t, p) => t + p.y + p.h / 2, 0) / s.length, x: s[0].x, xc: s.reduce((t, p) => t + p.x + p.w / 2, 0) / s.length };
 }
 
 // ───────────── 2. Números ─────────────
@@ -153,6 +186,12 @@ const semVirgula = (texto: string) => {
 };
 
 /** O valor que mais aparece entre os candidatos (cada notinha repete os totais em mais de um lugar). */
+/** Dois valores iguais a menos de um dígito (o leitor trocou um número só: 5.113,94 × 5.413,94). */
+function umDigito(a: number, b: number) {
+  const x = a.toFixed(2), y = b.toFixed(2);
+  return x.length === y.length && [...x].filter((c, i) => c !== y[i]).length === 1;
+}
+
 function maisVotado(cands: number[]): { valor: number; votos: number; total: number } | null {
   if (!cands.length) return null;
   const c = new Map<number, number>();
@@ -198,7 +237,7 @@ function lerFita(ls: Linha[]) {
     if (/T[O0]TAL DA SESS|T[O0]TAL VEND|VAL[O0]R EM CA|^SUB ?T[O0]T/.test(n) || /^T[O0U]T[AE][L1I!]?\b(?! ITENS| TROCADO| ITEN)/.test(n)) cand.total.push(vs.at(-1)!);
     // Número sozinho na linha (coluna de valores separada do nome pela sombra): também vota, se for grande.
     else if (/^[\d\s.,:;]+$/.test(l.texto.trim()) && vs.length === 1 && vs[0] >= 100) cand.total.push(vs[0]);
-    else if (/^DINHEIRO/.test(n)) cand.dinheiro.push(Math.max(...vs));
+    else if (/^DIN?H?E?IRO/.test(n)) cand.dinheiro.push(Math.max(...vs));
     else if (/^DEBITO/.test(n)) cand.debito.push(Math.max(...vs));
     else if (/^CREDITO(?! ?S\b)/.test(n) && !/GERADO|CONSUMIDO/.test(n)) cand.credito.push(Math.max(...vs));
     else if (/^P[I1L]X/.test(n)) cand.pix.push(Math.max(...vs));
@@ -236,7 +275,12 @@ function lerFita(ls: Linha[]) {
   const segundo = tot ? Math.max(0, ...[...new Set(cand.total.map(r2))].filter((x) => x !== tot.valor).map((x) => cand.total.filter((y) => igual(y, x)).length)) : 0;
   let total = tot?.valor ?? null, totalOk = !!tot && tot.votos >= 2 && tot.votos > segundo;
   if (somaFormas > 0 && cand.total.some((c) => igual(c, somaFormas))) { total = somaFormas; totalOk = true; }
-  if (total != null) campos.s_total = { valor: total, estado: totalOk ? "lido" : "confira", nota: totalOk ? undefined : "confira o TOTAL DA SESSÃO" };
+  // Fita apagada: nenhuma linha de total saiu certa, mas a soma das formas de pagamento difere de um total lido
+  // em um dígito só (ex.: 5.113,94 lido como 5.413,94). As formas, lidas uma a uma, ganham.
+  let pelaSoma = false;
+  const formasLidas = Object.values(formas).filter(Boolean).length;
+  if (!totalOk && formasLidas >= 3 && lidosNaFita.some((c) => umDigito(c, somaFormas))) { total = somaFormas; pelaSoma = true; }
+  if (total != null) campos.s_total = { valor: total, estado: totalOk ? "lido" : "confira", nota: pelaSoma ? "a fita saiu apagada: conferi pela soma de dinheiro, débito, convênio e Pix" : totalOk ? undefined : "confira o TOTAL DA SESSÃO" };
   // Formas de pagamento da fita: só entram se a soma bate com o total, ou se a mesma leitura apareceu 2 vezes.
   let fecha = total != null && igual(somaFormas, total);
   const somaTabela = soma(Object.values(tabela));
@@ -268,7 +312,14 @@ function lerCielo(ls: Linha[]): Saida {
   const candTotal: number[] = [];
   for (const l of ls) {
     const n = l.norm;
-    if (/TOTAL VENDAS|^VENDAS \d{3,4}\b/.test(n)) { candTotal.push(...valores(l.texto)); const sv = semVirgula(l.texto); if (sv != null) candTotal.push(sv); atual = null; continue; }
+    if (/TOTAL VENDAS|^VENDAS \d{3,4}\b/.test(n)) {
+      candTotal.push(...valores(l.texto));
+      const sv = semVirgula(l.texto); if (sv != null) candTotal.push(sv);
+      // Número partido pelo leitor: "0151 3 55835]" = 3.558,35 (o 1º dígito ficou separado).
+      const partido = /\s(\d{1,2})\s(\d{3,5})[\s|.\]:;!]*$/.exec(l.texto);
+      if (partido && (partido[1] + partido[2]).length <= 7) candTotal.push(Number(partido[1] + partido[2]) / 100);
+      atual = null; continue;
+    }
     if (/^CREDITO/.test(n)) { atual = "c_credito"; totais[atual] ??= null; continue; }
     if (/^DEBITO/.test(n)) { atual = "c_debito"; totais[atual] ??= null; continue; }
     if (/^REFEIC/.test(n)) { atual = "c_refeicao"; totais[atual] ??= null; continue; }
@@ -347,11 +398,13 @@ function lerItau(ls: Linha[]): Saida {
   const campos: Record<string, CampoLido> = {}, avisos: string[] = [];
   const geral = todos.at(-1);
   const sm = r2(soma(Object.values(totais).map((x) => x ?? 0)));
-  const fecha = geral != null && igual(sm, geral);
+  // Conferido só com duas linhas de total diferentes (a da seção e a final); uma linha só não confere nada.
+  const fecha = geral != null && todos.length >= 2 && igual(sm, geral);
   for (const [k, x] of Object.entries(totais)) if (x != null) campos[k] = { valor: x, estado: fecha ? "lido" : "confira" };
   if (geral != null) {
     campos.l_total = { valor: geral, estado: fecha ? "lido" : "confira" };
-    if (!fecha) avisos.push(`Itaú: os totais que li somam ${br(sm)} e o TOTAL geral é ${br(geral)}. Olhe na notinha e corrija os valores marcados antes de salvar.`);
+    if (!fecha && todos.length < 2) avisos.push(`Itaú: só consegui ler uma linha de TOTAL (${br(geral)}). Olhe na notinha e confira antes de salvar.`);
+    else if (!fecha) avisos.push(`Itaú: os totais que li somam ${br(sm)} e o TOTAL geral é ${br(geral)}. Olhe na notinha e corrija os valores marcados antes de salvar.`);
   }
   return { campos, avisos };
 }
