@@ -1,4 +1,5 @@
 // Cria Fluxo › DCC (Demonstração de Construção do Caixa): a tela. Recebe os meses já calculados.
+import { Fragment } from "react";
 import type { Dcc, LinhaRastreio } from "@/lib/criaFluxoDcc";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -47,16 +48,66 @@ function Mes({ m }: { m: Dcc }) {
     : m.escapou > 0
       ? `Devia ter sobrado ${brl0(m.devia!)}. Sobrou ${brl0(m.banco!.formou)}. Escaparam ${brl0(m.escapou)}${principal ? `, e o maior vazamento foi o ${principal.nome.toLowerCase()} (${brl0(principal.faltou!)})` : ""}.`
       : `O caixa se formou: devia sobrar ${brl0(m.devia!)} e sobrou ${brl0(m.banco!.formou)}.`;
+  const entradas = m.rastreio.filter((r) => r.nome !== "Ajuste de conferência" || Math.abs(r.faltou ?? 0) >= 1);
+  const saidas: { n: string; v: number; obs?: string; ruim?: boolean }[] = [
+    { n: "Boletos de fornecedores", v: p.boletos ?? 0 },
+    { n: "Compras no Pix", v: p.comprasPix ?? 0 },
+    { n: "Compras no Pix sem lançamento", v: p.comprasNaoLancadas ?? 0, obs: "Pagas, mas fora da planilha de Compras: entram como custo sem nota.", ruim: true },
+    { n: "Compras pagas em dinheiro", v: p.fornDinheiro, obs: "Saíram da gaveta, não do banco." },
+    { n: "Compras pagas na sangria", v: p.fornSangria },
+    { n: "Despesas da loja e folha", v: p.despesas ?? 0 },
+    { n: "Saídas sem identificação", v: p.naoIdentificado ?? 0, obs: "Responda o que é em Banco › Conciliação.", ruim: true },
+    { n: "Retiradas pessoais", v: p.retiradas ?? 0, ruim: (p.retiradas ?? 0) > m.retiradas.limite,
+      obs: (p.retiradas ?? 0) > m.retiradas.limite ? `Acima do limite do plano (${brl0(m.retiradas.limite)}) em ${brl0((p.retiradas ?? 0) - m.retiradas.limite)}.` : `Dentro do limite do plano (${brl0(m.retiradas.limite)}).` },
+  ].filter((x) => Math.abs(x.v) >= 0.5);
   return (
     <div className="card c12">
       <div className="ch"><h2>{nomeDoMes(m.mes)}</h2><span className={"pill " + (m.parcial ? "p-warn" : "p-mute")}>{m.parcial ? `em andamento · até ${m.ate!.slice(8, 10)}/${m.ate!.slice(5, 7)}` : "mês fechado"}</span></div>
       <p className="hf-tese">{tese}</p>
-      <div className="dcc-kpis">
-        <Kpi rotulo="Devia se formar" valor={m.devia} />
-        <Kpi rotulo="Se formou" valor={m.banco?.formou ?? null} />
-        <Kpi rotulo="Escapou" valor={m.escapou} ruim={m.escapou != null && m.escapou > 0} />
-        <div className="dcc-kpi"><span>Do lucro, virou caixa</span><b className={m.conversao != null && m.conversao < 0.5 ? "ruim" : ""}>{m.conversao == null ? "—" : pc(m.conversao)}</b><small>lucro DRE {brl0(m.dre.lucro)}</small></div>
+      <div className="dcc-res">
+        <div><span>Devia sobrar</span><b>{m.devia == null ? "—" : brl0(m.devia)}</b></div>
+        <div><span>Sobrou no banco</span><b>{m.banco ? brl0(m.banco.formou) : "—"}</b></div>
+        <div className={m.escapou != null && m.escapou > 0 ? "ruim" : "bom"}><span>{m.escapou != null && m.escapou < 0 ? "Sobrou a mais" : "Escapou"}</span><b>{m.escapou == null ? "—" : brl0(Math.abs(m.escapou))}</b></div>
       </div>
+      {m.conversao != null && <p className="dcc-conv">A DRE diz que a loja lucrou <b>{brl0(m.dre.lucro)}</b>; virou caixa <b className={m.conversao < 0.5 ? "ruim" : ""}>{pc(m.conversao)}</b> desse lucro.</p>}
+
+      <div className="dcc-bloco">
+        <h3 className="dcc-bt">Entradas<small>o que a venda devia trazer × o que chegou</small></h3>
+        <table className="hf-t dcc-q">
+          <thead><tr><th /><th className="n">Devia chegar</th><th className="n">Chegou</th><th className="n">Diferença</th></tr></thead>
+          <tbody>{entradas.map((r) => <Rastro key={r.nome} r={r} />)}</tbody>
+          {m.escapou != null && <tfoot><tr className="hf-fin"><th>Total</th><td className="n">{r$(somaDe(entradas, "devia"))}</td><td className="n">{r$(somaDe(entradas, "chegou"))}</td><td className={"n" + (m.escapou > 0 ? " ruim" : "")}>{r$(m.escapou)}</td></tr></tfoot>}
+        </table>
+        {!m.temBanco && <p className="hf-nota">Sem o extrato do Itaú deste mês, dá para ver o que devia chegar, mas não o que chegou. Anexe em Banco › Conciliação.</p>}
+      </div>
+
+      <div className="dcc-bloco">
+        <h3 className="dcc-bt">Saídas<small>o que foi pago · % da venda do {m.parcial ? "período" : "mês"}</small></h3>
+        <table className="hf-t dcc-q">
+          <thead><tr><th /><th className="n">Pago</th><th className="n">% venda</th></tr></thead>
+          <tbody>{saidas.map((x) => (
+            <Fragment key={x.n}>
+              <tr className="dcc-r1"><th>{x.n}</th><td className={"n" + (x.ruim ? " ruim" : "")}>{r$(x.v)}</td><td className="n">{g.bruto ? pc(x.v / g.bruto) : "—"}</td></tr>
+              {x.obs && <tr className="dcc-r2"><td colSpan={3}>{x.obs}</td></tr>}
+            </Fragment>
+          ))}</tbody>
+          {m.temBanco && <tfoot><tr className="hf-fin"><th>Total pago</th><td className="n">{r$(p.total)}</td><td className="n">{g.bruto && p.total != null ? pc(p.total / g.bruto) : ""}</td></tr></tfoot>}
+        </table>
+      </div>
+
+      <div className="dcc-bloco">
+        <h3 className="dcc-bt">O que a DCC conclui</h3>
+        <ul className="hf-licoes">{m.veredito.map((v, i) => <li key={i} className={"hf-" + v.tipo}>{v.texto}</li>)}</ul>
+        {m.pendencias.length > 0 && (
+          <>
+            <h4 className="dcc-sub">Pendências da conciliação</h4>
+            <table className="hf-t"><tbody>{m.pendencias.map((x, i) => <tr key={i}><th>{x.item}</th><td className="n">{r$(x.valor)}</td></tr>)}</tbody></table>
+          </>
+        )}
+      </div>
+
+      <details className="dcc-passos">
+        <summary>Ver a conta passo a passo</summary>
       <div className="dcc-trilha">
         <Passo n={1} titulo="O que a venda gerou" pergunta="Quanto as vendas do mês trouxeram, por forma de pagamento, já sem as taxas das maquininhas.">
           <table className="hf-t">
@@ -144,17 +195,8 @@ function Mes({ m }: { m: Dcc }) {
             <table className="hf-t"><tbody>{m.rastreio.map((r) => <Rastro key={r.nome} r={r} />)}</tbody></table></div>
         )}
 
-        <div className="dcc-passo dcc-fim">
-          <h3 className="hf-h">O que a DCC conclui</h3>
-          <ul className="hf-licoes">{m.veredito.map((v, i) => <li key={i} className={"hf-" + v.tipo}>{v.texto}</li>)}</ul>
-          {m.pendencias.length > 0 && (
-            <>
-              <h4 className="dcc-sub">Pendências da conciliação</h4>
-              <table className="hf-t"><tbody>{m.pendencias.map((x, i) => <tr key={i}><th>{x.item}</th><td className="n">{r$(x.valor)}</td></tr>)}</tbody></table>
-            </>
-          )}
-        </div>
       </div>
+      </details>
     </div>
   );
 }
@@ -173,11 +215,8 @@ function Seta({ valor, para, texto }: { valor: number; para: number; texto?: str
   return <div className="dcc-seta"><i>↓</i><span><b>{brl0(valor)}</b> {texto ?? `segue para o passo ${para}`}</span></div>;
 }
 
+const somaDe = (l: LinhaRastreio[], k: "devia" | "chegou") => l.reduce((a, r) => a + (r[k] ?? 0), 0);
 const neg = (v: number | null) => (v == null ? null : -v);
-
-function Kpi({ rotulo, valor, ruim }: { rotulo: string; valor: number | null; ruim?: boolean }) {
-  return <div className="dcc-kpi"><span>{rotulo}</span><b className={ruim ? "ruim" : ""}>{valor == null ? "—" : brl0(valor)}</b></div>;
-}
 
 function Lin({ n, s, v, base }: { n: string; s: string; v: number; base: number }) {
   return <tr><th>{n}<small>{s}</small></th><td className="n">{r$(v)}</td><td className="n">{base ? pc(v / base) : "—"}</td></tr>;
