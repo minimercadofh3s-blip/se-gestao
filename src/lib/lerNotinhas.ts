@@ -108,7 +108,9 @@ export function colunas(ps: Palavra[], largura: number): Palavra[][] {
     const ant = juntos.at(-1);
     if (ant) {
       const a = info(ant), b = info(g);
-      if (!b.titulo && (!b.tipo || b.tipo === a.tipo)) { ant.push(...g); continue; }
+      // Sem título, sem vocabulário próprio ou da mesma notinha: vai para a esquerda. E o contrário: o da esquerda
+      // sem título, da mesma notinha que este (ex.: nomes da fita de um lado, título e valores do outro).
+      if ((!b.titulo && (!b.tipo || b.tipo === a.tipo)) || (!a.titulo && b.titulo && (!a.tipo || a.tipo === b.tipo))) { ant.push(...g); continue; }
     }
     juntos.push([...g]);
   }
@@ -208,7 +210,7 @@ function tipoDoTitulo(n: string): Tipo | null {
   if (/COMPLETO DE SESS|RELATORIO COMPLETO/.test(n)) return "fita";
   if (/TIPO DE PAGAMENTO/.test(n)) return "cielo";
   if (/RESUMIDO P[I1L]X|^P[I1L]X$/.test(n)) return "pix";
-  if (/LARANJ|N\.?\s?ESTAB|LOJA DIA|IMPRESSAO: ?\d/.test(n)) return "itau";
+  if (/LARAN[JG]|N\.?\s?ESTAB|LOJA DIA|IMPRESSAO: ?\d/.test(n)) return "itau";
   return null;
 }
 
@@ -222,7 +224,10 @@ function notinhasDaColuna(ls: Linha[]): { tipo: Tipo; ls: Linha[] }[] {
     (r.at(-1)?.ls ?? antes).push(l);
   }
   if (!r.length) { const t = tipoDominante(ls); return t ? [{ tipo: t, ls }] : []; }
-  r[0].ls.unshift(...antes);
+  // O que veio antes do primeiro título pode ser outra notinha cujo título não foi lido (ex.: "RESUMIDO PIX" sem o "PIX").
+  const tipoAntes = antes.length >= 3 ? tipoDominante(antes) : null;
+  if (tipoAntes && tipoAntes !== r[0].tipo) r.unshift({ tipo: tipoAntes, ls: antes });
+  else r[0].ls.unshift(...antes);
   return r;
 }
 
@@ -241,7 +246,8 @@ function lerFita(ls: Linha[]) {
     else if (/^DEBITO/.test(n)) cand.debito.push(Math.max(...vs));
     else if (/^CREDITO(?! ?S\b)/.test(n) && !/GERADO|CONSUMIDO/.test(n)) cand.credito.push(Math.max(...vs));
     else if (/^P[I1L]X/.test(n)) cand.pix.push(Math.max(...vs));
-    else if (/^CONVEN[IT1L]O/.test(n)) cand.convenio.push(Math.max(...vs));
+    // Convênio: na tabela FECHAMENTO CAIXA o valor sai duas vezes ("em caixa" e "fechado"); as duas contam.
+    else if (/^CONVEN[IT1L]O/.test(n)) { const m = Math.max(...vs); cand.convenio.push(...vs.filter((v) => igual(v, m))); }
     else if (/^SUPRIMENTO/.test(n)) cand.suprimento.push(vs.at(-1)!);
     else if (/^SANGRIA/.test(n)) cand.sangria.push(vs.at(-1)!);
   }
