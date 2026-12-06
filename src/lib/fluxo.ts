@@ -37,6 +37,22 @@ export function previsaoDoMes(dias: string[], doMes: Fechamento[], mesAnterior: 
   });
 }
 
+/**
+ * Previsão de venda de um dia, pela mesma regra de previsaoDoMes (a de Vendas › Fluxo do mês), sem olhar a venda do próprio dia:
+ * média do mesmo dia da semana já lançado no mês; senão, no mês anterior. `antesDe` congela a previsão (só fechamentos anteriores).
+ * É a única previsão de venda do sistema: Vendas, Cria Fluxo e Plano do mês usam esta.
+ */
+export function previsaoDoDia(fechamentos: Fechamento[], d: string, antesDe?: string): number {
+  const mes = d.slice(0, 7);
+  const ant = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
+  const ds = diaSemana(d);
+  const media = (m: string) => {
+    const v = fechamentos.filter((f) => f.vendaSistema > 0 && f.data.startsWith(m) && f.data !== d && (!antesDe || f.data < antesDe) && diaSemana(f.data) === ds).map((f) => f.vendaSistema);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  return r2(media(mes) ?? media(ant) ?? 0);
+}
+
 export type ResumoCmv = {
   vendaPrevista: number; provisao: number; compras: number; aindaPossoComprar: number; mediaPorDia: number | null; pctUsada: number;
   boletosDoMes: number; aindaPodeVencer: number; pctComprometido: number;

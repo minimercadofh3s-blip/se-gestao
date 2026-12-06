@@ -2,7 +2,7 @@
 // e mostra o efeito no caixa: o débito cai no dia útil seguinte, o Pix na hora e o dinheiro conta no dia seguinte.
 // Venda acima da previsão = mais caixa para guardar; abaixo = a semana precisa ser reajustada.
 import { proximoDiaUtil, somarDias } from "./datas";
-import type { Fechamento } from "./fluxo";
+import { previsaoDoDia, type Fechamento } from "./fluxo";
 import { baseDeVenda, lojaFechada } from "./criaFluxoMotor";
 
 export type DiaRitmo = {
@@ -25,19 +25,18 @@ export type Ritmo = {
   lancados: number;
 };
 
-const dow = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
 
 export function ritmoDaSemana(fechamentos: Fechamento[], ini: string): Ritmo {
   const fim = somarDias(ini, 6);
-  // Previsão congelada no começo da semana: média das 4 semanas anteriores e a divisão por forma de pagamento.
-  const { media, parte } = baseDeVenda(fechamentos, somarDias(ini, -1));
+  // Previsão congelada no começo da semana (mesma regra de Vendas › Fluxo do mês) e a divisão por forma de pagamento.
+  const { parte } = baseDeVenda(fechamentos, somarDias(ini, -1));
   const parteCaixa = parte.debito + parte.pix + parte.dinheiro;
   const real = new Map(fechamentos.filter((f) => f.vendaSistema > 0).map((f) => [f.data, f]));
   const dias: DiaRitmo[] = [];
   let efeitoNaSemana = 0, efeitoProxima = 0;
   for (let i = 0; i < 7; i++) {
     const d = somarDias(ini, i);
-    const previsto = lojaFechada(d) ? 0 : media[dow(d)];
+    const previsto = lojaFechada(d) ? 0 : previsaoDoDia(fechamentos, d, ini);
     const f = real.get(d);
     const debitoCai = proximoDiaUtil(somarDias(d, 1));
     if (!f) { dias.push({ data: d, previsto, vendido: null, diferenca: null, efeitoCaixa: null, efeitoCredito: null, debitoCai }); continue; }

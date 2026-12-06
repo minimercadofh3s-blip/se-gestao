@@ -703,3 +703,4 @@ table.hf-t tr.rt-hoje th,table.hf-t tr.rt-hoje td{background:#fff7ed}
 .rt-veredito{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.45;border-left:4px solid}
 .rt-veredito.bom{background:var(--okSoft);border-color:var(--ok)}
 .rt-veredito.ruim{background:var(--badSoft);border-color:var(--bad)}
+.kv b small.rt-cai{display:block;font-size:11px;color:var(--mute);font-weight:400;text-align:right}

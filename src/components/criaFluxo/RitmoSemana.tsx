@@ -1,4 +1,5 @@
 // Cria Fluxo › Meta semanal: venda real × previsão (efeito no caixa) e o que fazer até domingo.
+import Link from "next/link";
 import { CardTopo } from "@/components/ui";
 import type { Ritmo } from "@/lib/criaFluxoRitmo";
 import { ddmm } from "@/lib/datas";
@@ -9,10 +10,11 @@ const dsem = (iso: string) => DIAS[new Date(iso + "T12:00:00Z").getUTCDay()];
 const brl0 = (v: number) => (v < 0 ? "-" : "") + "R$ " + Math.round(Math.abs(v)).toLocaleString("pt-BR");
 const sinal = (v: number) => (v >= 0 ? "+" : "−") + brl0(Math.abs(v));
 
-export function RitmoSemana({ rit, hoje, pctMeta, vendaSemana, guardar, retirada, tetoCompras, meta }: {
-  rit: Ritmo; hoje: string; pctMeta: number; vendaSemana: number; guardar: number; retirada: number; tetoCompras: number; meta: number;
+export function RitmoSemana({ rit, pctMeta, vendaSemana, guardar, retirada, tetoCompras, meta }: {
+  rit: Ritmo; hoje?: string; pctMeta: number; vendaSemana: number; guardar: number; retirada: number; tetoCompras: number; meta: number;
 }) {
   const gordura = meta - guardar - retirada;
+  const ultimo = [...rit.dias].reverse().find((d) => d.vendido != null);
   return (
   <div className="c12 card">
     <CardTopo titulo="Venda real × previsão e o que fazer até domingo"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>atualiza a cada fechamento lançado</span></CardTopo>
@@ -24,21 +26,11 @@ export function RitmoSemana({ rit, hoje, pctMeta, vendaSemana, guardar, retirada
             : <>Em {rit.lancados} {rit.lancados > 1 ? "dias" : "dia"}, vendeu <b>{brl0(rit.vendido)}</b> contra {brl0(rit.previstoDosLancados)} previstos: <b>{rit.ritmo >= 0 ? "+" : "−"}{pc(Math.abs(rit.ritmo), 1)}</b>.
               {" "}Isso {rit.efeitoNaSemana >= 0 ? "colocou" : "tirou"} <b>{brl0(Math.abs(rit.efeitoNaSemana))}</b> {rit.efeitoNaSemana >= 0 ? "a mais" : ""} no caixa da semana (débito, Pix e dinheiro){Math.abs(rit.efeitoProxima) >= 1 ? <> e {sinal(rit.efeitoProxima)} caem na semana que vem</> : null}.</>}
         </p>
-        <div className="scroll"><table className="hf-t">
-          <thead><tr><th>Dia</th><th className="n">Previsto</th><th className="n">Vendido</th><th className="n">Diferença</th><th className="n">No caixa</th></tr></thead>
-          <tbody>
-            {rit.dias.map((d) => (
-              <tr key={d.data} className={d.data === hoje ? "rt-hoje" : ""}>
-                <th>{dsem(d.data).slice(0, 3)} {ddmm(d.data)}{d.efeitoCaixa != null && <small>débito cai {ddmm(d.debitoCai)}</small>}</th>
-                <td className="n">{d.previsto ? brl0(d.previsto) : "fechada"}</td>
-                <td className="n">{d.vendido == null ? "—" : brl0(d.vendido)}</td>
-                <td className={"n " + (d.diferenca == null ? "" : d.diferenca >= 0 ? "rt-mais" : "rt-menos")}>{d.diferenca == null ? "" : sinal(d.diferenca)}</td>
-                <td className={"n " + (d.efeitoCaixa == null ? "" : d.efeitoCaixa >= 0 ? "rt-mais" : "rt-menos")}>{d.efeitoCaixa == null ? "" : sinal(d.efeitoCaixa)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-        <p className="cf-nota">A coluna “No caixa” é a diferença em débito, Pix e dinheiro, que pagam os boletos. O débito cai no dia útil seguinte e o dinheiro conta no dia seguinte. Crédito e vale ficam fora.</p>
+        {ultimo && (
+          <div className="kv"><span>Último dia lançado: {dsem(ultimo.data)}, {ddmm(ultimo.data)}<small>vendeu {brl0(ultimo.vendido!)} · previsto {brl0(ultimo.previsto)}</small></span>
+            <b className={ultimo.efeitoCaixa! >= 0 ? "rt-mais" : "rt-menos"}>{sinal(ultimo.efeitoCaixa!)} no caixa<small className="rt-cai">débito cai {ddmm(ultimo.debitoCai)}</small></b></div>
+        )}
+        <p className="cf-nota">“No caixa” é a diferença em débito, Pix e dinheiro, que pagam os boletos: o débito cai no dia útil seguinte e o dinheiro conta no dia seguinte. Crédito e vale ficam fora. A venda dia a dia, com a previsão, está em <Link href="/vendas">Vendas › Fluxo do mês</Link>: é a mesma previsão usada aqui.</p>
       </div>
       <div>
         <h3 className="hf-h">O que fazer até domingo</h3>

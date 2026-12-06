@@ -86,7 +86,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   const abertos = fc.dias.flatMap((d) => d.pagamentos.filter((p) => p.tipo === "titulo" || p.tipo === "roteiro").map((p) => ({ fornecedor: p.descricao, valor: p.valor, pagarEm: p.data })));
   const pc1 = pontoCritico(semana, cfg.reservaMin, abertos, ini);
 
-  const venda = vendaPrevistaDoMes(fech, mes, hoje);
+  const venda = vendaPrevistaDoMes(fech, mes);
   const metaMes = Math.round(venda.total * cfg.pctMeta);
   const despesaMes = dre?.dados?.fixos.total ?? fc.outrasDia * 22;
   const cobertura = diasDeCobertura(fc.saldoBanco + fc.especie, despesaMes);

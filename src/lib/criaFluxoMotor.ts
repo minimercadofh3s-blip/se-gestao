@@ -8,7 +8,7 @@
 // - Loja fechada em 25/12 e 01/01 (venda zero).
 // - Quando o que resta fica negativo, o dia mostra "Antecipar R$ X".
 import { diaUtil, proximoDiaUtil, somarDias } from "./datas";
-import type { Fechamento } from "./fluxo";
+import { previsaoDoDia, type Fechamento } from "./fluxo";
 import type { Roteiro } from "./planilhas/lerRoteiro";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -110,13 +110,13 @@ export function fluxoDeCaixa(p: {
   recebiveisIni?: number;               // crédito já disponível para antecipar (parcial da operadora)
   ajuste?: (iso: string) => number;     // fator de venda (Natal, Ano Novo); padrão 1
 }): DiaCaixa[] {
-  const { media, parte } = baseDeVenda(p.fechamentos, p.hoje);
+  const { parte } = baseDeVenda(p.fechamentos, p.hoje);
   const real = new Map(p.fechamentos.filter((f) => f.vendaSistema > 0 || f.debito + f.pix + f.dinheiro > 0).map((f) => [f.data, f]));
   const vendaDo = (d: string) => {
     const f = real.get(d);
     if (f) return { debito: f.debito, pix: f.pix, dinheiro: f.dinheiro, credito: f.credito + f.alimentacao, sangria: f.sangria, estimado: false };
     if (d < somarDias(p.hoje, -1) || lojaFechada(d)) return { debito: 0, pix: 0, dinheiro: 0, credito: 0, sangria: 0, estimado: false };
-    const v = media[dow(d)] * (p.ajuste?.(d) ?? 1);
+    const v = previsaoDoDia(p.fechamentos, d) * (p.ajuste?.(d) ?? 1); // mesma previsão de Vendas › Fluxo do mês
     return { debito: v * parte.debito, pix: v * parte.pix, dinheiro: v * parte.dinheiro, credito: v * parte.credito, sangria: 0, estimado: true };
   };
   // Débito cai no próximo dia útil (inclui as vendas de antes do saldo que ainda não caíram).

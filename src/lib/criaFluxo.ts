@@ -2,8 +2,8 @@
 // Meta semanal = recebimentos previstos − títulos − compras fixas − outras saídas (orçamento da semana).
 // Meta mensal = % da venda prevista do mês (política da loja, padrão 5%).
 import { ddmm, somarDias } from "./datas";
-import { estimativaPorDiaDaSemana, type DiaPrevisao } from "./previsao";
-import type { Fechamento } from "./fluxo";
+import type { DiaPrevisao } from "./previsao";
+import { previsaoDoDia, type Fechamento } from "./fluxo";
 import type { PrevistoGuardado } from "./capacidade";
 
 export type ConfigFluxo = {
@@ -74,15 +74,14 @@ export function pontoCritico(semana: DiaFluxo[], reservaMin: number, abertos: Bo
   return { data: menor.data, saldo: menor.saldo, abaixoDaReserva: abaixo, negativo: menor.saldo < 0, sugestao };
 }
 
-/** Venda prevista do mês: venda lançada + média do mesmo dia da semana (últimas 4 semanas) nos dias sem fechamento. */
-export function vendaPrevistaDoMes(fechamentos: Fechamento[], mes: string, hoje: string): { total: number; lancada: number } {
-  const { media } = estimativaPorDiaDaSemana(fechamentos, hoje);
+/** Venda prevista do mês: venda lançada + previsão do dia (regra de Vendas › Fluxo do mês) nos dias sem fechamento. */
+export function vendaPrevistaDoMes(fechamentos: Fechamento[], mes: string): { total: number; lancada: number } {
   const real = new Map(fechamentos.filter((f) => f.data.startsWith(mes) && f.vendaSistema > 0).map((f) => [f.data, f.vendaSistema]));
   let total = 0, lancada = 0;
   for (let d = mes + "-01"; d.startsWith(mes); d = somarDias(d, 1)) {
     const v = real.get(d);
     if (v != null) { total += v; lancada += v; }
-    else total += media[new Date(d + "T12:00:00Z").getUTCDay()];
+    else total += previsaoDoDia(fechamentos, d);
   }
   return { total: r2(total), lancada: r2(lancada) };
 }
@@ -119,12 +118,11 @@ export function simularRetirada(p: {
 
 /** Venda prevista num período: venda lançada nos dias com fechamento, média do mesmo dia da semana nos outros. */
 export function vendaPrevistaPeriodo(fechamentos: Fechamento[], de: string, ate: string, hoje: string): { total: number; lancada: number } {
-  const { media } = estimativaPorDiaDaSemana(fechamentos, hoje);
   const real = new Map(fechamentos.filter((f) => f.vendaSistema > 0).map((f) => [f.data, f.vendaSistema]));
   let total = 0, lancada = 0;
   for (let d = de; d <= ate; d = somarDias(d, 1)) {
     const v = real.get(d);
-    if (v != null) { total += v; lancada += v; } else if (d >= hoje || d >= somarDias(hoje, -1)) total += media[new Date(d + "T12:00:00Z").getUTCDay()];
+    if (v != null) { total += v; lancada += v; } else if (d >= somarDias(hoje, -1)) total += previsaoDoDia(fechamentos, d);
   }
   return { total: r2(total), lancada: r2(lancada) };
 }
