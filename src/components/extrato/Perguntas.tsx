@@ -9,7 +9,7 @@ type Pergunta = { nome: string; total: number; qtd: number; exemplo: string; dat
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 /** Opções na ordem em que mais aparecem (o "Não identificado" e "Outra entrada" ficam de fora: são a falta de resposta). */
 const OPC_SAIDA = SAIDAS.filter((g) => g !== "Não identificado");
-const OPC_ENTRADA = ENTRADAS.filter((g) => g !== "Outra entrada" && !g.startsWith("Cartão") && g !== "Pix das vendas" && g !== "Vale-alimentação");
+const OPC_ENTRADA = ENTRADAS.filter((g) => g !== "Outra entrada" && !g.startsWith("Cartão") && g !== "Vale-alimentação");
 
 export function Perguntas({ perguntas, podeResponder }: { perguntas: Pergunta[]; podeResponder: boolean }) {
   const [feitas, setFeitas] = useState<Record<string, string>>({});
