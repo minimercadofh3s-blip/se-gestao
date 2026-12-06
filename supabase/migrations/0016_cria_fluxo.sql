@@ -28,6 +28,7 @@ create policy "membro vê os parâmetros" on public.cria_fluxo_config for select
 create policy "gestor grava os parâmetros" on public.cria_fluxo_config for insert to authenticated with check (public.sou_gestor(loja_id));
 create policy "gestor altera os parâmetros" on public.cria_fluxo_config for update to authenticated using (public.sou_gestor(loja_id)) with check (public.sou_gestor(loja_id));
 revoke all on public.cria_fluxo_config from anon;
+grant select, insert, update on public.cria_fluxo_config to authenticated;
 
 create table if not exists public.pagamentos_especie (
   id          uuid primary key default gen_random_uuid(),
@@ -48,6 +49,7 @@ create policy "membro vê pagamentos em espécie" on public.pagamentos_especie f
 create policy "membro lança pagamentos em espécie" on public.pagamentos_especie for insert to authenticated with check (public.sou_membro(loja_id));
 create policy "membro apaga pagamentos em espécie" on public.pagamentos_especie for delete to authenticated using (public.sou_membro(loja_id));
 revoke all on public.pagamentos_especie from anon;
+grant select, insert, delete on public.pagamentos_especie to authenticated;
 
 create table if not exists public.saidas_classificadas (
   loja_id     uuid not null references public.lojas(id) on delete cascade,
@@ -72,6 +74,7 @@ create policy "gestor classifica" on public.saidas_classificadas for insert to a
 create policy "gestor reclassifica" on public.saidas_classificadas for update to authenticated using (public.sou_gestor(loja_id)) with check (public.sou_gestor(loja_id));
 create policy "gestor apaga classificação" on public.saidas_classificadas for delete to authenticated using (public.sou_gestor(loja_id));
 revoke all on public.saidas_classificadas from anon;
+grant select, insert, update, delete on public.saidas_classificadas to authenticated;
 
 -- Meta guardada no começo de cada semana (igual à etapa 15; não muda nada se já existir).
 create table if not exists public.previsao_semana (
@@ -87,3 +90,4 @@ drop policy if exists "membro grava a previsão da semana" on public.previsao_se
 create policy "membro vê a previsão da semana" on public.previsao_semana for select to authenticated using (public.sou_membro(loja_id));
 create policy "membro grava a previsão da semana" on public.previsao_semana for insert to authenticated with check (public.sou_membro(loja_id));
 revoke all on public.previsao_semana from anon;
+grant select, insert on public.previsao_semana to authenticated;
