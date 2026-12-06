@@ -56,8 +56,8 @@ export default async function BancoLayout({ children }: LayoutProps<"/banco">) {
         </div>
       </div>
       <SubAbas abas={[
-        ["/banco", "Visão geral", "grid"], ["/banco/previsao", "Previsão de saldo", "chart"], ["/banco/conciliacao", "Conciliação", "check"],
-        ["/banco/agenda", "Agenda de pagamentos", "cal"], ["/banco/recebimentos", "Recebimentos", "card"], ["/vendas", "Fluxo de caixa", "swap"], ["/banco/caixa", "Caixa da loja", "cash"],
+        ["/banco", "Visão geral", "grid"], ["/banco/conciliacao", "Conciliação", "check"],
+        ["/banco/recebimentos", "Recebimentos", "card"], ["/banco/caixa", "Caixa da loja", "cash"],
       ]} />
       {children}
     </>

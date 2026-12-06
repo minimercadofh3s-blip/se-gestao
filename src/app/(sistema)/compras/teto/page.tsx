@@ -1,6 +1,8 @@
-// Compras › Teto da semana = venda da semana anterior × 65% (CMV 70% − 5% de reserva).
+// Compras › Teto e provisão. Em cima, o Teto da semana; embaixo, o mês e a provisão (CMV).
+// Teto da semana = venda da semana anterior × 65% (CMV 70% − 5% de reserva).
 // Venda e compras vêm do Fluxo de Caixa; plano das fixas, do Roteiro de compras; pagamentos, dos Boletos.
 import { redirect } from "next/navigation";
+import { MesProvisao } from "@/components/compras/MesProvisao";
 import { Kpi, Pill, Prog } from "@/components/ui";
 import { brl, pc, soma } from "@/lib/formato";
 import { boletosDaLoja, fechamentosDaLoja, lojaAtual } from "@/lib/dados";
@@ -56,6 +58,7 @@ export default async function Teto() {
   const maxFixa = Math.max(1, ...fixas.map((f) => f[1].plano));
 
   return (
+    <>
     <div className="grid">
       <Kpi icone="chart" rotulo="Venda da semana passada" valor={brl(vendaAnt)} detalhe={`${ddmm(segAnt)} a ${ddmm(domAnt)} · ${anterior.filter((f) => f.vendaSistema > 0).length} dias lançados`} />
       <Kpi icone="pct" rotulo="Teto de compras da semana" valor={brl(teto)} detalhe="65% da venda (CMV 70% − 5% de reserva)" cor="g" />
@@ -105,5 +108,8 @@ export default async function Teto() {
         </div>
       </div>
     </div>
+    <h2 className="secao-titulo">Mês e provisão</h2>
+    <MesProvisao />
+    </>
   );
 }

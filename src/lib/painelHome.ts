@@ -171,7 +171,7 @@ export function montarPainel(e: EntradaPainel) {
   const prox7prev = e.previsao ? e.previsao.dias.filter((d) => d.data >= hoje && d.data <= em7) : [];
   const pior = prox7prev.length ? prox7prev.reduce((a, b) => (b.saldo < a.saldo ? b : a)) : null;
   const indPior: DadosIndicador = {
-    rotulo: "Menor saldo previsto · 7 dias", href: "/banco/previsao", valor: pior ? brl(pior.saldo) : "—",
+    rotulo: "Menor saldo previsto · 7 dias", href: "/cria-fluxo", valor: pior ? brl(pior.saldo) : "—",
     falta: pior ? undefined : { texto: "Informe o saldo do Itaú para prever." },
     nota: pior ? { texto: `em ${diaCurto(pior.data)}`, tom: pior.saldo < 0 ? "ruim" : "" } : undefined,
     mini: prox7prev.length > 1 ? { tipo: "linha", valores: prox7prev.map((d) => d.saldo), dicas: prox7prev.map((d) => dica(d.data, "fica " + brl(d.saldo))) } : undefined,
@@ -185,7 +185,7 @@ export function montarPainel(e: EntradaPainel) {
   const vendaCmv = soma(doMes.map((f) => f.vendaSistema)), comprasMes = soma(doMes.map((f) => f.compras));
   const cmv = vendaCmv ? comprasMes / vendaCmv : null;
   const indCmv: DadosIndicador = {
-    rotulo: "CMV do mês", href: "/compras/mes", valor: cmv != null ? pc(cmv) : "—",
+    rotulo: "CMV do mês", href: "/compras/teto", valor: cmv != null ? pc(cmv) : "—",
     falta: cmv != null ? undefined : { texto: "Sem venda no mês para calcular." },
     nota: cmv != null ? { texto: cmv > 0.7 ? `passou ${brl(comprasMes - vendaCmv * 0.7)} do limite` : `limite 70% · cabem ${brl(vendaCmv * 0.7 - comprasMes)}`, tom: cmv > 0.7 ? "ruim" : "bom" } : undefined,
     estado: cmv != null && cmv > 0.7 ? "warn" : "",

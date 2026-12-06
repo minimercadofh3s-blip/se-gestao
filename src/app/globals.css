@@ -777,3 +777,4 @@ table.hf-t tr.rt-hoje th,table.hf-t tr.rt-hoje td{background:#fff7ed}
 @media(max-width:760px){.pa-oi{padding:0 14px 10px}}
 .apelido-sel{field-sizing:content;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px dashed currentColor;padding:0 2px;cursor:pointer;-webkit-appearance:none;appearance:none}
 .apelido-sel option{color:#1c1917}
+.secao-titulo{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:28px 2px 12px}

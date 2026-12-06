@@ -124,7 +124,7 @@ export default async function Painel() {
   }));
   if (saldo && saldo.data < somarDias(hoje, -1)) itens.push({ gravidade: "warn", titulo: "Atualize o saldo do Itaú", texto: `O último saldo informado é de ${ddmm(saldo.data)}.`, acao: { href: "/#saldo", texto: "Atualizar" } });
   if (!p.lancado) itens.push({ gravidade: "warn", titulo: `Lançar o fechamento de ${diaCurto(ontem)}`, texto: "Com ele entram a venda, o caixa e a previsão do banco.", acao: { href: "/banco/fluxo", texto: "Lançar" } });
-  if (p.pior && p.pior.saldo < 0) itens.push({ gravidade: "warn", titulo: `Saldo previsto abaixo de zero em ${diaCurto(p.pior.data)}`, texto: "Veja o dia a dia para planejar os pagamentos da semana.", valor: brl(p.pior.saldo), acao: { href: "/banco/previsao", texto: "Ver previsão" } });
+  if (p.pior && p.pior.saldo < 0) itens.push({ gravidade: "warn", titulo: `Saldo previsto abaixo de zero em ${diaCurto(p.pior.data)}`, texto: "Veja o dia a dia para planejar os pagamentos da semana.", valor: brl(p.pior.saldo), acao: { href: "/cria-fluxo", texto: "Ver previsão" } });
   if (p.difOntem !== null && p.difOntem < -10) itens.push({ gravidade: "warn", titulo: `Conferir o caixa de ontem (faltou ${brl(-p.difOntem)})`, texto: "Confira a contagem do dinheiro e as sangrias do dia.", acao: { href: "/banco/fluxo", texto: "Ver fechamento" } });
   const alertas = (pl?.dados?.alertas ?? []).filter((a) => a.data === ontem);
   if (alertas.length) itens.push({ gravidade: "warn", titulo: `${alertas.length} produto${alertas.length > 1 ? "s" : ""} com prejuízo ou custo errado`, texto: alertas.slice(0, 3).map((a) => a.produto).join(", ") + (alertas.length > 3 ? "…" : ""), acao: { href: "/margem/alertas", texto: "Corrigir" } });

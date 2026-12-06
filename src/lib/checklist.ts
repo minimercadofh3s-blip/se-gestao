@@ -149,7 +149,7 @@ export async function montarChecklist(loja: Loja, hoje: string): Promise<Checkli
       blocos.push({
         id: "banco", titulo: "Banco × próximos 3 dias", ok: !velho && (!pior || pior.saldo >= 0), linhas,
         pergunta: velho ? "Qual o saldo do Itaú hoje? Informe no Painel." : pior && pior.saldo < 0 ? `O saldo fica negativo em ${ddmm(pior.data)}: o que vai fazer (segurar pagamento, cobrir a conta)?` : undefined,
-        link: { href: velho ? "/#saldo" : "/banco/previsao", texto: velho ? "Informar saldo" : "Ver previsão" },
+        link: { href: velho ? "/#saldo" : "/cria-fluxo", texto: velho ? "Informar saldo" : "Ver previsão" },
       });
     }
   }
@@ -165,7 +165,7 @@ export async function montarChecklist(loja: Loja, hoje: string): Promise<Checkli
         { texto: `Compras ${brl(compras)} ÷ venda ${brl(venda)} = ${pc(cmv)} (limite 70%)`, alerta: cmv > 0.7 },
         { texto: cmv > 0.7 ? `Passou ${pc(cmv - 0.7)} do limite: ${brl(compras - venda * 0.7)} a mais em compras.` : `Dentro: ainda cabem ${brl(venda * 0.7 - compras)} no mês, pela venda até ontem.` },
       ],
-      link: { href: "/compras/mes", texto: "Ver compras do mês" },
+      link: { href: "/compras/teto", texto: "Ver compras do mês" },
     });
   }
 

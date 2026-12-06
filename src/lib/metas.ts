@@ -206,7 +206,7 @@ export function avaliarMetas({ hoje, metas, dados }: { hoje: string; metas: Meta
       l.estado = atual <= lim ? "bom" : atual <= lim + 0.03 ? "atencao" : "ruim";
       l.frase = cabem >= 0 ? `Dentro do limite de ${pc(lim)}: cabem ${brl(cabem)} em compras até o fim do mês.` : `Passou ${brl(-cabem)} do limite de ${pc(lim)} pela venda projetada do mês.`;
       if (atual > lim) l.fazer.push("Segure os pedidos que não são de giro até o fim do mês e confira se alguma compra foi lançada em dobro.");
-      l.link = { href: "/compras/mes", texto: "Ver compras" };
+      l.link = { href: "/compras/teto", texto: "Ver compras" };
     }
 
     if (c === "sobra" && atual != null) {

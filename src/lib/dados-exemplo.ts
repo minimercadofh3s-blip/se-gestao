@@ -126,7 +126,7 @@ export const saiNov = soma(semConc.map((s) => s[4]));
 // [gravidade, título, descrição, valor, link]
 export const pendencias: [string, string, string, string, string][] = [
   ["bad", "Semana de 07 a 13/12 sem saldo para compras", "Entrada prevista de débito + Pix de R$ 16.199,67 contra R$ 15.575,24 em boletos e R$ 2.596,48 de compras fixas.", "-R$ 1.972,05", "/banco/fluxo"],
-  ["bad", "Saldo do banco fica negativo hoje", "Saldo no Itaú em 03/12: R$ 1.561,00. Boletos de hoje: R$ 5.943,74. Previsão: negativo até domingo e de novo a partir de 10/12.", "-R$ 2.708,59", "/banco/previsao"],
+  ["bad", "Saldo do banco fica negativo hoje", "Saldo no Itaú em 03/12: R$ 1.561,00. Boletos de hoje: R$ 5.943,74. Previsão: negativo até domingo e de novo a partir de 10/12.", "-R$ 2.708,59", "/cria-fluxo"],
   ["bad", "Boleto atrasado: Comercial Esperança", "NF 9764351, venceu 02/12. Observação: boleto será refeito.", "R$ 549,84", "/boletos"],
   ["warn", "Nota sem lançamento no fluxo de caixa", "AAZ NF 387548 de 03/12 está na base de notas, mas não no fluxo.", "R$ 798,62", "/compras"],
   ["warn", "4 pendências na conciliação de novembro", "Maestro, Adilson, Ceasa e PagueVeloz ainda sem explicação.", "R$ 1.596,52", "/banco/conciliacao"],
