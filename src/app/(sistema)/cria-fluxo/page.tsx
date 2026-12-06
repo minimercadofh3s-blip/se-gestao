@@ -4,9 +4,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GraficoSemana } from "@/components/criaFluxo/GraficoSemana";
 import { PodeRetirar } from "@/components/criaFluxo/PodeRetirar";
+import { RitmoSemana } from "@/components/criaFluxo/RitmoSemana";
 import { CardTopo } from "@/components/ui";
 import { segundaDa } from "@/lib/capacidade";
-import { diasDeCobertura, pontoCritico, semanaDoCaixa, vendaPrevistaDoMes } from "@/lib/criaFluxo";
+import { diasDeCobertura, pontoCritico, semanaDoCaixa, vendaPrevistaDoMes, vendaPrevistaPeriodo } from "@/lib/criaFluxo";
+import { ritmoDaSemana } from "@/lib/criaFluxoRitmo";
 import { configDaLoja, fluxoDaLoja } from "@/lib/criaFluxoDados";
 import { fechamentosDaLoja, lojaAtual } from "@/lib/dados";
 import { ddmm, ddmmaaaa, hojeISO, somarDias } from "@/lib/datas";
@@ -93,6 +95,13 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   const prox = fc.dias.filter((d) => d.data >= proxIni && d.data <= somarDias(proxIni, 6));
   const proxima = prox.length === 7 ? { rotulo: `${ddmm(proxIni)} a ${ddmm(somarDias(proxIni, 6))}`, meta: soma(prox.map((d) => d.entradas - d.aPagar)) } : null;
 
+  // Ritmo da semana e o que fazer até domingo (recalculam a cada fechamento lançado).
+  const rit = ritmoDaSemana(fech, ini);
+  const vendaSemana = vendaPrevistaPeriodo(fech, ini, fim, hoje).total;
+  const guardar = Math.round(vendaSemana * cfg.pctMeta);
+  const retirada = cfg.prolaboreSemana;
+  const tetoCompras = Math.round(vendaPrevistaPeriodo(fech, somarDias(ini, -7), somarDias(ini, -1), hoje).total * 0.65);
+
   const frase = !diasSem.length
     ? "Sem previsão para esta semana: o saldo informado é posterior a ela."
     : meta >= 0
@@ -103,6 +112,8 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
     <div className="grid">
       {aviso}
       <div className="c12">{nav}</div>
+
+      <RitmoSemana rit={rit} hoje={hoje} pctMeta={cfg.pctMeta} vendaSemana={vendaSemana} guardar={guardar} retirada={retirada} tetoCompras={tetoCompras} meta={meta} />
 
       <div className="c5 acct">
         <span className="cf-selo">Semana {ddmm(ini)} a {ddmm(fim)} · débito + Pix + dinheiro</span>

@@ -48,7 +48,7 @@ function Mes({ m }: { m: Dcc }) {
       : `O caixa se formou: devia sobrar ${brl0(m.devia!)} e sobrou ${brl0(m.banco!.formou)}.`;
   return (
     <div className="card c12">
-      <div className="ch"><h2>{nomeDoMes(m.mes)}</h2><span className="pill p-mute">mês fechado</span></div>
+      <div className="ch"><h2>{nomeDoMes(m.mes)}</h2><span className={"pill " + (m.parcial ? "p-warn" : "p-mute")}>{m.parcial ? `em andamento · até ${m.ate!.slice(8, 10)}/${m.ate!.slice(5, 7)}` : "mês fechado"}</span></div>
       <p className="hf-tese">{tese}</p>
       <div className="dcc-kpis">
         <Kpi rotulo="Devia se formar" valor={m.devia} />

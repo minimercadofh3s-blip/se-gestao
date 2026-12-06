@@ -21,6 +21,9 @@ export type Tipo = "ok" | "atencao" | "ruim";
 export type LinhaRastreio = { nome: string; prazo: string; devia: number; chegou: number | null; faltou: number | null; tipo: Tipo; explica: string };
 export type Dcc = {
   mes: string;
+  /** Mês em andamento: só até o último dia conciliado (ate). */
+  parcial: boolean;
+  ate: string | null;
   dias: number;
   temBanco: boolean;
   /** 1. Quanto a venda gerou. */
@@ -73,11 +76,13 @@ function saidasDoBanco(c: Conciliacao) {
 /** A DCC de um mês. */
 export function dccDoMes(p: {
   mes: string; dre: { venda: number; lucro: number; retiradas: number; taxas: number; financeiro: number };
-  fechamentos: Fechamento[]; boletos: Boleto[]; conciliacao?: Conciliacao; cfg: ConfigFluxo;
+  fechamentos: Fechamento[]; boletos: Boleto[]; conciliacao?: Conciliacao; cfg: ConfigFluxo; ate?: string;
 }): Dcc {
   const { mes, dre, cfg } = p;
-  const dias = ultimoDia(mes);
-  const f = p.fechamentos.filter((x) => x.data.startsWith(mes));
+  const ate = p.ate ?? null;
+  const dentro = (d: string) => d.startsWith(mes) && (!ate || d <= ate);
+  const dias = ate ? Number(ate.slice(8, 10)) : ultimoDia(mes);
+  const f = p.fechamentos.filter((x) => dentro(x.data));
   const s = (k: (x: Fechamento) => number) => f.reduce((a, x) => a + k(x), 0);
   const debito = s((x) => x.debito), pix = s((x) => x.pix), dinheiro = s((x) => x.dinheiro), sangria = s((x) => x.sangria);
   const credito = s((x) => x.credito), vale = s((x) => x.alimentacao), convenio = s((x) => x.convenio);
@@ -92,7 +97,7 @@ export function dccDoMes(p: {
   // Compras pagas fora do banco (planilha de Compras): dinheiro da gaveta, sangria, cartão de crédito da empresa.
   let fornDinheiro = 0, fornSangria = 0, cartaoEmpresa = 0;
   for (const b of p.boletos) {
-    if (!b.pago || !b.pagarEm.startsWith(mes)) continue;
+    if (!b.pago || !dentro(b.pagarEm)) continue;
     const forma = normal(b.forma);
     if (forma.includes("SANGRIA")) fornSangria += b.valor;
     else if (forma.includes("DINHEIRO") || forma.includes("A VISTA")) fornDinheiro += b.valor;
@@ -189,14 +194,14 @@ export function dccDoMes(p: {
   if (pendencias.length) veredito.push({ tipo: "atencao", texto: `${pendencias.length} ${pendencias.length > 1 ? "pendências" : "pendência"} da conciliação em aberto (${moeda(pendencias.reduce((a, x) => a + x.valor, 0))}).` });
 
   return {
-    mes, dias, temBanco,
+    mes, parcial: !!ate, ate, dias, temBanco,
     gerado: { debito, pix, dinheiro, sangria, credito, vale, convenio, bruto, taxas, liquido },
     pago: {
       boletos: sb?.boletos ?? null, comprasPix: sb?.comprasPix ?? null, comprasNaoLancadas: sb?.comprasNaoLancadas ?? null, fornDinheiro, fornSangria,
       despesas: sb?.despesas ?? null, naoIdentificado: sb?.naoIdentificado ?? null, operacao, retiradas: sb?.retiradas ?? null, total,
     },
     devia, banco, escapou, rastreio, dre,
-    conversao: banco && dre.lucro > 0 ? banco.formou / dre.lucro : null,
+    conversao: banco && dre.lucro > 0 && !ate ? banco.formou / dre.lucro : null,
     taxaEfetiva: taxas / baseTaxa,
     retiradas: { banco: sb?.retiradas ?? null, dre: dre.retiradas, limite },
     cartaoEmpresa, quebraCaixa, obs, pendencias, veredito,
@@ -209,8 +214,12 @@ export function dccDosMeses(p: { dre: Dre; fechamentos: Fechamento[]; boletos: B
   const out: Dcc[] = [];
   p.dre.meses.forEach((rotulo, i) => {
     const mes = mesDaDre(rotulo);
-    if (!mes || !/fechado/i.test(p.dre.situacao[i] ?? "")) return;
-    if (!p.fechamentos.some((f) => f.data.startsWith(mes))) return;
+    if (!mes || !p.fechamentos.some((f) => f.data.startsWith(mes))) return;
+    const fechado = /fechado/i.test(p.dre.situacao[i] ?? "");
+    const conc = p.conciliacoes.find((c) => c.mes === mes);
+    // Mês em andamento: entra quando já há semana conciliada, e vai só até o fim dessa semana.
+    const ate = fechado ? undefined : conc ? fimConciliado(conc, mes) : null;
+    if (ate === null) return;
     const dre = {
       venda: val(linhaQue(L, "1."), i),
       lucro: val(linhaQue(L, "13."), i),
@@ -218,7 +227,14 @@ export function dccDosMeses(p: { dre: Dre; fechamentos: Fechamento[]; boletos: B
       taxas: -val(linhaQue(L, "Taxas de cartão"), i),
       financeiro: -val(linhaQue(L, "10."), i),
     };
-    out.push(dccDoMes({ mes, dre, fechamentos: p.fechamentos, boletos: p.boletos, conciliacao: p.conciliacoes.find((c) => c.mes === mes), cfg: p.cfg }));
+    out.push(dccDoMes({ mes, dre, fechamentos: p.fechamentos, boletos: p.boletos, conciliacao: conc, cfg: p.cfg, ate }));
   });
   return out.sort((a, b) => (a.mes < b.mes ? 1 : -1));
+}
+
+/** Último dia conciliado do mês: o fim da última semana com saldo final ("Semana 1 · 01 a 06/12"). */
+function fimConciliado(c: Conciliacao, mes: string): string | null {
+  const sem = c.semanas.filter((x) => x.saldoFinal != null);
+  const m = /a (\d{2})\/(\d{2})/.exec(sem.at(-1)?.semana ?? "");
+  return m ? `${mes.slice(0, 4)}-${m[2]}-${m[1]}` : null;
 }
