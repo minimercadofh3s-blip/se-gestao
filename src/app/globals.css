@@ -631,3 +631,22 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
 .cf-d2-l span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
 .cf-d2-l.forte{font-weight:700;color:var(--bad)}
 @media(max-width:560px){.cf-d2-th span,.cf-d2-col{padding-left:6px;padding-right:6px}.cf-d2-col>b{font-size:13.5px}.cf-d2-l{font-size:10.5px;flex-direction:column;gap:0}.cf-d2-l span:last-child{align-self:flex-end}}
+/* Boletos: somar por dia */
+.bol-dias{padding:0 20px 14px}
+.bol-dias-tit{font-size:12px;font-weight:600;color:var(--mute);margin-bottom:8px}
+.bol-dias-lista{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.bol-dia{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit;color:var(--ink);min-width:104px;text-align:left}
+.bol-dia span{font-size:12px;font-weight:600;color:var(--mute)}
+.bol-dia b{font-size:14px;font-variant-numeric:tabular-nums}
+.bol-dia small{font-size:11px;color:var(--mute)}
+.bol-dia.on{border-color:#ea580c;background:#fff7ed;box-shadow:inset 0 0 0 1px #ea580c}
+.bol-dia.on span{color:#c2410c}
+.bol-dia:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.bol-soma{margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:10px 14px}
+.bol-soma div{display:flex;flex-direction:column}
+.bol-soma span{font-size:12px;color:#9a3412;font-weight:600}
+.bol-soma b{font-size:20px;color:#c2410c;font-variant-numeric:tabular-nums}
+.bol-soma small{font-size:11px;color:var(--mute)}
+tr.bol-sub td{background:var(--soft);font-size:12px;font-weight:700;color:var(--mute);padding-top:7px;padding-bottom:7px}
+tr.bol-sub td.n{color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:640px){.bol-dias{padding-left:14px;padding-right:14px}}
