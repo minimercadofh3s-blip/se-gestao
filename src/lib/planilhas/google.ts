@@ -112,17 +112,20 @@ export async function notasDasFaixas(id: string, faixas: string[]): Promise<Map<
 // servidores da Vercel (a cópia na memória se perdia a cada servidor novo). O botão "Atualizar das planilhas"
 // apaga essa cópia na hora (updateTag com TAG_PLANILHAS). Não usar para planilhas que o site também escreve.
 export const TAG_PLANILHAS = "planilhas";
+// "janela" (o bloco de 5 minutos em que estamos) entra na chave da cópia: mesmo que a renovação automática
+// do cache falhe na Vercel, a cada 5 minutos a chave muda e a planilha é lida de novo. Nunca fica presa.
+const janela = () => Math.floor(Date.now() / 300_000);
 const faixasGuardadas = unstable_cache(
-  async (id: string, faixas: string[], formatado: boolean) => lerFaixas(id, faixas, formatado),
+  async (id: string, faixas: string[], formatado: boolean, _janela: number) => lerFaixas(id, faixas, formatado),
   ["planilhas-faixas-v1"], { revalidate: 300, tags: [TAG_PLANILHAS] },
 );
-const abasGuardadas = unstable_cache(async (id: string) => abasDaPlanilha(id), ["planilhas-abas-v1"], { revalidate: 300, tags: [TAG_PLANILHAS] });
+const abasGuardadas = unstable_cache(async (id: string, _janela: number) => abasDaPlanilha(id), ["planilhas-abas-v1"], { revalidate: 300, tags: [TAG_PLANILHAS] });
 
 /** Igual a lerFaixas, com cópia guardada de 5 minutos (só para planilhas que o site não escreve). */
 export function lerFaixasGuardado(id: string, faixas: string[], formatado = false): Promise<Celula[][][]> {
-  return faixasGuardadas(id, faixas, formatado);
+  return faixasGuardadas(id, faixas, formatado, janela());
 }
 /** Igual a abasDaPlanilha, com cópia guardada de 5 minutos. */
 export function abasGuardado(id: string): Promise<string[]> {
-  return abasGuardadas(id);
+  return abasGuardadas(id, janela());
 }
