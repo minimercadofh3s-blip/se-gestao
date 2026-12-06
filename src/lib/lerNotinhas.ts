@@ -194,7 +194,10 @@ function lerFita(ls: Linha[]) {
   for (const l of ls) {
     const n = l.norm, vs = valores(l.texto);
     if (!vs.length) continue;
-    if (/TOTAL DA SESS|TOTAL VENDIDO|VALOR EM CAIXA/.test(n) || /^TOTAL\b(?! ITENS| TROCADO)/.test(n)) cand.total.push(vs.at(-1)!);
+    // O total aparece várias vezes na fita (Total da sessão, Total vendido, Valor em caixa, SubTotal, Total): todas votam.
+    if (/T[O0]TAL DA SESS|T[O0]TAL VEND|VAL[O0]R EM CA|^SUB ?T[O0]T/.test(n) || /^T[O0U]T[AE][L1I!]?\b(?! ITENS| TROCADO| ITEN)/.test(n)) cand.total.push(vs.at(-1)!);
+    // Número sozinho na linha (coluna de valores separada do nome pela sombra): também vota, se for grande.
+    else if (/^[\d\s.,:;]+$/.test(l.texto.trim()) && vs.length === 1 && vs[0] >= 100) cand.total.push(vs[0]);
     else if (/^DINHEIRO/.test(n)) cand.dinheiro.push(Math.max(...vs));
     else if (/^DEBITO/.test(n)) cand.debito.push(Math.max(...vs));
     else if (/^CREDITO(?! ?S\b)/.test(n) && !/GERADO|CONSUMIDO/.test(n)) cand.credito.push(Math.max(...vs));
@@ -225,16 +228,19 @@ function lerFita(ls: Linha[]) {
   const tabela: Record<string, number> = ordem.length >= 2 && ordem.length === linhasTabela.length
     ? Object.fromEntries(ordem.map((f, i) => [f, linhasTabela[i]])) : {};
   const formas = { s_dinheiro: escolha("dinheiro"), s_debito: escolha("debito"), s_credito: escolha("credito"), s_pix: escolha("pix"), s_convenio: escolha("convenio") };
+  const somaTab = soma(Object.values(tabela)), lidosNaFita = [...cand.total];
+  if (somaTab > 0) cand.total.push(somaTab);
   const tot = escolha("total");
   const somaFormas = soma(Object.values(formas).map((f) => f?.valor ?? 0));
   // Total: o mais repetido; se as formas de pagamento somam um dos candidatos, ele ganha.
-  let total = tot?.valor ?? null, totalOk = !!tot && tot.votos >= 2;
+  const segundo = tot ? Math.max(0, ...[...new Set(cand.total.map(r2))].filter((x) => x !== tot.valor).map((x) => cand.total.filter((y) => igual(y, x)).length)) : 0;
+  let total = tot?.valor ?? null, totalOk = !!tot && tot.votos >= 2 && tot.votos > segundo;
   if (somaFormas > 0 && cand.total.some((c) => igual(c, somaFormas))) { total = somaFormas; totalOk = true; }
   if (total != null) campos.s_total = { valor: total, estado: totalOk ? "lido" : "confira", nota: totalOk ? undefined : "confira o TOTAL DA SESSÃO" };
   // Formas de pagamento da fita: só entram se a soma bate com o total, ou se a mesma leitura apareceu 2 vezes.
   let fecha = total != null && igual(somaFormas, total);
   const somaTabela = soma(Object.values(tabela));
-  if (!fecha && Object.keys(tabela).length && (cand.total.some((c) => igual(c, somaTabela)))) {
+  if (!fecha && Object.keys(tabela).length && lidosNaFita.some((c) => igual(c, somaTabela))) {
     for (const f of ["dinheiro", "debito", "credito", "pix", "convenio"]) {
       const k = "s_" + f as keyof typeof formas;
       formas[k] = tabela[f] != null ? { valor: tabela[f], votos: 2, total: 2 } : null;
