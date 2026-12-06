@@ -3,12 +3,16 @@
 // Pix Cielo e máquina do Itaú). A foto/PDF fica aberta ao lado para copiar; o site soma as máquinas, separa os
 // vales, calcula a diferença (dinheiro e cartões) e escreve os comentários no estilo das notas da planilha.
 // Não usa IA e não tem custo. A foto não sai do aparelho.
+// "Tirar foto e ler": o leitor grátis do celular lê as notinhas (lerFotoNotinhas) e preenche os campos, marcando
+// "✓ lido" (conferido pelas somas da notinha) ou "? confira". O "recado do dia" (dinheiro, sangrias e o resto)
+// preenche o dinheiro contado, as sangrias e o comentário (lerComentario). Nada é salvo sem tocar em Salvar.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fechamentoDoDia, salvarFechamentoCaixa } from "@/app/(sistema)/banco/acoesFechamento";
 import { notaContaVariavel, notaDiferenca, notaDinheiro, notaSangria, TIPOS_SANGRIA, type Sangria } from "@/lib/fechamentoNotas";
 import { brl } from "@/lib/formato";
 import { ddmmaaaa } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
+import { lerComentario, type CampoLido } from "@/lib/lerNotinhas";
 import { Pill } from "./ui";
 
 type Item = { id: number; nome: string; url: string; pdf: boolean };
@@ -55,6 +59,10 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [fim, setFim] = useState<{ aviso: string; dif: number } | null>(null);
+  const [lidos, setLidos] = useState<Record<string, CampoLido>>({});
+  const [leitura, setLeitura] = useState<{ lendo: string; achou: string[]; avisos: string[]; sangriaFita: number | null } | null>(null);
+  const [recado, setRecado] = useState("");
+  const [recadoMsg, setRecadoMsg] = useState("");
   const proximo = useRef(1);
   const camera = useRef<HTMLInputElement>(null);
   const arquivo = useRef<HTMLInputElement>(null);
@@ -67,9 +75,56 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
 
   function adicionar(lista: FileList | null) {
     if (!lista?.length) return;
-    const novos = Array.from(lista).map((f) => ({ id: proximo.current++, nome: f.name, url: URL.createObjectURL(f), pdf: f.type === "application/pdf" }));
+    const arquivos = Array.from(lista);
+    const novos = arquivos.map((f) => ({ id: proximo.current++, nome: f.name, url: URL.createObjectURL(f), pdf: f.type === "application/pdf" }));
     setItens((x) => [...x, ...novos]);
     setAberto((a) => a ?? novos[0].id);
+    void lerArquivos(arquivos);
+  }
+
+  /** Lê as notinhas de cada foto/PDF e preenche os campos que ainda estão vazios (ou que vieram de outra leitura). */
+  async function lerArquivos(arquivos: File[]) {
+    const { lerFotoNotinhas } = await import("@/lib/ocrNotinhas");
+    for (const f of arquivos) {
+      setLeitura((l) => ({ achou: l?.achou ?? [], avisos: l?.avisos ?? [], sangriaFita: l?.sangriaFita ?? null, lendo: "Preparando a foto…" }));
+      try {
+        const r = await lerFotoNotinhas(f, (msg) => setLeitura((l) => (l ? { ...l, lendo: msg } : l)));
+        const fmt = (k: string, x: CampoLido) => (k === "p_qtd" ? String(x.valor) : n2(x.valor));
+        setV((atual) => {
+          const novo = { ...atual };
+          for (const [k, x] of Object.entries(r.campos)) if (!atual[k]?.trim() || lidosRef.current[k]) novo[k] = fmt(k, x);
+          return novo;
+        });
+        setLidos((l) => ({ ...l, ...r.campos }));
+        setLeitura((l) => ({
+          lendo: "", sangriaFita: r.sangriaFita ?? l?.sangriaFita ?? null,
+          achou: [...new Set([...(l?.achou ?? []), ...r.achou])],
+          // Aviso de "não achei a notinha X" só vale se nenhuma foto teve aquela notinha.
+          avisos: [...(l?.avisos ?? []).filter((a) => !r.achou.some((n) => a.includes(`"${n}"`))), ...r.avisos.filter((a) => !(l?.achou ?? []).some((n) => a.includes(`"${n}"`)))],
+        }));
+      } catch (e) {
+        console.warn("leitura das notinhas falhou", e);
+        setLeitura((l) => ({ achou: l?.achou ?? [], sangriaFita: l?.sangriaFita ?? null, lendo: "", avisos: [...(l?.avisos ?? []), `Não consegui ler "${f.name}". A foto continua aberta para você copiar.`] }));
+      }
+    }
+  }
+  const lidosRef = useRef(lidos);
+  useEffect(() => { lidosRef.current = lidos; }, [lidos]);
+
+  /** Recado do dia: "dinheiro 650, sangria 50 gás, a Irene paga amanhã 22,89". */
+  function usarRecado() {
+    const r = lerComentario(recado);
+    if (r.contado != null) setV((x) => ({ ...x, contado: n2(r.contado!) }));
+    if (r.sangrias.length) setSangrias(r.sangrias.map((x) => ({ ...x, texto: n2(x.valor) })));
+    if (r.resto) setV((x) => ({ ...x, comentario: r.resto }));
+    const partes = [
+      r.contado != null ? `dinheiro ${brl(r.contado)}` : "",
+      r.sangrias.length ? `${r.sangrias.length} sangria${r.sangrias.length > 1 ? "s" : ""} (${brl(r.sangrias.reduce((s, x) => s + x.valor, 0))})` : "",
+      r.resto ? "comentário" : "",
+    ].filter(Boolean);
+    setRecadoMsg((partes.length ? "Preenchi: " + partes.join(", ") + "." : "Não achei dinheiro nem sangria no recado.")
+      + (r.naoEntendi.length ? ` Não entendi: "${r.naoEntendi.join("\", \"")}" — preencha à mão.` : "")
+      + (r.sangrias.some((x) => x.tipo === "duvida") ? " Escolha o tipo das sangrias marcadas como \"Não sei ainda\"." : ""));
   }
 
   const c = useMemo(() => {
@@ -144,6 +199,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   function recomecar() {
     itens.forEach((i) => URL.revokeObjectURL(i.url));
     setItens([]); setAberto(null); setV({}); setSangrias([]); setErro(""); setFim(null); setData(dia ?? hoje);
+    setLidos({}); setLeitura(null); setRecado(""); setRecadoMsg("");
   }
 
   if (fim) return (
@@ -157,13 +213,18 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
     </div></div>
   );
 
-  const input = (k: string, rotulo: string, dica?: string) => (
-    <label key={k} className="ff-campo">{rotulo}
-      <input inputMode={k === "p_qtd" ? "numeric" : "decimal"} autoComplete="off" placeholder={k === "p_qtd" ? "0" : "0,00"} value={v[k] ?? ""}
-        onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))} />
-      {dica && <small className="ff-nota">no papel: {dica}</small>}
-    </label>
-  );
+  const input = (k: string, rotulo: string, dica?: string) => {
+    const l = lidos[k];
+    return (
+      <label key={k} className={"ff-campo" + (l ? " ff-lido-" + l.estado : "")}>
+        <span className="ff-rot">{rotulo}{l && <span className={"ff-tag " + l.estado}>{l.estado === "lido" ? "✓ lido" : "? confira"}</span>}</span>
+        <input inputMode={k === "p_qtd" ? "numeric" : "decimal"} autoComplete="off" placeholder={k === "p_qtd" ? "0" : "0,00"} value={v[k] ?? ""}
+          onChange={(e) => { setV((x) => ({ ...x, [k]: e.target.value })); if (lidos[k]) setLidos(({ [k]: _fora, ...resto }) => resto); }} />
+        {l?.nota && <small className="ff-nota">{l.nota}</small>}
+        {dica && <small className="ff-nota">no papel: {dica}</small>}
+      </label>
+    );
+  };
   const confere = (dif: number | null, nome: string) => dif === null ? null : Math.abs(dif) < 0.01
     ? <p className="ff-ok">✔ A soma bate com o total {nome}.</p>
     : <p className="ff-alerta">A soma dá {brl(Math.abs(dif))} {dif > 0 ? "a menos" : "a mais"} que o total {nome}. Confira os valores.</p>;
@@ -180,12 +241,24 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
           </div>
           {jaTem && <p className="ff-alerta">Este dia já tem fechamento lançado. Ao salvar, os valores de venda são substituídos (compras e custo fixo continuam como estão).</p>}
           <div className="ff-botoes">
-            <button type="button" className="btn-sec" onClick={() => camera.current?.click()}>📷 Tirar foto das notinhas</button>
-            <button type="button" className="btn-sec" onClick={() => arquivo.current?.click()}>📎 Abrir arquivo (foto ou PDF)</button>
+            <button type="button" className="btn" onClick={() => camera.current?.click()} disabled={!!leitura?.lendo}>📷 Tirar foto e ler</button>
+            <button type="button" className="btn-sec" onClick={() => arquivo.current?.click()} disabled={!!leitura?.lendo}>📎 Abrir foto ou PDF e ler</button>
             <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { adicionar(e.target.files); e.target.value = ""; }} />
             <input ref={arquivo} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { adicionar(e.target.files); e.target.value = ""; }} />
           </div>
-          <p className="ff-dica">A foto é só para você copiar olhando para ela: fica aberta nesta tela e não é enviada para lugar nenhum.</p>
+          <p className="ff-dica">Pode pôr as notinhas lado a lado numa foto só (fita, Cielo, Pix e Itaú). Melhor ainda: o scanner do iPhone (app Arquivos › ••• › Escanear Documentos). O celular lê sozinho, de graça; a foto não sai do aparelho.</p>
+          {leitura?.lendo && <p className="ff-lendo"><span className="ff-gira" aria-hidden="true" />{leitura.lendo}</p>}
+          {leitura && !leitura.lendo && (
+            <div className="ff-leitura">
+              {leitura.achou.length > 0 && <p className="ff-ok">📷 Li: {leitura.achou.join(", ")}. Confira os campos marcados com “? confira” olhando a notinha.</p>}
+              {leitura.avisos.map((a) => <p key={a} className="ff-alerta">{a}</p>)}
+            </div>
+          )}
+          <label className="ff-coment ff-recado">Recado do dia <small>(dinheiro contado, sangrias e o que mais quiser anotar)</small>
+            <textarea rows={2} value={recado} placeholder="Ex.: dinheiro 650, sangria 50 gás, sangria 30 Andréia, a Irene paga amanhã 22,89" onChange={(e) => setRecado(e.target.value)} />
+          </label>
+          <div className="ff-botoes"><button type="button" className="btn-sec" disabled={!recado.trim()} onClick={usarRecado}>Preencher pelo recado</button></div>
+          {recadoMsg && <p className="ff-dica">{recadoMsg}</p>}
         </div>
       </div>
 
@@ -216,6 +289,9 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
                 {s.id === "sessao" && (
                   <>
                     {confere(c.checaSessao, "da sessão")}
+                    {leitura?.sangriaFita != null && Math.abs(leitura.sangriaFita - c.sangria) >= 0.01 && (
+                      <p className="ff-alerta">A fita mostra sangria de {brl(leitura.sangriaFita)} e as sangrias lançadas somam {brl(c.sangria)}. Confira.</p>
+                    )}
                     <div className="ff-sub">Sangrias <small>(em “Resumo Sangria”, uma linha para cada)</small></div>
                     {sangrias.length === 0 && <p className="ff-dica">Sem sangria. Se teve, toque em “+ Adicionar sangria”.</p>}
                     <ul className="ff-sang">

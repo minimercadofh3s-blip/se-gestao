@@ -523,3 +523,15 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
 .calor b{height:22px;border-radius:5px;display:block}
 @media(max-width:640px){.fch-nums{grid-template-columns:1fr 1fr;padding:14px}.fch-lista.c6{grid-column:span 12}.fch-cap .fch-cx div{flex-direction:column;gap:2px}.fch-cap .fch-cx div b{text-align:left}}
 .sec-link{float:right;font-size:12px;text-transform:none;letter-spacing:0;color:var(--brand2);text-decoration:none;font-weight:600}
+/* ── Fechamento: leitura das notinhas pela foto ── */
+.ff-rot{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ff-tag{font-size:10.5px;font-weight:700;border-radius:99px;padding:2px 7px}
+.ff-tag.lido{background:var(--okSoft);color:var(--ok)}
+.ff-tag.confira,.ff-tag.calculado{background:var(--warnSoft);color:var(--warn)}
+.ff-lido-lido input{background:var(--brandSoft);border-color:#fdba74}
+.ff-lido-confira input,.ff-lido-calculado input{background:var(--warnSoft);border-color:#f59e0b}
+.ff-lendo{display:flex;gap:8px;align-items:center;margin:0;font-size:13.5px;font-weight:600;color:var(--brand2)}
+.ff-gira{width:14px;height:14px;border:2px solid #fed7aa;border-top-color:var(--brand);border-radius:50%;animation:ffgira .8s linear infinite;flex:none}
+@keyframes ffgira{to{transform:rotate(360deg)}}
+.ff-leitura{display:grid;gap:6px}
+.ff-recado{margin-top:4px}
