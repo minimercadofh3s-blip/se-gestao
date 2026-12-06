@@ -101,7 +101,7 @@ export function conciliacaoDoExtrato(r: ResumoExtrato): Conciliacao {
     grupos, totalSaidas: r2(grupos.reduce((s, g) => s + g.total, 0)),
     pendencias: r.perguntas.map((p) => ({ semana: "", item: p.nome, valor: Math.abs(p.total), oQueFazer: "Responder em Banco › Conciliação", status: "Aberto" })),
     entradas: {
-      cartoes: r2(tot("Cartão débito (Cielo)", E) + tot("Cartão crédito (Cielo)", E)), vale: tot("Vale-alimentação", E), pix: tot("Pix das vendas", E),
+      cartoes: r2(tot("Cartão débito (Cielo)", E) + tot("Cartão crédito (Cielo)", E)), debito: tot("Cartão débito (Cielo)", E), credito: tot("Cartão crédito (Cielo)", E), vale: tot("Vale-alimentação", E), pix: tot("Pix das vendas", E),
       deposito: r2(tot("Depósito de dinheiro", E) - repasse),
       outros: r2(tot("Empréstimo recebido", E) + tot("Aporte ou transferência", E) + tot("Devolução", E) + tot("Rendimento", E) + tot("Outra entrada", E)),
       total: r2(r.totalEntradas - repasse), semanas: r.semanas.length,

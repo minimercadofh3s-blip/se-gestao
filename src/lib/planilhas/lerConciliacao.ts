@@ -6,7 +6,9 @@ export type SemanaConc = { semana: string; saldoInicial: number | null; entradas
 export type GrupoSaida = { grupo: string; tipo: string; total: number };
 export type PendenciaConc = { semana: string; item: string; valor: number | null; oQueFazer: string; status: string };
 /** Entradas do extrato, somadas das abas das semanas (seção "3. ENTRADAS DA SEMANA"). */
-export type EntradasConc = { cartoes: number; vale: number; pix: number; deposito: number; outros: number; total: number; semanas: number };
+export type EntradasConc = { cartoes: number; vale: number; pix: number; deposito: number; outros: number; total: number; semanas: number;
+  /** Só no extrato anexado: a Cielo separa débito (DB) e crédito (CD/VC). */
+  debito?: number; credito?: number };
 export type Conciliacao = { mes: string; semanas: SemanaConc[]; grupos: GrupoSaida[]; totalSaidas: number; pendencias: PendenciaConc[]; entradas?: EntradasConc;
   /** Saídas que não são boleto, com o que cada uma é (respostas dadas na conciliação de cada semana). */
   respondidas?: { nome: string; oQueE: string }[] };

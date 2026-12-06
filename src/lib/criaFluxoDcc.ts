@@ -148,10 +148,14 @@ export function dccDoMes(p: {
   const valeCaixa = vale + ant.vale - dep.vale;
   const gaveta = dinheiro + sangria;
   if (temBanco && e) {
-    const chegouDeb = Math.min(e.cartoes, debLiq), chegouCre = e.cartoes - chegouDeb;
+    // Com o extrato anexado, a Cielo vem separada (DB = débito, CD/VC = crédito). Na planilha antiga vinha junta.
+    const separado = e.debito != null && e.credito != null;
+    const chegouDeb = separado ? e.debito! : Math.min(e.cartoes, debLiq), chegouCre = separado ? e.credito! : e.cartoes - chegouDeb;
     rastreio.push({
       nome: "Crédito", prazo: "Cielo, D+30 · pela data em que cai", devia: creLiq, chegou: chegouCre, faltou: creLiq - chegouCre, tipo: "ruim",
-      explica: `A Cielo depositou ${moeda(e.cartoes)} no mês somando débito e crédito. Isso ${e.cartoes < debLiq ? "não cobre nem o débito" : "cobre o débito e sobra pouco"}: o crédito não está chegando ao Itaú. Sem saber para onde ele vai, é dinheiro que existiu e não virou caixa.`,
+      explica: separado
+        ? `Pelo extrato, a Cielo depositou ${moeda(chegouCre)} de crédito no Itaú no período, contra ${moeda(creLiq)} que deviam cair. ${chegouCre < creLiq * 0.5 ? "O crédito não está chegando ao Itaú: ou vai para outra conta, ou foi antecipado. Sem saber para onde vai, é dinheiro que existiu e não virou caixa." : "Diferença pequena é prazo de pagamento da Cielo."}`
+        : `A Cielo depositou ${moeda(e.cartoes)} no mês somando débito e crédito. Isso ${e.cartoes < debLiq ? "não cobre nem o débito" : "cobre o débito e sobra pouco"}: o crédito não está chegando ao Itaú. Sem saber para onde ele vai, é dinheiro que existiu e não virou caixa.`,
     });
     rastreio.push({
       nome: "Débito", prazo: "Cielo, D+1 útil · pela data em que cai", devia: debLiq, chegou: chegouDeb, faltou: debLiq - chegouDeb, tipo: "atencao",
@@ -184,8 +188,8 @@ export function dccDoMes(p: {
     rastreio.sort((a, b) => (b.faltou ?? 0) - (a.faltou ?? 0));
   } else {
     rastreio.push({
-      nome: "Dinheiro da gaveta", prazo: "paga compras ou é depositado", devia: gaveta, chegou: fornDinheiro + fornSangria, faltou: gaveta - fornDinheiro - fornSangria, tipo: "atencao",
-      explica: `Entraram ${moeda(gaveta)} na gaveta e ${moeda(fornDinheiro + fornSangria)} pagaram compras. O resto devia ter sido depositado ou estar na gaveta. Sem a conciliação do banco, não dá para confirmar.`,
+      nome: "Dinheiro da gaveta", prazo: "paga compras ou é depositado", devia: gaveta, chegou: fornDinheiro + fornSangria, faltou: null, tipo: "atencao",
+      explica: `Entraram ${moeda(gaveta)} na gaveta e ${moeda(fornDinheiro + fornSangria)} pagaram compras lançadas como dinheiro. O resto foi depositado, pagou outras coisas ou está na gaveta: só o extrato do Itaú do mês mostra qual. Anexe o extrato deste mês em Banco › Conciliação.`,
     });
   }
 
@@ -199,7 +203,7 @@ export function dccDoMes(p: {
     const limiar = Math.max(200, liquido * 0.01);
     for (const r of rastreio) {
       if (r.faltou == null || r.faltou < limiar || r.nome === "Ajuste de conferência") continue;
-      veredito.push({ tipo: r.tipo === "ok" ? "atencao" : r.tipo, texto: `${r.nome}: faltaram ${moeda(r.faltou)} (${pct(r.faltou / escapou!)} do que escapou). Devia chegar ${moeda(r.devia)}, chegou ${moeda(r.chegou ?? 0)}.` });
+      veredito.push({ tipo: r.tipo === "ok" ? "atencao" : r.tipo, texto: `${r.nome}: faltaram ${moeda(r.faltou)}${escapou! > 0 ? ` (${pct(r.faltou / escapou!)} do que escapou)` : ""}. Devia chegar ${moeda(r.devia)}, chegou ${moeda(r.chegou ?? 0)}.` });
     }
   } else {
     veredito.push({ tipo: "atencao", texto: `Sem a conciliação do Itaú de ${nm}: dá para saber o que a venda gerou, mas não quanto virou caixa.` });
