@@ -4,6 +4,7 @@
 // 3. gráficos: venda dos últimos 14 dias (com a semana anterior), formas de pagamento, saldo previsto, pagamentos;
 // 4. Pendências: lista curta, o mais grave primeiro, cada item com o botão que resolve.
 import { redirect } from "next/navigation";
+import { apelidoAtual } from "@/lib/apelido";
 import type { ItemAtencao } from "@/components/painel/Atencao";
 import { PainelTela, type ItemDado } from "@/components/painel/PainelTela";
 import { montarHoraHora } from "@/lib/horaHora";
@@ -62,6 +63,7 @@ export default async function Painel() {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
   const loja = sessao.loja;
+  const apelido = await apelidoAtual();
   const { hoje, saldo, abertos, pendencias } = await resumoDoDia(loja.id);
   const mes = hoje.slice(0, 7);
   const ontem = somarDias(hoje, -1);
@@ -134,7 +136,7 @@ export default async function Painel() {
 
   return (
     <PainelTela
-      nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} p={p} itens={itens} conta={LOJA.banco.conta}
+      nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} apelido={apelido} p={p} itens={itens} conta={LOJA.banco.conta}
       hh={hh} semanas={semanas} dados={dados}
       metas={{ nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null }}
       saldo={saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null}

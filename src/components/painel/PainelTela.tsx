@@ -1,4 +1,5 @@
 // Tela do Painel (só o desenho). Os dados vêm prontos de src/app/(sistema)/page.tsx (montarPainel).
+import { TrocarApelido } from "../TrocarApelido";
 import Link from "next/link";
 import { SaldoBanco } from "@/components/SaldoBanco";
 import { Indicador } from "./Indicador";
@@ -43,8 +44,8 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta, hh, metas, semanas, dados }: {
-  nome: string; hoje: string; hora: string; saudacao: string;
+export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados }: {
+  nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
@@ -72,7 +73,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta,
       <section className="card c12 hero" aria-label="Venda">
         <div className="hero-topo">
           <div>
-            <p className="hero-oi">{saudacao} 👋</p>
+            <p className="hero-oi">Oi, <TrocarApelido atual={apelido} />, tudo bem? {saudacao} 👋</p>
             <h1>Painel · {nome}</h1>
             <p className="hero-data">{dataPorExtenso(hoje)} · atualizado às {hora}</p>
           </div>

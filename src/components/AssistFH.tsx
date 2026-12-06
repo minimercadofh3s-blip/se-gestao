@@ -6,10 +6,10 @@ import { PERGUNTAS, type IdPergunta } from "@/lib/respostas";
 
 type Msg = { de: "u" | "a"; texto: string };
 
-export function AssistFH() {
+export function AssistFH({ apelido }: { apelido: string }) {
   const [aberto, setAberto] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([
-    { de: "a", texto: "Olá! Sou a Assist FH. Toque numa pergunta abaixo e eu respondo com os números da loja." },
+    { de: "a", texto: `Oi, ${apelido}, tudo bem? Sou a Assist FH. Toque numa pergunta abaixo e eu respondo com os números da loja.` },
   ]);
   const [pensando, setPensando] = useState(false);
   const fim = useRef<HTMLDivElement>(null);

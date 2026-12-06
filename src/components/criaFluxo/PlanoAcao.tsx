@@ -34,10 +34,11 @@ function Semana({ titulo, p }: { titulo: string; p: PlanoSemana }) {
   );
 }
 
-export function PlanoAcao({ atual, proxima, rotuloAtual }: { atual: PlanoSemana; proxima: PlanoSemana | null; rotuloAtual: string }) {
+export function PlanoAcao({ atual, proxima, rotuloAtual, apelido }: { atual: PlanoSemana; proxima: PlanoSemana | null; rotuloAtual: string; apelido: string }) {
   return (
     <div className="card c12">
       <div className="ch"><h2>Plano de ação</h2><span className="sub2">A conta da semana e o que fazer para guardar a meta · refaz sozinho a cada compra, boleto e extrato lançado</span></div>
+      <p className="pa-oi">Oi, {apelido}, tudo bem? {atual.folga >= 0 && (!proxima || proxima.folga >= 0) ? "As próximas semanas estão no caminho da meta. Confira a conta abaixo." : "Preparei a conta das semanas e o que fazer para guardar a meta. Vamos juntos:"}</p>
       <div className="pa-grid">
         <Semana titulo={rotuloAtual} p={atual} />
         {proxima && <Semana titulo="Próxima semana" p={proxima} />}

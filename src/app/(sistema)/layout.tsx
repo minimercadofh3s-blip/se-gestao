@@ -6,6 +6,7 @@ import { AssistFH } from "@/components/AssistFH";
 import { BotaoAtualizar } from "@/components/BotaoAtualizar";
 import { BuscaAutomatica } from "@/components/BuscaReceita";
 import { lojaAtual, resumoDoDia } from "@/lib/dados";
+import { apelidoAtual } from "@/lib/apelido";
 import { agoraTexto } from "@/lib/datas";
 import { lerPlanilhasSeAntigas } from "@/lib/planilhas/sincronizar";
 
@@ -39,7 +40,7 @@ export default async function SistemaLayout({ children }: { children: React.Reac
         <>
           <NavModulos pendencias={pendencias} />
           <main>{children}</main>
-          <AssistFH />
+          <AssistFH apelido={await apelidoAtual()} />
           <BuscaAutomatica />
         </>
       ) : (

@@ -12,6 +12,7 @@ import { diasDeCobertura, pontoCritico, semanaDoCaixa, vendaPrevistaDoMes, venda
 import { ritmoDaSemana } from "@/lib/criaFluxoRitmo";
 import { habitualDoExtrato, planoDaSemana } from "@/lib/criaFluxoAcao";
 import { extratoDaLoja } from "@/lib/extrato/dados";
+import { apelidoAtual } from "@/lib/apelido";
 import { configDaLoja, fluxoDaLoja } from "@/lib/criaFluxoDados";
 import { fechamentosDaLoja, lojaAtual } from "@/lib/dados";
 import { ddmm, ddmmaaaa, hojeISO, somarDias } from "@/lib/datas";
@@ -128,7 +129,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       {aviso}
       <div className="c12">{nav}</div>
 
-      {planoAtual && <PlanoAcao atual={planoAtual} proxima={planoProx} rotuloAtual={ini === padrao ? "Esta semana" : `Semana ${ddmm(ini)}`} />}
+      {planoAtual && <PlanoAcao atual={planoAtual} proxima={planoProx} apelido={await apelidoAtual()} rotuloAtual={ini === padrao ? "Esta semana" : `Semana ${ddmm(ini)}`} />}
 
       <RitmoSemana rit={rit} hoje={hoje} pctMeta={cfg.pctMeta} vendaSemana={vendaSemana} guardar={guardar} retirada={retirada} tetoCompras={tetoCompras} meta={meta} />
 
