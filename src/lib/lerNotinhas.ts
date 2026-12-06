@@ -302,12 +302,18 @@ function lerCielo(ls: Linha[]): Saida {
 }
 
 function lerPix(ls: Linha[]): Saida {
-  for (const l of ls) {
+  // "404 24": o leitor trocou a vírgula por espaço.
+  const valorPix = (t: string) => {
+    const espaco = /(?:^|\s)(\d{1,3}(?:\.\d{3})*) (\d{2})[\s|.]*$/.exec(t);
+    return ultimo(t) ?? (espaco ? Number(espaco[1].replace(/\./g, "") + "." + espaco[2]) : null);
+  };
+  for (const [i, l] of ls.entries()) {
     if (!/^PAGAMENTOS/.test(l.norm)) continue;
-    const espaco = /\s(\d{1,3}(?:\.\d{3})*) (\d{2})[\s|.]*$/.exec(l.texto); // "404 24": o leitor trocou a vírgula por espaço
-    const v = ultimo(l.texto) ?? (espaco ? Number(espaco[1].replace(/\./g, "") + "." + espaco[2]) : semVirgula(l.texto));
+    // O valor pode ter caído na linha de baixo ("PAGAMENTOS 29" / "404,24").
+    const prox = ls[i + 1] && /^[\d\s.,R$|]+$/.test(ls[i + 1].texto.trim()) ? valorPix(ls[i + 1].texto) : null;
+    const v = valorPix(l.texto) ?? prox ?? semVirgula(l.texto);
     if (v == null) continue;
-    const qtd = /PAGAMENTOS\D*(\d{1,4})\s/.exec(l.norm)?.[1];
+    const qtd = /PAGAMENTOS\D*(\d{1,4})(?:\s|$)/.exec(l.norm)?.[1];
     const campos: Record<string, CampoLido> = { p_valor: { valor: v, estado: "confira", nota: "o Pix não tem total para conferir" } };
     if (qtd) campos.p_qtd = { valor: Number(qtd), estado: "lido" };
     return { campos, avisos: [] };
