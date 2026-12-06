@@ -1,6 +1,7 @@
 // Cria Fluxo · motor do fluxo diário (funções puras, sem banco de dados).
 // Regras combinadas com o dono (06/12/2026):
-// - Entra no caixa só débito (D+1 dia útil), Pix (na hora) e dinheiro (na hora, fica na gaveta/cofre).
+// - Entra no caixa só débito (D+1 dia útil), Pix (na hora) e dinheiro. O dinheiro do dia fica na operação da loja
+//   e só conta no dia seguinte (aí pode ser depositado): o de sábado e domingo conta na segunda.
 //   Crédito e vale NÃO entram: a loja antecipa. Viram "recebíveis livres para antecipar".
 // - Em caixa = banco + espécie + o que entra no dia. A pagar = títulos + compras previstas do roteiro
 //   + despesas (média conciliada sem a folha) + folha (dias 15 e 30) + 13º (dia 20) + compras à vista + sangria.
@@ -69,7 +70,10 @@ export function comprasDoRoteiro(roteiros: Roteiro[], hoje: string): Pagamento[]
 export type DiaCaixa = {
   data: string; fechada: boolean; estimado: boolean;
   bancoIni: number; especieIni: number;
-  debito: number; pix: number; dinheiro: number; entradas: number; emCaixa: number;
+  debito: number; pix: number;
+  dinheiro: number;             // dinheiro que fica disponível hoje (vendas de ontem)
+  dinheiroVendido: number;      // dinheiro vendido hoje (fica na operação, conta amanhã)
+  entradas: number; emCaixa: number;
   titulos: number; roteiro: number; despesas: number; folha: number; avista: number; sangria: number; aPagar: number;
   resta: number; banco: number; especie: number;
   credito: number;              // crédito + vale vendidos no dia (vira recebível)
@@ -127,7 +131,8 @@ export function fluxoDeCaixa(p: {
   let banco = p.saldoBanco, especie = p.especie, recebiveis = p.recebiveisIni ?? 0, antecipado = 0;
   for (let d = somarDias(p.saldoEm, 1); d <= p.ate; d = somarDias(d, 1)) {
     const v = vendaDo(d), deb = debitoEm.get(d);
-    const debito = r2(deb?.v ?? 0), pix = r2(v.pix), dinheiro = r2(v.dinheiro);
+    const ontem = somarDias(d, -1);
+    const debito = r2(deb?.v ?? 0), pix = r2(v.pix), dinheiro = ontem > p.saldoEm ? r2(vendaDo(ontem).dinheiro) : 0;
     const tits = p.titulos.filter((t) => t.pagarEm === d);
     const tBanco = soma(tits.filter((t) => bancoSai(t.forma)).map((t) => t.valor));
     const tEspecie = soma(tits.filter((t) => !bancoSai(t.forma) && !/^cart/i.test(t.forma)).map((t) => t.valor));
@@ -142,14 +147,14 @@ export function fluxoDeCaixa(p: {
     const aPagar = r2(tBanco + roteiro + despesas + folha + avista + sangria);
     banco = r2(banco + debito + pix - tBanco - roteiro - despesas - folha);
     especie = r2(especie + dinheiro - avista - sangria);
-    const resta = r2(banco + especie);
+    const resta = r2(banco + especie); // o dinheiro vendido hoje ainda não conta
     const credito = r2(v.credito);
     const falta = resta + antecipado < 0 ? r2(-(resta + antecipado)) : 0;
     antecipado = r2(antecipado + falta);
     recebiveis = r2(recebiveis - falta + credito); // o crédito do dia só pode ser antecipado a partir de amanhã
     dias.push({
       data: d, fechada: lojaFechada(d), estimado: v.estimado || !!deb?.est,
-      bancoIni, especieIni, debito, pix, dinheiro, entradas, emCaixa: r2(bancoIni + especieIni + entradas),
+      bancoIni, especieIni, debito, pix, dinheiro, dinheiroVendido: r2(v.dinheiro), entradas, emCaixa: r2(bancoIni + especieIni + entradas),
       titulos: r2(tBanco), roteiro: r2(roteiro), despesas: r2(despesas), folha: r2(folha), avista: r2(avista), sangria, aPagar,
       resta, banco, especie, credito, antecipar: falta, restaComAntecipacao: r2(resta + antecipado), recebiveis,
       pagamentos: [

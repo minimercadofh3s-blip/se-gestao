@@ -183,12 +183,12 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
                     <div className="kv"><span>Começa o dia<small>banco {brl(x.bancoIni)} + espécie {brl(x.especieIni)}</small></span><b>{brl(x.bancoIni + x.especieIni)}</b></div>
                     {x.debito > 0 && <div className="kv"><span>+ Débito<small>vendas do dia útil anterior (D+1)</small></span><b>{brl(x.debito)}</b></div>}
                     {x.pix > 0 && <div className="kv"><span>+ Pix</span><b>{brl(x.pix)}</b></div>}
-                    {x.dinheiro > 0 && <div className="kv"><span>+ Dinheiro<small>fica na gaveta/cofre</small></span><b>{brl(x.dinheiro)}</b></div>}
+                    {x.dinheiro > 0 && <div className="kv"><span>+ Dinheiro de ontem<small>já pode ser depositado</small></span><b>{brl(x.dinheiro)}</b></div>}
                     {x.pagamentos.map((p, i) => <div key={i} className="kv"><span>− {p.descricao}<small>{p.tipo === "titulo" ? "título lançado" : p.tipo === "roteiro" ? "compra prevista no roteiro" : p.tipo === "avista" ? "paga com o dinheiro do caixa" : "pagamento da equipe"}</small></span><b>{brl(p.valor)}</b></div>)}
                     {x.despesas > 0 && <div className="kv"><span>− Despesas<small>média conciliada por dia útil, sem a folha</small></span><b>{brl(x.despesas)}</b></div>}
                     {x.sangria > 0 && <div className="kv"><span>− Sangria<small>{x.estimado ? "média por dia" : "do fechamento"}</small></span><b>{brl(x.sangria)}</b></div>}
                     {x.antecipar > 0 && <div className="kv"><span><b>Antecipar crédito</b><small>para não ficar negativo</small></span><b className="ruim">{brl(x.antecipar)}</b></div>}
-                    {x.credito > 0 && <p className="cf-nota" style={{ margin: "4px 0 0" }}>Crédito e vale vendidos no dia: {brl(x.credito)} (ficam disponíveis para antecipar).</p>}
+                    {(x.dinheiroVendido > 0 || x.credito > 0) && <p className="cf-nota" style={{ margin: "4px 0 0" }}>{x.dinheiroVendido > 0 && <>Dinheiro vendido no dia: {brl(x.dinheiroVendido)} (fica na operação e conta amanhã). </>}{x.credito > 0 && <>Crédito e vale: {brl(x.credito)} (disponíveis para antecipar).</>}</p>}
                   </div>
                 </details>
               );
@@ -201,10 +201,10 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       <div className="c5 card">
         <CardTopo titulo="Orçamento da semana"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>débito + Pix + dinheiro</span></CardTopo>
         <div className="cb">
-          {saldoIni != null && <div className="kv"><span>Em caixa na abertura<small>banco + espécie</small></span><b>{brl(saldoIni)}</b></div>}
+          {saldoIni != null && <div className="kv"><span>Em caixa na abertura<small>banco + dinheiro já disponível</small></span><b>{brl(saldoIni)}</b></div>}
           <div className="kv"><span>+ Débito<small>cai no dia útil seguinte</small></span><b>{brl(t("debito"))}</b></div>
           <div className="kv"><span>+ Pix</span><b>{brl(t("pix"))}</b></div>
-          <div className="kv"><span>+ Dinheiro</span><b>{brl(t("dinheiro"))}</b></div>
+          <div className="kv"><span>+ Dinheiro<small>das vendas do dia anterior</small></span><b>{brl(t("dinheiro"))}</b></div>
           <div className="kv"><span>− Títulos lançados</span><b>{brl(-t("titulos"))}</b></div>
           <div className="kv"><span>− Compras previstas (roteiro)<small>a prazo, ainda não lançadas</small></span><b>{brl(-t("roteiro"))}</b></div>
           <div className="kv"><span>− Compras à vista<small>Ceasa, ovos e outras em dinheiro</small></span><b>{brl(-(t("avista") + t("sangria")))}</b></div>
