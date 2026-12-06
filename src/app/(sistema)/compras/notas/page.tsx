@@ -72,7 +72,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
 
       <Kpi icone="list" rotulo={doMes ? "Notas de " + rotuloMes : "Notas emitidas contra a loja"} valor={validas.length} detalhe={brl(soma(validas.map(vale))) + (doMes ? "" : " · últimos 60 dias")} />
       <Kpi icone="alert" rotulo="Sem lançamento" valor={abertasVis.length} detalhe={abertasVis.length ? brl(soma(abertasVis.map((n) => n.valor))) : "tudo conferido"} cor={abertasVis.some((n) => n.dias >= 2) ? "r" : abertasVis.length ? "y" : "g"} />
-      <Kpi icone="check" rotulo="Já lançadas" valor={ok.length} detalhe="em Boletos ou na aba SEMANA" cor="g" />
+      <Kpi icone="check" rotulo="Já lançadas" valor={ok.length} detalhe="Em Boletos ou na aba SEMANA" cor="g" />
       <Kpi icone="swap" rotulo="Não recebidas" valor={naoRec.length} detalhe={naoRec.length ? brl(soma(naoRec.map((n) => n.valor))) + " · confira com o fornecedor" : "nenhuma"} cor={naoRec.length ? "r" : ""} />
 
       <div className="card c12">

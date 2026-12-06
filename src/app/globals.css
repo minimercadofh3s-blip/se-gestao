@@ -771,3 +771,5 @@ table.hf-t tr.rt-hoje th,table.hf-t tr.rt-hoje td{background:#fff7ed}
 .pa-txt{margin:0 0 8px;font-size:13.5px;line-height:1.45}.pa-txt.forte{font-weight:600}.pa-txt.ruim{color:var(--bad)}.pa-txt.ok{color:var(--ok)}
 .pa-aviso{margin:10px 0 0;padding:8px 10px;border-radius:8px;font-size:13px;line-height:1.4;background:#fff7ed;border:1px solid #fed7aa}
 .pa-aviso.ruim{background:#fef2f2;border-color:#fecaca;color:var(--bad)}
+/* Legendas sempre com inicial maiúscula (textos montados pelo sistema) */
+.pa-cl small::first-letter,.pa-ti small::first-letter,.ex-ti small::first-letter,.kv small::first-letter,.cf-d2-cab small::first-letter,.pa-conta small::first-letter{text-transform:uppercase}

@@ -143,12 +143,12 @@ export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta,
       {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
 
       <div className="card c8">
-        <div className="ch"><h2>Venda dos últimos 14 dias</h2><span className="sub2">média {brl(p.mediaDia)}/dia</span></div>
+        <div className="ch"><h2>Venda dos últimos 14 dias</h2><span className="sub2">Média {brl(p.mediaDia)}/dia</span></div>
         <div className="legenda"><span><i className="lg-col" />venda do dia</span><span><i className="lg-ref" />mesmo dia da semana anterior</span></div>
         <Colunas colunas={p.colunas} titulo="Venda por dia nos últimos 14 dias" altura={210} />
       </div>
       <div className="card c4">
-        <div className="ch"><h2>Formas de pagamento</h2><span className="sub2">no mês</span></div>
+        <div className="ch"><h2>Formas de pagamento</h2><span className="sub2">No mês</span></div>
         <div className="formas">
           {p.formas.length ? p.formas.map((f) => (
             <div key={f.nome} className="forma">
@@ -160,7 +160,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, p, itens, saldo, conta,
       </div>
 
       <div className="card c4">
-        <div className="ch"><h2>Saldo previsto do banco</h2><Link className="sub2" href="/banco/previsao">dia a dia ›</Link></div>
+        <div className="ch"><h2>Saldo previsto do banco</h2><Link className="sub2" href="/banco/previsao">Dia a dia ›</Link></div>
         <LinhaSaldo pontos={p.pontos} titulo="Saldo previsto do banco nos próximos dias" altura={190} />
       </div>
       <div className="card c4">

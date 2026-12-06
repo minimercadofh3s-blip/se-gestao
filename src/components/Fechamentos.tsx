@@ -66,7 +66,7 @@ export function FechamentoSemanaTela({ f, proxima, ini, segAtual, abas }: { f: R
         )}
 
         <div className="card c12">
-          <div className="ch"><h2>Dia a dia</h2><span className="sub2">contra o mesmo dia da semana anterior</span></div>
+          <div className="ch"><h2>Dia a dia</h2><span className="sub2">Contra o mesmo dia da semana anterior</span></div>
           <div className="scroll"><table>
             <thead><tr><th>Dia</th><th className="n">Venda</th><th className="n hide-s">Sem. ant.</th><th className="n">Var.</th><th className="n hide-s">Clientes</th><th className="n">Ticket</th><th className="n">Caixa</th></tr></thead>
             <tbody>
@@ -91,7 +91,7 @@ export function FechamentoSemanaTela({ f, proxima, ini, segAtual, abas }: { f: R
           <Linhas l={[["Previsto", brl(f.pagamentos.previsto)], ["Pago", brl(f.pagamentos.pago), "bom"], ["Em aberto (passou da data)", brl(f.pagamentos.aberto), f.pagamentos.aberto ? "ruim" : ""], ...(f.pagamentos.aVencer ? [["Ainda a vencer", brl(f.pagamentos.aVencer)] as [string, string]] : [])]} />
         </div>
         <div className="card c6">
-          <div className="ch"><h2>Compras da semana</h2><span className="sub2">contra o teto</span></div>
+          <div className="ch"><h2>Compras da semana</h2><span className="sub2">Contra o teto</span></div>
           <Linhas l={[["Comprado", brl(f.compras.comprado)], ["Teto (65% da venda da semana anterior)", brl(f.compras.teto)], ["Compras ÷ venda", f.compras.pct != null ? pc(f.compras.pct) : "—", f.compras.pct != null && f.compras.pct > 0.7 ? "ruim" : "bom"]]} />
         </div>
 
@@ -99,7 +99,7 @@ export function FechamentoSemanaTela({ f, proxima, ini, segAtual, abas }: { f: R
           <>
             <h2 className="painel-sec c12">Planejamento da próxima semana · {proxima.rotulo}</h2>
             <div className="card c12"><div className="fch-nums">
-              <div className="fch-n"><span>A pagar (comprometido)</span><b>{brl(proxima.comprometido)}</b><small>boletos {brl(proxima.boletos)} + fixas {brl(proxima.fixas)}</small></div>
+              <div className="fch-n"><span>A pagar (comprometido)</span><b>{brl(proxima.comprometido)}</b><small>Boletos {brl(proxima.boletos)} + fixas {brl(proxima.fixas)}</small></div>
               <div className="fch-n"><span>Entra no banco</span><b>{brl(proxima.entra)}</b><small>{proxima.estimado ? "pela média de venda" : ""}</small></div>
               <div className="fch-n"><span>{proxima.folga >= 0 ? "Folga" : "Passa do que entra"}</span><b className={proxima.folga >= 0 ? "bom" : "ruim"}>{brl(Math.abs(proxima.folga))}</b></div>
               <div className="fch-n"><span>Menor saldo previsto</span><b>{proxima.menor ? brl(proxima.menor.saldo) : "—"}</b><small>{proxima.menor ? proxima.menor.data.slice(8) + "/" + proxima.menor.data.slice(5, 7) : ""}</small></div>
@@ -157,7 +157,7 @@ export function FechamentoMesTela({ m, mes, mesAtual, abas }: { m: ReturnType<ty
 
       {m.calor && (
         <div className="card c8">
-          <div className="ch"><h2>Venda por hora · média do mês</h2><span className="sub2">mais escuro = vende mais</span></div>
+          <div className="ch"><h2>Venda por hora · média do mês</h2><span className="sub2">Mais escuro = vende mais</span></div>
           <div className="scroll" style={{ padding: "0 20px" }}>
             <div className="calor" style={{ gridTemplateColumns: `34px repeat(${m.calor.linhas[0].horas.length}, minmax(22px,1fr))` }}>
               <span />{m.calor.linhas[0].horas.map((_, i) => <span key={i}>{m.calor!.inicio + i}h</span>)}

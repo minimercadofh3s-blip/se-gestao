@@ -50,7 +50,7 @@ export default async function DecimoTerceiro({ searchParams }: PageProps<"/funci
       <Kpi icone="wallet" rotulo={`13º de ${ano} (total)`} valor={brl(integral)} detalhe={pessoas.length + " funcionários"} />
       <Kpi icone="check" rotulo="1ª parcela já paga" valor={brl(pagoPrimeira)} detalhe={calc.filter((c) => c.p.primeiraPagaEm).length + " de " + pessoas.length + " marcadas como pagas"} cor="g" />
       <Kpi icone="cal" rotulo="Falta pagar (2ª parcela)" valor={brl(faltaSegunda)} detalhe={<Pill tipo={pagas2 === pessoas.length ? "p-ok" : hoje > lim.segunda ? "p-bad" : "p-warn"}>{pagas2 === pessoas.length ? "tudo pago" : "até " + ddmmaaaa(lim.segunda)}</Pill>} cor={pagas2 === pessoas.length ? "g" : "y"} />
-      <Kpi icone="pct" rotulo="FGTS do 13º" valor={brl(fgts)} detalhe="só registrados · vai na guia de dezembro" />
+      <Kpi icone="pct" rotulo="FGTS do 13º" valor={brl(fgts)} detalhe="Só registrados · vai na guia de dezembro" />
 
       <Decimo13 ano={ano} pessoas={pessoas} />
 

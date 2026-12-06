@@ -31,7 +31,7 @@ export default async function Funcionarios() {
       {quadro}
       <Kpi icone="users" rotulo="Funcionários" valor={func.length} detalhe={reg + " registrados · " + (func.length - reg) + " sem registro"} />
       <Kpi icone="wallet" rotulo="Custo da folha por mês" valor={brl(tot)} detalhe={"salários brutos " + brl(sal) + " · sem horas extras"} />
-      <Kpi icone="pct" rotulo="Custo acima do salário" valor={pc(sal ? tot / sal - 1 : 0)} detalhe="benefício, 13º, férias e FGTS" />
+      <Kpi icone="pct" rotulo="Custo acima do salário" valor={pc(sal ? tot / sal - 1 : 0)} detalhe="Benefício, 13º, férias e FGTS" />
       <Kpi icone="chart" rotulo="Folha sobre o faturamento" valor={fat ? pc(tot / fat) : "—"} detalhe={<Pill tipo={fat && tot / fat <= 0.12 ? "p-ok" : "p-warn"}>referência 8% a 12%</Pill>} cor={fat && tot / fat <= 0.12 ? "g" : "y"} />
       <Equipe func={func} hoje={hoje} faltaTabela={faltaTabela}>
         <div className="card c6">

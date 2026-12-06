@@ -34,19 +34,19 @@ export default async function Ferias() {
   return (
     <div className="grid">
       {quadro}
-      <Kpi icone="wallet" rotulo="Férias acumuladas (provisão)" valor={brl(total)} detalhe="vencidas + proporcionais, com 1/3" />
-      <Kpi icone="alert" rotulo="Com férias vencidas" valor={String(linhas.filter((l) => l.vencidas > 0).length)} detalhe="período completo sem tirar" cor={linhas.some((l) => l.vencidas > 0) ? "y" : "g"} />
-      <Kpi icone="cal" rotulo="Passou do prazo" valor={String(linhas.filter((l) => l.st[1] === "p-bad").length)} detalhe="pagam em dobro" cor={linhas.some((l) => l.st[1] === "p-bad") ? "r" : "g"} />
+      <Kpi icone="wallet" rotulo="Férias acumuladas (provisão)" valor={brl(total)} detalhe="Vencidas + proporcionais, com 1/3" />
+      <Kpi icone="alert" rotulo="Com férias vencidas" valor={String(linhas.filter((l) => l.vencidas > 0).length)} detalhe="Período completo sem tirar" cor={linhas.some((l) => l.vencidas > 0) ? "y" : "g"} />
+      <Kpi icone="cal" rotulo="Passou do prazo" valor={String(linhas.filter((l) => l.st[1] === "p-bad").length)} detalhe="Pagam em dobro" cor={linhas.some((l) => l.st[1] === "p-bad") ? "r" : "g"} />
       <Kpi icone="users" rotulo="Sem data de admissão" valor={String(semData.length)} detalhe={semData.map((p) => p.nome.split(" ")[0]).join(", ") || "todos com data"} />
 
       <div className="card c12">
-        <div className="ch"><h2>Férias de cada um</h2><span className="sub2">a cada 12 meses de trabalho a pessoa ganha 30 dias, que precisam ser tirados nos 12 meses seguintes</span></div>
+        <div className="ch"><h2>Férias de cada um</h2><span className="sub2">A cada 12 meses de trabalho a pessoa ganha 30 dias, que precisam ser tirados nos 12 meses seguintes</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Funcionário</th><th className="hide-s">Período atual</th><th className="n">Vencidas</th><th>Próximas férias</th><th className="n hide-s">Valor de 30 dias</th><th className="n">Acumulado</th></tr></thead>
           <tbody>
             {linhas.map((l) => (
               <tr key={l.p.nome}>
-                <td><b>{l.p.nome}</b><span className="s">admissão {ddmmaaaa(l.p.admissao!)} · {l.p.feriasTiradas} {l.p.feriasTiradas === 1 ? "período tirado" : "períodos tirados"}</span></td>
+                <td><b>{l.p.nome}</b><span className="s">Admissão {ddmmaaaa(l.p.admissao!)} · {l.p.feriasTiradas} {l.p.feriasTiradas === 1 ? "período tirado" : "períodos tirados"}</span></td>
                 <td className="hide-s">{ddmmaaaa(l.pa.inicio)} a {ddmmaaaa(l.pa.fim)}<span className="s">{l.avos}/12 acumulados</span></td>
                 <td className="n">{l.vencidas}</td>
                 <td><Pill tipo={l.st[1]}>{l.st[0]}</Pill><span className="s">{l.proximo.completa > hoje ? `ganha em ${ddmmaaaa(somarDias(l.proximo.completa, 1))}` : `tirar até ${ddmmaaaa(l.proximo.limite)}`}</span></td>

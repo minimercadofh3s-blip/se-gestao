@@ -29,9 +29,9 @@ export default async function Alertas({ searchParams }: PageProps<"/margem/alert
   return (
     <div className="grid">
       {quadro}
-      <Kpi icone="alert" rotulo="Vendendo com prejuízo" valor={String(por("Prejuízo").length)} detalhe="preço abaixo do custo" cor={por("Prejuízo").length ? "r" : "g"} />
-      <Kpi icone="box" rotulo="Custo errado" valor={String(por("Custo errado").length)} detalhe="caixa lançada como unidade" cor="y" />
-      <Kpi icone="pct" rotulo="Margem baixa" valor={String(por("Margem baixa").length)} detalhe="abaixo de 30%" />
+      <Kpi icone="alert" rotulo="Vendendo com prejuízo" valor={String(por("Prejuízo").length)} detalhe="Preço abaixo do custo" cor={por("Prejuízo").length ? "r" : "g"} />
+      <Kpi icone="box" rotulo="Custo errado" valor={String(por("Custo errado").length)} detalhe="Caixa lançada como unidade" cor="y" />
+      <Kpi icone="pct" rotulo="Margem baixa" valor={String(por("Margem baixa").length)} detalhe="Abaixo de 30%" />
       <Kpi icone="cal" rotulo="Período" valor={`${dias} dias`} detalhe={<>{PERIODOS.map(([k, n]) => <Link key={k} href={`/margem/alertas?dias=${k}`} style={{ marginRight: 8, fontWeight: n === dias ? 700 : 400 }}>{n} dias</Link>)}</>} />
 
       {(["Prejuízo", "Custo errado", "Margem baixa"] as const).map((g) => por(g).length > 0 && (

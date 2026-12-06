@@ -31,10 +31,10 @@ export default async function Recebimentos() {
     <div className="grid">
       <Kpi icone="card" rotulo={"Recebido em " + mes} valor={brl(t === 1 ? 0 : t)} detalhe={lancados + (lancados === 1 ? " dia de venda" : " dias de venda")} />
       <Kpi icone="swap" rotulo="Cai no banco" valor={brl(banco)} detalhe={pc(banco / t) + " das vendas"} />
-      <Kpi icone="cash" rotulo="Fica no caixa" valor={brl(s("dinheiro"))} detalhe="dinheiro, usado para fornecedores" />
-      <Kpi icone="users" rotulo="Convênio a receber" valor={brl(s("convenio"))} detalhe="fechamento mensal" />
+      <Kpi icone="cash" rotulo="Fica no caixa" valor={brl(s("dinheiro"))} detalhe="Dinheiro, usado para fornecedores" />
+      <Kpi icone="users" rotulo="Convênio a receber" valor={brl(s("convenio"))} detalhe="Fechamento mensal" />
       <div className="card c12">
-        <div className="ch"><h2>Recebimentos por forma de pagamento</h2><span className="sub2">prazos de liquidação · {mes}</span></div>
+        <div className="ch"><h2>Recebimentos por forma de pagamento</h2><span className="sub2">Prazos de liquidação · {mes}</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Forma</th><th>Prazo</th><th className="hide-s">Destino</th><th style={{ width: "30%" }} className="hide-s">Participação</th><th className="n">Valor</th></tr></thead>
           <tbody>

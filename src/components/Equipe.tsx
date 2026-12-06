@@ -22,7 +22,7 @@ export function Equipe({ func, hoje, faltaTabela, children }: { func: Funcionari
   return (
     <>
       <form action={salvar} className="card c12">
-        <div className="ch"><h2>Equipe</h2><span className="sub2">valores por mês · salário bruto + benefício + reservas · horas extras e domingos entram com os holerites</span></div>
+        <div className="ch"><h2>Equipe</h2><span className="sub2">Valores por mês · salário bruto + benefício + reservas · horas extras e domingos entram com os holerites</span></div>
         {faltaTabela && <div className="cb"><p style={{ color: "var(--bad)", fontWeight: 600, margin: 0 }}>Para guardar as datas, falta criar a tabela no Supabase (etapa 7). Até lá, as datas não ficam salvas.</p></div>}
         <div className="scroll"><table>
           <thead><tr><th>Funcionário</th><th>Admissão</th><th className="n">Férias já tiradas</th><th className="n hide-s">Salário bruto</th><th className="n hide-s">Benefício</th><th className="n hide-m">Reservas e FGTS</th><th className="n">Custo total</th></tr></thead>
@@ -37,7 +37,7 @@ export function Equipe({ func, hoje, faltaTabela, children }: { func: Funcionari
                 </td>
                 <td className="n">
                   <input type="number" name="ferias" min={0} max={50} step={1} defaultValue={f.feriasTiradas} className="adm" style={{ width: 64, textAlign: "right" }} aria-label={"Períodos de férias já tirados por " + f.nome} />
-                  <span className="s">períodos</span>
+                  <span className="s">Períodos</span>
                 </td>
                 <td className="n hide-s">{brl(f.salario)}</td>
                 <td className="n hide-s">{brl(f.cesta)}</td>

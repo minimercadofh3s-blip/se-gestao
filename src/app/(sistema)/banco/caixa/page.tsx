@@ -32,10 +32,10 @@ export default async function Caixa({ searchParams }: PageProps<"/banco/caixa">)
       <Kpi icone="check" rotulo="Diferença acumulada" valor={(dif > 0 ? "+" : "") + brl(dif)}
         detalhe={fs.length ? <Pill tipo={dif >= 0 ? "p-ok" : "p-bad"}>{dif >= 0 ? "sobra" : "falta"}</Pill> : "—"} cor={dif >= 0 ? "g" : "r"} />
       <Kpi icone="cal" rotulo="Dias com falta / sobra" valor={`${faltas.length} / ${sobras.length}`} detalhe={faltas.length ? "maior falta " + brl(Math.min(...faltas)) : "nenhuma falta"} />
-      <Kpi icone="cash" rotulo="Sangrias" valor={brl(sangria)} detalhe="no mês" />
+      <Kpi icone="cash" rotulo="Sangrias" valor={brl(sangria)} detalhe="No mês" />
       <Kpi icone="wallet" rotulo="Dinheiro recebido" valor={brl(dinheiro)} detalhe={venda ? pc(dinheiro / venda) + " das vendas" : "—"} />
       <div className="card c12">
-        <div className="ch"><h2>Movimento do caixa</h2><Link className="sub2" href={`/vendas?mes=${mes}`}>lançar ou corrigir no Fluxo de caixa</Link></div>
+        <div className="ch"><h2>Movimento do caixa</h2><Link className="sub2" href={`/vendas?mes=${mes}`}>Lançar ou corrigir no Fluxo de caixa</Link></div>
         {fs.length === 0 ? (
           <div className="cb"><p className="sub2">Nenhum fechamento lançado neste mês.</p></div>
         ) : (

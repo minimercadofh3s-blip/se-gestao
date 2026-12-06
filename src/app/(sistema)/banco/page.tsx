@@ -34,7 +34,7 @@ export default async function VisaoGeral() {
         <div className="cb"><GraficoSaldoSemanal dados={semanas} /></div>
       </div>
       <div className="card c8">
-        <div className="ch"><h2>Para onde foi o dinheiro</h2><span className="sub2">saídas de {mes} · {brl(ult.totalSaidas)}</span></div>
+        <div className="ch"><h2>Para onde foi o dinheiro</h2><span className="sub2">Saídas de {mes} · {brl(ult.totalSaidas)}</span></div>
         <div className="cb">
           {grupos.map((g) => (
             <div className="kv" key={g.grupo}>
@@ -47,7 +47,7 @@ export default async function VisaoGeral() {
         </div>
       </div>
       <div className="card c12">
-        <div className="ch"><h2>Semanas de {mes}</h2><span className="sub2">lido da planilha de conciliação em {quandoFoi(c!.lidoEm)}</span></div>
+        <div className="ch"><h2>Semanas de {mes}</h2><span className="sub2">Lido da planilha de conciliação em {quandoFoi(c!.lidoEm)}</span></div>
         <div className="cb">
           {ult.semanas.map((s) => (
             <div className="kv" key={s.semana}>

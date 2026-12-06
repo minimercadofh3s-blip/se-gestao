@@ -13,7 +13,7 @@ function Meta({ l }: { l: LinhaMeta }) {
   return (
     <div className={"mt" + (l.estado ? " mt-" + l.estado : "")}>
       <div className="mt-n"><span>{l.nome}</span>{l.estado && <span className={"mt-est " + l.estado}>{ROT[l.estado]}</span>}</div>
-      <div className="mt-v">{l.atual}{l.meta && <small> meta {l.meta}</small>}</div>
+      <div className="mt-v">{l.atual}{l.meta && <small> Meta {l.meta}</small>}</div>
       {l.progresso != null && <div className="mt-bar" aria-hidden="true"><b style={{ width: Math.min(100, Math.max(2, l.progresso * 100)) + "%" }} />{l.marca != null && <u style={{ left: l.marca * 100 + "%" }} title="onde deveria estar hoje" />}</div>}
       {l.vsAnt && <div className={"mt-vs " + (l.vsAnt.bom === null ? "" : l.vsAnt.bom ? "bom" : "ruim")}>{l.vsAnt.bom === null ? "=" : l.vsAnt.bom ? "▲" : "▼"} {l.vsAnt.texto}</div>}
       {l.frase && <p className="mt-f">{l.frase}</p>}

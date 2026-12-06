@@ -17,7 +17,7 @@ export function RitmoSemana({ rit, pctMeta, vendaSemana, guardar, retirada, teto
   const ultimo = [...rit.dias].reverse().find((d) => d.vendido != null);
   return (
   <div className="c12 card">
-    <CardTopo titulo="Venda real × previsão e o que fazer até domingo"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>atualiza a cada fechamento lançado</span></CardTopo>
+    <CardTopo titulo="Venda real × previsão e o que fazer até domingo"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Atualiza a cada fechamento lançado</span></CardTopo>
     <div className="cb rt-duas">
       <div>
         <p className={"rt-tese " + (rit.ritmo == null ? "" : rit.ritmo >= 0 ? "bom" : "ruim")}>
@@ -27,7 +27,7 @@ export function RitmoSemana({ rit, pctMeta, vendaSemana, guardar, retirada, teto
               {" "}Isso {rit.efeitoNaSemana >= 0 ? "colocou" : "tirou"} <b>{brl0(Math.abs(rit.efeitoNaSemana))}</b> {rit.efeitoNaSemana >= 0 ? "a mais" : ""} no caixa da semana (débito, Pix e dinheiro){Math.abs(rit.efeitoProxima) >= 1 ? <> e {sinal(rit.efeitoProxima)} caem na semana que vem</> : null}.</>}
         </p>
         {ultimo && (
-          <div className="kv"><span>Último dia lançado: {dsem(ultimo.data)}, {ddmm(ultimo.data)}<small>vendeu {brl0(ultimo.vendido!)} · previsto {brl0(ultimo.previsto)}</small></span>
+          <div className="kv"><span>Último dia lançado: {dsem(ultimo.data)}, {ddmm(ultimo.data)}<small>Vendeu {brl0(ultimo.vendido!)} · previsto {brl0(ultimo.previsto)}</small></span>
             <b className={ultimo.efeitoCaixa! >= 0 ? "rt-mais" : "rt-menos"}>{sinal(ultimo.efeitoCaixa!)} no caixa<small className="rt-cai">débito cai {ddmm(ultimo.debitoCai)}</small></b></div>
         )}
         <p className="cf-nota">“No caixa” é a diferença em débito, Pix e dinheiro, que pagam os boletos: o débito cai no dia útil seguinte e o dinheiro conta no dia seguinte. Crédito e vale ficam fora. A venda dia a dia, com a previsão, está em <Link href="/vendas">Vendas › Fluxo do mês</Link>: é a mesma previsão usada aqui.</p>
@@ -35,9 +35,9 @@ export function RitmoSemana({ rit, pctMeta, vendaSemana, guardar, retirada, teto
       <div>
         <h3 className="hf-h">O que fazer até domingo</h3>
         <div className="kv"><span>Guardar<small>{pc(pctMeta, 0)} da venda da semana ({brl0(vendaSemana)})</small></span><b>{brl0(guardar)}</b></div>
-        <div className="kv"><span>Retirada<small>pró-labore da semana</small></span><b>no máximo {brl0(retirada)}</b></div>
-        <div className="kv"><span>Compras novas<small>teto: 65% da venda da semana passada</small></span><b>até {brl0(tetoCompras)}</b></div>
-        <div className="kv tot"><span>A semana gera de caixa<small>débito + Pix + dinheiro − pagamentos</small></span><b className={meta < 0 ? "ruim" : ""}>{brl0(meta)}</b></div>
+        <div className="kv"><span>Retirada<small>Pró-labore da semana</small></span><b>no máximo {brl0(retirada)}</b></div>
+        <div className="kv"><span>Compras novas<small>Teto: 65% da venda da semana passada</small></span><b>até {brl0(tetoCompras)}</b></div>
+        <div className="kv tot"><span>A semana gera de caixa<small>Débito + Pix + dinheiro − pagamentos</small></span><b className={meta < 0 ? "ruim" : ""}>{brl0(meta)}</b></div>
         <div className={"rt-veredito " + (gordura >= 0 ? "bom" : "ruim")}>
           {gordura >= 0
             ? <>Dá para guardar {brl0(guardar)} e retirar {brl0(retirada)}, e ainda sobram <b>{brl0(gordura)}</b> de folga. Se quiser reforçar a reserva, guarde a folga também.</>

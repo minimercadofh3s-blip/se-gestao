@@ -22,9 +22,9 @@ export default async function Fixos() {
       <Kpi icone="wallet" rotulo="Custos fixos por mês" valor={brl(t)} detalhe={itens.length + " itens com valor"} />
       <Kpi icone="pct" rotulo="Sobre o faturamento" valor={fat ? pc(t / fat) : "—"} detalhe={fat && k != null ? "faturamento de " + dre.meses[k] : ""} />
       <Kpi icone="users" rotulo="Pessoal e encargos" valor={brl(pessoal)} detalhe={pc(pessoal / (t || 1)) + " dos fixos"} />
-      <Kpi icone="cal" rotulo="Por semana" valor={brl(t / 4.3)} detalhe="para o teto de compras" />
+      <Kpi icone="cal" rotulo="Por semana" valor={brl(t / 4.3)} detalhe="Para o teto de compras" />
       <div className="card c12">
-        <div className="ch"><h2>Custos fixos do mês</h2><span className="sub2">do maior para o menor · valor por mês (anuais divididos por 12)</span></div>
+        <div className="ch"><h2>Custos fixos do mês</h2><span className="sub2">Do maior para o menor · valor por mês (anuais divididos por 12)</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Custo</th><th className="hide-s">Categoria</th><th className="hide-s">Vencimento</th><th style={{ width: "24%" }} className="hide-m">Peso</th><th className="n">Por mês</th></tr></thead>
           <tbody>

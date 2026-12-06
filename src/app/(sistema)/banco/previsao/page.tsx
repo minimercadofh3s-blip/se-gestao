@@ -38,7 +38,7 @@ export default async function Previsao() {
       <Kpi icone="wallet" rotulo={`Saldo previsto hoje (${ddmm(hoje)})`} valor={brl(saldoHoje)} detalhe={<Pill tipo={saldoHoje < 0 ? "p-bad" : "p-ok"}>{saldoHoje < 0 ? "negativo" : "positivo"}</Pill>} cor={saldoHoje < 0 ? "r" : "g"} />
       <Kpi icone="alert" rotulo="Pior dia" valor={pior ? brl(pior.saldo) : "—"} detalhe={pior ? `${sem(pior.data)} ${ddmm(pior.data)}` : ""} cor={pior && pior.saldo < 0 ? "r" : "g"} />
       <Kpi icone="up" rotulo="Entradas previstas" valor={brl(soma(dias.map((d) => d.entradas)))} detalhe={`${ddmm(dias[0]?.data ?? hoje)} a ${ddmm(ate)}`} cor="g" />
-      <Kpi icone="down" rotulo="Saídas previstas" valor={brl(soma(dias.map((d) => d.saidas)))} detalhe="boletos + fixas + outras saídas" cor="r" />
+      <Kpi icone="down" rotulo="Saídas previstas" valor={brl(soma(dias.map((d) => d.saidas)))} detalhe="Boletos + fixas + outras saídas" cor="r" />
 
       <div className="card c12">
         <div className="ch"><h2>Saldo previsto no Itaú, dia a dia</h2>
@@ -48,7 +48,7 @@ export default async function Previsao() {
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>Entradas e saídas por dia</h2><span className="sub2">saldo inicial {brl(saldo.saldo)} em {ddmm(saldo.data)}</span></div>
+        <div className="ch"><h2>Entradas e saídas por dia</h2><span className="sub2">Saldo inicial {brl(saldo.saldo)} em {ddmm(saldo.data)}</span></div>
         <PrevisaoDias dias={dias} hoje={hoje} />
       </div>
 

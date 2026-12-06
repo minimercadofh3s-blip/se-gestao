@@ -145,7 +145,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="c7 card">
-        <CardTopo titulo="Evolução semanal"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>geração de caixa acumulada</span></CardTopo>
+        <CardTopo titulo="Evolução semanal"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Geração de caixa acumulada</span></CardTopo>
         <div className="cf-leg"><span><i />Realizado</span><span><i className="t" />Projeção</span><span><i className="m" />Fim da semana</span></div>
         <GraficoSemana meta={meta} pontos={datas.map((d) => ({ data: d, acumulado: semana.find((x) => x.data === d)?.acumulado ?? null, estimado: semana.find((x) => x.data === d)?.estimado ?? true }))} />
         {realizado.length > 0 && <p className="cf-nota" style={{ padding: "0 20px 14px", margin: 0 }}>Realizado até ontem: {brl(realAteOntem)}.</p>}
@@ -189,7 +189,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       )}
 
       <div className="c7 card">
-        <CardTopo titulo="Fluxo diário"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>saldo final = disponível − desembolsos</span></CardTopo>
+        <CardTopo titulo="Fluxo diário"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Saldo final = disponível − desembolsos</span></CardTopo>
         <div className="cb">
           <div className="cf-dias2">
             <div className="cf-d2-th"><span>Disponível</span><span>Desembolsos</span><span>Saldo final</span></div>
@@ -235,24 +235,24 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="c5 card">
-        <CardTopo titulo="Orçamento da semana"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>débito + Pix + dinheiro</span></CardTopo>
+        <CardTopo titulo="Orçamento da semana"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Débito + Pix + dinheiro</span></CardTopo>
         <div className="cb">
-          {saldoIni != null && <div className="kv"><span>Em caixa na abertura<small>banco + dinheiro já disponível</small></span><b>{brl(saldoIni)}</b></div>}
-          <div className="kv"><span>+ Débito<small>cai no dia útil seguinte</small></span><b>{brl(t("debito"))}</b></div>
+          {saldoIni != null && <div className="kv"><span>Em caixa na abertura<small>Banco + dinheiro já disponível</small></span><b>{brl(saldoIni)}</b></div>}
+          <div className="kv"><span>+ Débito<small>Cai no dia útil seguinte</small></span><b>{brl(t("debito"))}</b></div>
           <div className="kv"><span>+ Pix</span><b>{brl(t("pix"))}</b></div>
-          <div className="kv"><span>+ Dinheiro<small>das vendas do dia anterior</small></span><b>{brl(t("dinheiro"))}</b></div>
+          <div className="kv"><span>+ Dinheiro<small>Das vendas do dia anterior</small></span><b>{brl(t("dinheiro"))}</b></div>
           <div className="kv"><span>− Títulos lançados</span><b>{brl(-t("titulos"))}</b></div>
-          <div className="kv"><span>− Compras previstas (roteiro)<small>a prazo, ainda não lançadas</small></span><b>{brl(-t("roteiro"))}</b></div>
-          <div className="kv"><span>− Compras à vista<small>pagas em dinheiro do caixa</small></span><b>{brl(-(t("avista") + t("sangria")))}</b></div>
-          <div className="kv"><span>− Folha e 13º<small>dias 15, 20 e 30</small></span><b>{brl(-t("folha"))}</b></div>
+          <div className="kv"><span>− Compras previstas (roteiro)<small>A prazo, ainda não lançadas</small></span><b>{brl(-t("roteiro"))}</b></div>
+          <div className="kv"><span>− Compras à vista<small>Pagas em dinheiro do caixa</small></span><b>{brl(-(t("avista") + t("sangria")))}</b></div>
+          <div className="kv"><span>− Folha e 13º<small>Dias 15, 20 e 30</small></span><b>{brl(-t("folha"))}</b></div>
           <div className="kv tot"><span>= Geração de caixa da semana</span><b className={meta < 0 ? "ruim" : ""}>{brl(meta)}</b></div>
-          {saldoIni != null && <div className="kv tot"><span>= Resta no domingo<small>sem antecipar</small></span><b className={saldoIni + meta < 0 ? "ruim" : ""}>{brl(saldoIni + meta)}</b></div>}
+          {saldoIni != null && <div className="kv tot"><span>= Resta no domingo<small>Sem antecipar</small></span><b className={saldoIni + meta < 0 ? "ruim" : ""}>{brl(saldoIni + meta)}</b></div>}
           <p className="cf-nota">Crédito e vale não entram: a loja antecipa. Quando o saldo fica negativo, o dia mostra quanto antecipar.</p>
         </div>
       </div>
 
       <div className="c12 card">
-        <CardTopo titulo="Pode retirar?"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>simule antes de qualquer retirada ou pagamento extra</span></CardTopo>
+        <CardTopo titulo="Pode retirar?"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Simule antes de qualquer retirada ou pagamento extra</span></CardTopo>
         <div className="cb">
           <PodeRetirar semana={semana} meta={meta} reservaMin={cfg.reservaMin} metaMes={metaMes} proxima={proxima} desde={hoje} />
         </div>

@@ -111,7 +111,7 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
         </div>
       )}
       <div className="card c12">
-        <div className="ch"><h2>Fechamento diário</h2><span className="sub2">valores em R$ · toque num dia para lançar ou corrigir</span></div>
+        <div className="ch"><h2>Fechamento diário</h2><span className="sub2">Valores em R$ · toque num dia para lançar ou corrigir</span></div>
         <div className="scroll"><table className="fluxo">
           <thead><tr>
             <th>Dia</th><th className="n hide-s">Previsão venda</th><th className="n hide-col">Fluxo pagamento</th><th className="n hide-col">Compras</th>

@@ -25,10 +25,10 @@ export function TelaDcc({ meses }: { meses: Dcc[] }) {
           <tbody>
             <tr><th>Venda (DRE)</th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.dre.venda)}</td>)}</tr>
             <tr><th>Lucro líquido (DRE)</th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.dre.lucro)}</td>)}</tr>
-            <tr><th>Caixa gerado pela venda<small>sem as taxas das maquininhas</small></th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.gerado.liquido)}</td>)}</tr>
-            <tr><th>Ajuste de prazo<small>cartão e vale pela data em que caem</small></th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.prazo.doAnterior - m.prazo.paraDepois)}</td>)}</tr>
+            <tr><th>Caixa gerado pela venda<small>Sem as taxas das maquininhas</small></th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.gerado.liquido)}</td>)}</tr>
+            <tr><th>Ajuste de prazo<small>Cartão e vale pela data em que caem</small></th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.prazo.doAnterior - m.prazo.paraDepois)}</td>)}</tr>
             <tr className="hf-tot"><th>Caixa que devia se formar</th>{cron.map((m) => <td key={m.mes} className="n">{r$(m.devia)}</td>)}</tr>
-            <tr><th>Caixa que se formou (banco)</th>{cron.map((m) => <td key={m.mes} className="n">{m.banco ? r$(m.banco.formou) : <span className="hf-mute">sem conciliação</span>}</td>)}</tr>
+            <tr><th>Caixa que se formou (banco)</th>{cron.map((m) => <td key={m.mes} className="n">{m.banco ? r$(m.banco.formou) : <span className="hf-mute">Sem conciliação</span>}</td>)}</tr>
             <tr className="hf-fin"><th>Escapou</th>{cron.map((m) => <td key={m.mes} className={"n" + (m.escapou != null && m.escapou > 0 ? " ruim" : "")}>{r$(m.escapou)}</td>)}</tr>
             <tr><th>Do lucro, virou caixa</th>{cron.map((m) => <td key={m.mes} className={"n" + (m.conversao != null && m.conversao < 0.5 ? " ruim" : "")}>{m.conversao == null ? "—" : pc(m.conversao)}</td>)}</tr>
           </tbody>
@@ -55,7 +55,7 @@ function Mes({ m }: { m: Dcc }) {
         <Kpi rotulo="Devia se formar" valor={m.devia} />
         <Kpi rotulo="Se formou" valor={m.banco?.formou ?? null} />
         <Kpi rotulo="Escapou" valor={m.escapou} ruim={m.escapou != null && m.escapou > 0} />
-        <div className="dcc-kpi"><span>Do lucro, virou caixa</span><b className={m.conversao != null && m.conversao < 0.5 ? "ruim" : ""}>{m.conversao == null ? "—" : pc(m.conversao)}</b><small>lucro DRE {brl0(m.dre.lucro)}</small></div>
+        <div className="dcc-kpi"><span>Do lucro, virou caixa</span><b className={m.conversao != null && m.conversao < 0.5 ? "ruim" : ""}>{m.conversao == null ? "—" : pc(m.conversao)}</b><small>Lucro DRE {brl0(m.dre.lucro)}</small></div>
       </div>
       <div className="hf-duas">
         <div>
@@ -80,16 +80,16 @@ function Mes({ m }: { m: Dcc }) {
             <thead><tr><th /><th className="n">R$</th></tr></thead>
             <tbody>
               {!m.temBanco && <tr><th colSpan={2} className="hf-mute">Pagamentos pelo banco: sem a conciliação do Itaú deste mês.</th></tr>}
-              {m.temBanco && <tr><th>Fornecedores: boletos<small>saíram do Itaú</small></th><td className="n">{r$(neg(p.boletos))}</td></tr>}
-              {m.temBanco && <tr><th>Fornecedores: compras no Pix<small>lançadas na planilha de Compras</small></th><td className="n">{r$(neg(p.comprasPix))}</td></tr>}
-              {!!p.comprasNaoLancadas && <tr><th>Fornecedores: Pix sem lançamento<small>pagos, mas fora da planilha de Compras</small></th><td className="n ruim">{r$(neg(p.comprasNaoLancadas))}</td></tr>}
-              <tr><th>Fornecedores: pagos em dinheiro<small>da gaveta</small></th><td className="n">{r$(-p.fornDinheiro)}</td></tr>
+              {m.temBanco && <tr><th>Fornecedores: boletos<small>Saíram do Itaú</small></th><td className="n">{r$(neg(p.boletos))}</td></tr>}
+              {m.temBanco && <tr><th>Fornecedores: compras no Pix<small>Lançadas na planilha de Compras</small></th><td className="n">{r$(neg(p.comprasPix))}</td></tr>}
+              {!!p.comprasNaoLancadas && <tr><th>Fornecedores: Pix sem lançamento<small>Pagos, mas fora da planilha de Compras</small></th><td className="n ruim">{r$(neg(p.comprasNaoLancadas))}</td></tr>}
+              <tr><th>Fornecedores: pagos em dinheiro<small>Da gaveta</small></th><td className="n">{r$(-p.fornDinheiro)}</td></tr>
               <tr><th>Fornecedores: pagos na sangria</th><td className="n">{r$(-p.fornSangria)}</td></tr>
-              {m.temBanco && <tr><th>Despesas da loja<small>contas, serviços, impostos, folha que passou no banco</small></th><td className="n">{r$(neg(p.despesas))}</td></tr>}
+              {m.temBanco && <tr><th>Despesas da loja<small>Contas, serviços, impostos, folha que passou no banco</small></th><td className="n">{r$(neg(p.despesas))}</td></tr>}
               {!!p.naoIdentificado && <tr><th>Saídas sem identificação</th><td className="n ruim">{r$(neg(p.naoIdentificado))}</td></tr>}
               {m.temBanco && <>
               <tr className="hf-tot"><th>(=) Pagamentos da operação</th><td className="n">{r$(neg(p.operacao))}</td></tr>
-              <tr><th>(−) Retiradas pessoais<small>pelo banco · limite do plano {brl0(m.retiradas.limite)}</small></th><td className={"n" + (p.retiradas != null && p.retiradas > m.retiradas.limite ? " ruim" : "")}>{r$(neg(p.retiradas))}</td></tr>
+              <tr><th>(−) Retiradas pessoais<small>Pelo banco · limite do plano {brl0(m.retiradas.limite)}</small></th><td className={"n" + (p.retiradas != null && p.retiradas > m.retiradas.limite ? " ruim" : "")}>{r$(neg(p.retiradas))}</td></tr>
               <tr className="hf-fin"><th>(=) Total pago</th><td className="n">{r$(neg(p.total))}</td></tr>
               </>}
             </tbody>
@@ -99,8 +99,8 @@ function Mes({ m }: { m: Dcc }) {
           {m.devia == null ? <p className="hf-mute">Precisa da conciliação do Itaú para fechar.</p> : <table className="hf-t">
             <tbody>
               <tr><th>Caixa gerado (1)</th><td className="n">{r$(g.liquido)}</td></tr>
-              <tr><th>(+) Vendas do mês anterior que caíram agora<small>débito do fim do mês, crédito e vale de 30 dias atrás</small></th><td className="n">{r$(m.prazo.doAnterior)}</td></tr>
-              <tr><th>(−) Vendas deste período que só caem depois<small>débito dos últimos dias, crédito e vale dos próximos 30 dias</small></th><td className="n">{r$(-m.prazo.paraDepois)}</td></tr>
+              <tr><th>(+) Vendas do mês anterior que caíram agora<small>Débito do fim do mês, crédito e vale de 30 dias atrás</small></th><td className="n">{r$(m.prazo.doAnterior)}</td></tr>
+              <tr><th>(−) Vendas deste período que só caem depois<small>Débito dos últimos dias, crédito e vale dos próximos 30 dias</small></th><td className="n">{r$(-m.prazo.paraDepois)}</td></tr>
               <tr className="hf-tot"><th>(=) Caixa a receber no período</th><td className="n">{r$(m.prazo.aReceber)}</td></tr>
               <tr><th>(−) Total pago (2)</th><td className="n">{r$(neg(p.total))}</td></tr>
               <tr className="hf-fin"><th>(=) Caixa que devia se formar</th><td className="n">{r$(m.devia)}</td></tr>

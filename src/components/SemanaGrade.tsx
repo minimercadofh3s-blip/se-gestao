@@ -13,7 +13,7 @@ export function SemanaGrade({ s, hoje, total, vence }: { s: SemanaCompras; hoje:
       <div className="card c12">
         <div className="ch" style={{ flexWrap: "wrap", gap: 6 }}>
           <h2>Semana por dia</h2>
-          <span className="sub2">comprado {brl(total)} · vence de {ddmm(mais(s.segunda, 7))} a {ddmm(mais(s.segunda, 12))}: {brl(vence)} · <Link href="/boletos">ver em Boletos</Link></span>
+          <span className="sub2">Comprado {brl(total)} · vence de {ddmm(mais(s.segunda, 7))} a {ddmm(mais(s.segunda, 12))}: {brl(vence)} · <Link href="/boletos">ver em Boletos</Link></span>
         </div>
         <div className="cb sem-grade">
           {s.dias.map((d, k) => {

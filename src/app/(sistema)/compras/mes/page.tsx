@@ -47,14 +47,14 @@ export default async function MesCompras() {
 
   return (
     <div className="grid">
-      <Kpi icone="cart" rotulo={"Compras de " + nome} valor={brl(r.compras)} detalhe="compras realizadas (Fluxo de Caixa)" />
+      <Kpi icone="cart" rotulo={"Compras de " + nome} valor={brl(r.compras)} detalhe="Compras realizadas (Fluxo de Caixa)" />
       <Kpi icone="wallet" rotulo="Provisão do mês" valor={brl(r.provisao)} detalhe={"venda prevista " + brl(r.vendaPrevista) + " × 70%"} />
       <Kpi icone="check" rotulo="Ainda posso comprar" valor={brl(r.aindaPossoComprar)}
         detalhe={<><Prog pct={r.pctUsada * 100} style={{ width: "100%" }} />{pc(r.pctUsada)} da provisão usada</>} cor={r.aindaPossoComprar < 0 ? "r" : "g"} />
       <Kpi icone="cal" rotulo="Média por dia permitida" valor={r.mediaPorDia === null ? "—" : brl(r.mediaPorDia)} detalhe={"até " + ddmm(fim)} />
 
       <div className="card c7">
-        <div className="ch"><h2>Notas por fornecedor</h2><span className="sub2">boletos que vencem em {nome}</span></div>
+        <div className="ch"><h2>Notas por fornecedor</h2><span className="sub2">Boletos que vencem em {nome}</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Fornecedor</th><th className="hide-s" /><th className="n">Notas</th><th className="n">Em aberto</th><th className="n">Total</th></tr></thead>
           <tbody>{fornecedores.map(([f, v]) => (
@@ -66,7 +66,7 @@ export default async function MesCompras() {
       </div>
 
       <div className="card c5">
-        <div className="ch"><h2>Compras por semana</h2><span className="sub2">compras realizadas</span></div>
+        <div className="ch"><h2>Compras por semana</h2><span className="sub2">Compras realizadas</span></div>
         <div className="scroll"><table>
           <tbody>{semanas.map((s) => (
             <tr key={s.de}><td>{ddmm(s.de)} a {ddmm(s.ate)}</td><td className="n">{s.compras ? brl(s.compras) : <span style={{ color: "var(--mute)" }}>—</span>}</td></tr>

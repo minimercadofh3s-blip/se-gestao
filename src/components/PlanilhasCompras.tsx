@@ -16,7 +16,7 @@ export function PlanilhasCompras({ ligadas, mesesParaLigar }: { ligadas: Ligada[
   const erro = ligadas.find((l) => l.ultimo_erro)?.ultimo_erro ?? null;
   return (
     <div className="card c12">
-      <div className="ch"><h2>Planilhas de compras</h2><span className="sub2">os boletos vêm da aba BASE DE NOTAS</span></div>
+      <div className="ch"><h2>Planilhas de compras</h2><span className="sub2">Os boletos vêm da aba BASE DE NOTAS</span></div>
       <div className="cb">
         <AtualizarPlanilha titulo={"Ligadas: " + (ligadas.map((l) => nome(l.tipo.slice(8))).join(", ") || "nenhuma")} ultima={ultima} erro={erro} />
         <ul className="pl-lista">

@@ -84,7 +84,7 @@ export default async function Comparativo() {
             {c.dias.map((d) => (
               <tr key={d.dia}>
                 <td><b>{d.dia}</b><span className="s">{d.periodo}</span></td>
-                <td className="n">{d.fat == null ? "—" : brl(d.fat)}{d.cancel ? <span className="s">cancel. {brl(d.cancel)}</span> : null}</td>
+                <td className="n">{d.fat == null ? "—" : brl(d.fat)}{d.cancel ? <span className="s">Cancel. {brl(d.cancel)}</span> : null}</td>
                 <td className="n">{int(d.cli)}</td>
                 <td className="n">{tk(d.fat, d.cli) == null ? "—" : brl(tk(d.fat, d.cli)!)}</td>
                 <td className="n hide-m">{d.fatAnt == null ? "—" : brl(d.fatAnt)}<span className="s">{d.periodoAnt} · {int(d.cliAnt)} clientes</span></td>
@@ -108,7 +108,7 @@ export default async function Comparativo() {
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>Semanas (seg. a dom.)</h2><span className="sub2">da aba Base de Dados · um registro por dia (o dia todo quando houver)</span></div>
+        <div className="ch"><h2>Semanas (seg. a dom.)</h2><span className="sub2">Da aba Base de Dados · um registro por dia (o dia todo quando houver)</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Semana</th><th className="n">Dias</th><th className="n">Faturamento</th><th className="n">Clientes</th><th className="n">Ticket médio</th><th className="n hide-s">Média por dia</th></tr></thead>
           <tbody>
@@ -116,7 +116,7 @@ export default async function Comparativo() {
               const f = soma(ds.map((d) => d.fat)), cl = soma(ds.map((d) => d.cli));
               return (
                 <tr key={seg}>
-                  <td><b>{ddmm(seg)} a {ddmm(somarDias(seg, 6))}</b>{ds.length < 7 && <span className="s">faltam {7 - ds.length} dias na planilha</span>}</td>
+                  <td><b>{ddmm(seg)} a {ddmm(somarDias(seg, 6))}</b>{ds.length < 7 && <span className="s">Faltam {7 - ds.length} dias na planilha</span>}</td>
                   <td className="n">{ds.length}</td>
                   <td className="n">{brl(f)}</td>
                   <td className="n">{int(cl)}</td>

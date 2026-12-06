@@ -114,7 +114,7 @@ export function CompraDoSite({ c }: { c: CompraDia & { site: NonNullable<CompraD
                 <input inputMode="decimal" value={totalTxt} aria-label="Total dos boletos"
                   onChange={(e) => { setTotalTxt(e.target.value); const t = num(e.target.value); if (t > 0) setBols(repartir(bols, Math.round((t - pagos) * 100) / 100)); }}
                   style={{ ...campo, width: 100 }} />
-                <span className="sub2" style={{ fontSize: 12 }}>nota {brl(nota)}</span>
+                <span className="sub2" style={{ fontSize: 12 }}>Nota {brl(nota)}</span>
               </label>
               {nota - total > 0.005 && <span style={{ fontSize: 12.5, color: "var(--ok)", fontWeight: 600 }}>Desconto do fornecedor no boleto: {brl(nota - total)} (a compra passa a valer {brl(total)})</span>}
               {total - nota > 0.005 && <span style={{ fontSize: 12.5, color: "var(--bad)", fontWeight: 600 }}>Boletos {brl(total - nota)} acima do valor da nota</span>}

@@ -58,8 +58,8 @@ export default async function SemanaCompras({ searchParams }: PageProps<"/compra
       </div>
 
       <Kpi icone="cart" rotulo="Comprado na semana" valor={brl(total)} detalhe={todas.length + (todas.length === 1 ? " compra" : " compras")} />
-      <Kpi icone="card" rotulo="A prazo (boleto)" valor={brl(total - aVista)} detalhe="vai vencer nas próximas semanas" />
-      <Kpi icone="cash" rotulo="À vista" valor={brl(aVista)} detalhe="dinheiro, Pix, sangria e cartão" />
+      <Kpi icone="card" rotulo="A prazo (boleto)" valor={brl(total - aVista)} detalhe="Vai vencer nas próximas semanas" />
+      <Kpi icone="cash" rotulo="À vista" valor={brl(aVista)} detalhe="Dinheiro, Pix, sangria e cartão" />
       <Kpi icone="cal" rotulo="Vence na semana seguinte" valor={brl(vence)} detalhe={"de " + ddmm(mais(s.segunda, 7)) + " a " + ddmm(mais(s.segunda, 12))} cor="y" />
 
       <SemanaGrade s={s} hoje={hoje} total={total} vence={vence} />

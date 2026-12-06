@@ -46,7 +46,7 @@ export default async function Fornecedores({ searchParams }: PageProps<"/compras
       {erro && <div className="card c12"><div className="cb"><p style={{ color: "var(--bad)", margin: 0 }}>{erro}</p></div></div>}
 
       <Kpi icone="cart" rotulo={"Comprado em " + nomeMes(mes + "-01")} valor={brl(total)} detalhe={doMes.length + " compras · " + ano} />
-      <Kpi icone="users" rotulo="Fornecedores" valor={lista.length} detalhe="com compra no mês" />
+      <Kpi icone="users" rotulo="Fornecedores" valor={lista.length} detalhe="Com compra no mês" />
       <Kpi icone="up" rotulo="Quem mais vendeu para a loja" valor={lista[0]?.[0] ?? "—"} detalhe={lista[0] ? brl(lista[0][1].total) + " · " + pc(lista[0][1].total / (total || 1)) : ""} />
       <Kpi icone="pct" rotulo="Os 5 maiores" valor={pc(top5 / (total || 1))} detalhe={brl(top5) + " do total"} />
 

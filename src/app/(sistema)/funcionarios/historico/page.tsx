@@ -54,11 +54,11 @@ export default async function Historico() {
       {erro && <div className="card c12"><div className="cb"><p style={{ color: "var(--bad)", fontWeight: 600, margin: 0 }}>Falta criar a folha no Supabase (etapa 8).</p></div></div>}
       <Kpi icone="wallet" rotulo="Custo real médio por mês" valor={porMes.length ? brl(media) : "—"} detalhe={porMes.length + (porMes.length === 1 ? " mês lançado" : " meses lançados")} />
       <Kpi icone="chart" rotulo="Previsto hoje (custo fixo)" valor={brl(previsto)} detalhe={porMes.length ? "média " + (media >= previsto ? "acima" : "abaixo") + " em " + brl(Math.abs(media - previsto)) : "sem horas extras"} cor={porMes.length && media > previsto * 1.05 ? "y" : "g"} />
-      <Kpi icone="up" rotulo="Extras por mês (média)" valor={porMes.length ? brl(mediaExtras) : "—"} detalhe="horas extras e domingos" />
+      <Kpi icone="up" rotulo="Extras por mês (média)" valor={porMes.length ? brl(mediaExtras) : "—"} detalhe="Horas extras e domingos" />
       <Kpi icone="cal" rotulo="Último mês lançado" valor={ultimo ? brl(ultimo.real) : "—"} detalhe={ultimo ? rot(ultimo.mes) + " · " + ultimo.pessoas + " de " + equipe.length + " pessoas" : "nenhum ainda"} />
 
       <div className="card c12">
-        <div className="ch"><h2>Custo real da folha, mês a mês</h2><span className="sub2">barras = custo real · linha tracejada = previsto hoje</span></div>
+        <div className="ch"><h2>Custo real da folha, mês a mês</h2><span className="sub2">Barras = custo real · linha tracejada = previsto hoje</span></div>
         <div className="cb">
           {porMes.length === 0
             ? <p className="sub2" style={{ margin: 0 }}>Ainda não há folha lançada. Lance na aba <Link href="/funcionarios/folha">Folha do mês</Link> e o histórico aparece aqui.</p>
@@ -86,7 +86,7 @@ export default async function Historico() {
       )}
 
       <div className={"card " + (porMes.length ? "c6" : "c12")}>
-        <div className="ch"><h2>Por funcionário</h2><span className="sub2">média dos meses lançados</span></div>
+        <div className="ch"><h2>Por funcionário</h2><span className="sub2">Média dos meses lançados</span></div>
         <table>
           <thead><tr><th>Funcionário</th><th className="n">Custo real</th><th className="n">Extras</th><th className="n hide-s">Previsto</th></tr></thead>
           <tbody>

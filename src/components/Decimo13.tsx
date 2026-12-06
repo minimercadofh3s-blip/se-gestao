@@ -43,7 +43,7 @@ function Cartao({ ano, p }: { ano: number; p: Pessoa13 }) {
         {linha("Meses trabalhados no ano", d.avos + "/12" + (d.semAdmissao ? " (sem data de admissão: contei o ano todo)" : ""))}
         {linha("Base: salário + média de extras", brl(d.remuneracao))}
         <div className="sub2" style={{ marginTop: -6 }}>
-          salário {brl(p.salario)} + média de horas extras e domingos {brl(p.mediaHE)}
+          Salário {brl(p.salario)} + média de horas extras e domingos {brl(p.mediaHE)}
           {p.mesesHE ? ` (${p.mesesHE} ${p.mesesHE === 1 ? "mês lançado" : "meses lançados"} na Folha do mês)` : " (nenhuma folha lançada ainda)"}
         </div>
         {linha("13º do ano inteiro", brl(d.integral), true)}

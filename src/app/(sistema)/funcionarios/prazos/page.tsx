@@ -24,13 +24,13 @@ export default async function Prazos() {
   return (
     <div className="grid">
       {quadro}
-      <Kpi icone="alert" rotulo="Urgentes" valor={n("bad")} detalhe="prazo vencido ou muito perto" cor={n("bad") ? "r" : "g"} />
-      <Kpi icone="cal" rotulo="Pedem atenção" valor={n("warn")} detalhe="nos próximos dias" cor={n("warn") ? "y" : "g"} />
-      <Kpi icone="list" rotulo="Na agenda" valor={n("info")} detalhe="próximos 90 dias" />
+      <Kpi icone="alert" rotulo="Urgentes" valor={n("bad")} detalhe="Prazo vencido ou muito perto" cor={n("bad") ? "r" : "g"} />
+      <Kpi icone="cal" rotulo="Pedem atenção" valor={n("warn")} detalhe="Nos próximos dias" cor={n("warn") ? "y" : "g"} />
+      <Kpi icone="list" rotulo="Na agenda" valor={n("info")} detalhe="Próximos 90 dias" />
       <Kpi icone="users" rotulo="Funcionários" valor={equipe.length} detalhe={equipe.filter((p) => !p.admissao).length ? <Pill tipo="p-warn">falta data de admissão</Pill> : "todos com admissão"} />
 
       <div className="card c12">
-        <div className="ch"><h2>Prazos dos funcionários</h2><span className="sub2">hoje é {ddmmaaaa(hoje)}</span></div>
+        <div className="ch"><h2>Prazos dos funcionários</h2><span className="sub2">Hoje é {ddmmaaaa(hoje)}</span></div>
         {faltaTabela && <div className="cb"><p style={{ color: "var(--bad)", margin: 0 }}>Falta a tabela de datas no Supabase: sem ela, não dá para avisar férias e experiência.</p></div>}
         {lista.length === 0 && (
           <div className="task"><Ico nome="check" cor="g" /><div><b>Nada pendente nos próximos 90 dias</b><p>Férias, 13º e guias em dia.</p></div></div>

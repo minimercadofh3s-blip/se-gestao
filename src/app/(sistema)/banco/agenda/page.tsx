@@ -37,7 +37,7 @@ export default async function Agenda() {
       <Kpi icone="swap" rotulo="Próximos 7 dias" valor={brl(soma(prox.map((b) => b.valor)))} detalhe={`${prox.length} boletos até ${ddmm(em7)}`} />
 
       <div className="card c12">
-        <div className="ch"><h2>Agenda de débitos</h2><Link className="sub2" href="/boletos">abrir todos os boletos</Link></div>
+        <div className="ch"><h2>Agenda de débitos</h2><Link className="sub2" href="/boletos">Abrir todos os boletos</Link></div>
         {atrasados.length > 0 && (
           <details className="day" open>
             <summary>

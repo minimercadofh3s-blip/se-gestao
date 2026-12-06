@@ -37,7 +37,7 @@ function Semana({ titulo, p }: { titulo: string; p: PlanoSemana }) {
 export function PlanoAcao({ atual, proxima, rotuloAtual }: { atual: PlanoSemana; proxima: PlanoSemana | null; rotuloAtual: string }) {
   return (
     <div className="card c12">
-      <div className="ch"><h2>Plano de ação</h2><span className="sub2">a conta da semana e o que fazer para guardar a meta · refaz sozinho a cada compra, boleto e extrato lançado</span></div>
+      <div className="ch"><h2>Plano de ação</h2><span className="sub2">A conta da semana e o que fazer para guardar a meta · refaz sozinho a cada compra, boleto e extrato lançado</span></div>
       <div className="pa-grid">
         <Semana titulo={rotuloAtual} p={atual} />
         {proxima && <Semana titulo="Próxima semana" p={proxima} />}

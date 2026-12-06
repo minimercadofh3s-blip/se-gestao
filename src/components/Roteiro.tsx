@@ -56,7 +56,7 @@ export function Roteiro({ roteiros, mesInicial, semanaInicial }: { roteiros: Rot
               <div key={g} style={{ border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 12px", background: "#fff7ed", flexWrap: "wrap" }}>
                   <b>{g}</b>
-                  <span className="sub2">comprei <b style={{ color: gc > gp ? "var(--bad)" : "var(--ink)" }}>{brl(gc)}</b> de {brl(gp)}</span>
+                  <span className="sub2">Comprei <b style={{ color: gc > gp ? "var(--bad)" : "var(--ink)" }}>{brl(gc)}</b> de {brl(gp)}</span>
                 </div>
                 {itens.map((i, k) => {
                   const d = i.comprei == null ? null : i.comprarAte - i.comprei;

@@ -44,7 +44,7 @@ export default async function Estoque({ searchParams }: PageProps<"/estoque">) {
                   <td><b>{i.produto}</b><span className="s">ID {i.id}{i.categoria ? " · " + i.categoria : ""}{i.parecido ? " · parecido: " + i.parecido : ""}</span></td>
                   <td className="n">{brl(i.valorComprado ?? 0)}<span className="s">{(i.qtdComprada ?? 0).toLocaleString("pt-BR")} {i.un} · {i.entradas} entradas</span></td>
                   <td className="n">{(i.qtdVendida ?? 0).toLocaleString("pt-BR")} un<span className="s">{brl(i.valorVendido ?? 0)}</span></td>
-                  <td className="n hide-s">{i.estoque == null ? "—" : i.estoque.toLocaleString("pt-BR")}{i.preco != null && <span className="s">preço {brl(i.preco)}</span>}</td>
+                  <td className="n hide-s">{i.estoque == null ? "—" : i.estoque.toLocaleString("pt-BR")}{i.preco != null && <span className="s">Preço {brl(i.preco)}</span>}</td>
                   <td className="hide-m">{i.fornecedor}</td>
                   <td><Pill tipo={/duplicad/i.test(i.situacao) ? "p-warn" : /nada/i.test(i.situacao) ? "p-bad" : "p-mute"}>{i.situacao}</Pill></td>
                 </tr>

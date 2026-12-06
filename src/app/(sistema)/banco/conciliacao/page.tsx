@@ -34,7 +34,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
   const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
   const topo = (
     <div className="card c12">
-      <div className="ch"><h2>Extrato do Itaú</h2><span className="sub2">toda segunda: no app do Itaú, Extrato › Exportar › OFX, e anexe aqui</span></div>
+      <div className="ch"><h2>Extrato do Itaú</h2><span className="sub2">Toda segunda: no app do Itaú, Extrato › Exportar › OFX, e anexe aqui</span></div>
       {ultimoDia && <p className="ex-ultimo">Extrato no site até <b>{ddmmaaaa(ultimoDia)}</b>. Exporte o próximo começando em <b>{ddmmaaaa(somarDias(ultimoDia, -2))}</b>: o Pix de sábado e domingo o Itaú só lança na segunda, e o que se repetir não entra duas vezes.</p>}
       <div className="ex-corpo">
       {ext.falta ? <p className="entrada-msg erro">Falta criar as tabelas do extrato no banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0017_extrato.sql e clique em Run.</p>
@@ -74,8 +74,8 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
       {topo}
       <Kpi icone="check" rotulo="Semanas conferidas" valor={`${bateram.length} de ${fechadas.length}`}
         detalhe={<Pill tipo={bateram.length === fechadas.length ? "p-ok" : "p-warn"}>{bateram.length === fechadas.length ? "saldo bateu em todas" : "tem semana que não bateu"}</Pill>} cor={bateram.length === fechadas.length ? "g" : "y"} />
-      <Kpi icone="up" rotulo={"Entradas em " + mes} valor={brl(soma(fechadas.map((s) => s.entradas ?? 0)))} detalhe="cartão, Pix e devoluções" cor="g" />
-      <Kpi icone="down" rotulo={"Saídas em " + mes} valor={brl(soma(fechadas.map((s) => s.saidas ?? 0)))} detalhe="boletos, Pix e despesas" cor="r" />
+      <Kpi icone="up" rotulo={"Entradas em " + mes} valor={brl(soma(fechadas.map((s) => s.entradas ?? 0)))} detalhe="Cartão, Pix e devoluções" cor="g" />
+      <Kpi icone="down" rotulo={"Saídas em " + mes} valor={brl(soma(fechadas.map((s) => s.saidas ?? 0)))} detalhe="Boletos, Pix e despesas" cor="r" />
       <Kpi icone="alert" rotulo="Pendências em aberto" valor={String(abertas.length)} detalhe={brl(soma(abertas.map((p) => p.valor ?? 0))) + " a explicar"} cor={abertas.length ? "y" : "g"} />
 
       <div className="card c12">
@@ -102,7 +102,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>Itens a explicar</h2><span className="sub2">abertos primeiro · passam para a próxima conciliação</span></div>
+        <div className="ch"><h2>Itens a explicar</h2><span className="sub2">Abertos primeiro · passam para a próxima conciliação</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Item</th><th className="hide-s">O que fazer</th><th className="n">Valor</th><th>Status</th></tr></thead>
           <tbody>

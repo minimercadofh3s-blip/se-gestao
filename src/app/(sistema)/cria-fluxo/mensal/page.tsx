@@ -79,7 +79,7 @@ export default async function PlanoDoMes() {
       </div>
 
       <div className="c7 card">
-        <CardTopo titulo="Como chegar lá"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>regras do mês</span></CardTopo>
+        <CardTopo titulo="Como chegar lá"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Regras do mês</span></CardTopo>
         <div className="cb">
           <div className="kv"><span><b>1. Gerar o caixa de cada semana</b><small>Meta + pró-labore: é o que a semana precisa sobrar no banco antes da retirada. Venda prevista no período: {brl(vendaTotal)}.</small></span></div>
           <div className="kv"><span><b>2. Retirada de no máximo {brl(cfg.prolaboreSemana)} por semana</b><small>O que passar disso aparece na apuração de segunda como desvio com nome. Use o &quot;Pode retirar?&quot; antes.</small></span></div>
@@ -90,7 +90,7 @@ export default async function PlanoDoMes() {
       </div>
 
       <div className="c12 card">
-        <CardTopo titulo="Caminho semana a semana"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>meta da política × o que a agenda de títulos prevê</span></CardTopo>
+        <CardTopo titulo="Caminho semana a semana"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Meta da política × o que a agenda de títulos prevê</span></CardTopo>
         <div className="cb cf-semanas">
           {semanas.map((w) => {
             const ok = w.diferenca == null ? null : w.diferenca >= 0;
@@ -115,7 +115,7 @@ export default async function PlanoDoMes() {
       </div>
 
       <div className="c6 card">
-        <CardTopo titulo="Reserva de caixa"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>alvo: {brl(cfg.reservaSeg)}</span></CardTopo>
+        <CardTopo titulo="Reserva de caixa"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Alvo: {brl(cfg.reservaSeg)}</span></CardTopo>
         <div className="cb">
           <div className="kv"><span>Banco + espécie agora<small>{prev ? `saldo informado em ${ddmm(prev.saldo.data)}` : "abertura"}</small></span><b>{brl(saldoAgora)}</b></div>
           <Prog pct={(saldoAgora / cfg.reservaSeg) * 100} style={{ margin: "10px 0 6px" }} />
@@ -126,7 +126,7 @@ export default async function PlanoDoMes() {
       </div>
 
       <div className="c6 card">
-        <CardTopo titulo="Caixa físico"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>espécie</span></CardTopo>
+        <CardTopo titulo="Caixa físico"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Espécie</span></CardTopo>
         <div className="cb">
           <div className="kv"><span>Gaveta + cofre na abertura<small>{ddmmaaaa(cfg.abertura)}</small></span><b>{cfg.caixaFisico == null ? "—" : brl(cfg.caixaFisico)}</b></div>
           <p className="cf-nota">O dinheiro das vendas não entra no banco: paga fornecedores pelo caixa. A conferência diária (dinheiro do fechamento − fornecedores pagos em espécie = saldo esperado) chega na aba Caixa físico.</p>

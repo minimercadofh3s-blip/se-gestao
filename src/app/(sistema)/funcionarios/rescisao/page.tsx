@@ -21,18 +21,18 @@ export default async function Rescisao() {
   return (
     <div className="grid">
       {quadro}
-      <Kpi icone="wallet" rotulo="Provisão de demissão" valor={brl(total)} detalhe="se todos saíssem hoje, sem justa causa" />
-      <Kpi icone="chart" rotulo="Guardar por mês" valor={brl(comData.length ? total / 12 : 0)} detalhe="para juntar a provisão em 1 ano" />
+      <Kpi icone="wallet" rotulo="Provisão de demissão" valor={brl(total)} detalhe="Se todos saíssem hoje, sem justa causa" />
+      <Kpi icone="chart" rotulo="Guardar por mês" valor={brl(comData.length ? total / 12 : 0)} detalhe="Para juntar a provisão em 1 ano" />
       <Kpi icone="alert" rotulo="Risco sem registro" valor={brl(risco)} detalhe="FGTS + multa não depositados (estimativa)" cor={risco ? "r" : "g"} />
       <Kpi icone="users" rotulo="Sem data de admissão" valor={String(semData.length)} detalhe={semData.map((p) => p.nome.split(" ")[0]).join(", ") || "todos com data"} />
 
       <div className="card c12">
-        <div className="ch"><h2>Simular rescisão</h2><span className="sub2">escolha a pessoa e a data · ex.: demitir em 02/01/2027</span></div>
+        <div className="ch"><h2>Simular rescisão</h2><span className="sub2">Escolha a pessoa e a data · ex.: demitir em 02/01/2027</span></div>
         <SimuladorRescisao pessoas={comData} hoje={hoje} />
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>Provisão: quanto custa demitir hoje ({ddmmaaaa(hoje)})</h2><span className="sub2">sem justa causa, aviso indenizado</span></div>
+        <div className="ch"><h2>Provisão: quanto custa demitir hoje ({ddmmaaaa(hoje)})</h2><span className="sub2">Sem justa causa, aviso indenizado</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Funcionário</th><th className="n hide-s">Aviso</th><th className="n hide-s">13º + férias</th><th className="n">Ao funcionário</th><th className="n hide-m">Multa FGTS</th><th className="n">Custo total</th></tr></thead>
           <tbody>

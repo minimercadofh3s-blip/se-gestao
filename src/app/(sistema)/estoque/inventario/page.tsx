@@ -40,7 +40,7 @@ export default async function Inventario() {
       <Kpi icone="box" rotulo="Itens contados" valor={String(itens.length)} detalhe={`${lancados} lançados no sistema`} />
 
       <div className="card c12">
-        <div className="ch"><h2>Cronograma</h2><span className="sub2">um setor por dia · prateleira e depósito juntos</span></div>
+        <div className="ch"><h2>Cronograma</h2><span className="sub2">Um setor por dia · prateleira e depósito juntos</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Dia</th><th>Setor</th><th className="n hide-s">Contados</th><th className="n hide-s">Lançados</th><th className="n">Situação</th></tr></thead>
           <tbody>

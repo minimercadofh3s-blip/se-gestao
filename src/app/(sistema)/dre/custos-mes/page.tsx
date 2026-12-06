@@ -28,7 +28,7 @@ export default async function CustosMes({ searchParams }: PageProps<"/dre/custos
       {ult != null && <Kpi icone="wallet" rotulo={"Custos de " + balanco.meses[ult]} valor={brl(tv(ult)!)} detalhe={ant != null ? <><Pill tipo={tv(ult)! <= tv(ant)! ? "p-ok" : "p-bad"}>{pct(tv(ult)! / tv(ant)! - 1)}</Pill> vs {balanco.meses[ant]}</> : ""} cor={ant != null && tv(ult)! <= tv(ant)! ? "g" : "y"} />}
       {ant != null && <Kpi icone="wallet" rotulo={"Custos de " + balanco.meses[ant]} valor={brl(tv(ant)!)} />}
       {folha && <Kpi icone="users" rotulo="Folha completa" valor={ult != null ? brl(folha.valores[ult] ?? 0) : "—"} detalhe={ult != null ? balanco.meses[ult] : ""} />}
-      {invest && <Kpi icone="chart" rotulo="Investimentos" valor={ult != null ? brl(invest.valores[ult] ?? 0) : "—"} detalhe="equipamentos, fora do total" />}
+      {invest && <Kpi icone="chart" rotulo="Investimentos" valor={ult != null ? brl(invest.valores[ult] ?? 0) : "—"} detalhe="Equipamentos, fora do total" />}
 
       <div className="card c12">
         <div className="ch"><h2>Custos por categoria</h2>

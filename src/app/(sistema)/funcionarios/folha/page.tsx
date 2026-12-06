@@ -81,13 +81,13 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
 
       <Kpi icone="wallet" rotulo="Custo real da folha" valor={comFolha.length ? brl(totReal) : "—"} detalhe={comFolha.length + " de " + equipe.length + " funcionários lançados"} />
       <Kpi icone="chart" rotulo="Previsto (custo fixo)" valor={comFolha.length ? brl(totPrev) : "—"} detalhe={comFolha.length ? "diferença " + brl(totReal - totPrev) : "lance a folha do mês"} cor={totReal - totPrev > 0.5 ? "y" : "g"} />
-      <Kpi icone="up" rotulo="Horas extras, domingos e outros" valor={brl(extras)} detalhe="o que passou do salário" />
+      <Kpi icone="up" rotulo="Horas extras, domingos e outros" valor={brl(extras)} detalhe="O que passou do salário" />
       <Kpi icone="check" rotulo="Conferência das guias" valor={gF == null && gI == null ? "—" : bate(fgtsHolerites, gF) && (gI == null || bate(inssHolerites, gI)) ? "Bate" : "Confira"}
         detalhe={<>FGTS {gF == null ? "sem guia" : bate(fgtsHolerites, gF) ? "ok" : "diferente"} · INSS {gI == null ? "sem guia" : bate(inssHolerites, gI) ? "ok" : "diferente"}</>}
         cor={(gF != null && !bate(fgtsHolerites, gF)) || (gI != null && !bate(inssHolerites, gI)) ? "r" : "g"} />
 
       <div className="card c12">
-        <div className="ch"><h2>Resumo · {nomeMes}</h2><span className="sub2">custo real = ganhos + benefício + FGTS + reservas de 13º e férias</span></div>
+        <div className="ch"><h2>Resumo · {nomeMes}</h2><span className="sub2">Custo real = ganhos + benefício + FGTS + reservas de 13º e férias</span></div>
         <table>
           <thead><tr><th>Funcionário</th><th className="n">Custo real</th><th className="n">Previsto</th><th className="n">Diferença</th></tr></thead>
           <tbody>
@@ -124,14 +124,14 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
         });
         return (
           <div className="card c12">
-            <div className="ch"><h2>Pago pelo banco × folha</h2><span className="sub2">extrato do Itaú de {ddmm(janela.de)} (depois do 5º dia útil) a {ddmm(janela.ate)} (5º dia útil do mês seguinte){!completo && ultimo ? " · extrato anexado até " + ddmm(ultimo) : ""}</span></div>
+            <div className="ch"><h2>Pago pelo banco × folha</h2><span className="sub2">Extrato do Itaú de {ddmm(janela.de)} (depois do 5º dia útil) a {ddmm(janela.ate)} (5º dia útil do mês seguinte){!completo && ultimo ? " · extrato anexado até " + ddmm(ultimo) : ""}</span></div>
             <div className="scroll"><table>
               <thead><tr><th>Funcionário</th><th className="n">A receber</th><th className="n">Pago pelo banco</th><th className="n">Diferença</th><th>Situação</th></tr></thead>
               <tbody>
                 {linhasBanco.map(({ p, pg, decimo, esperado, dif }) => (
                   <tr key={p.nome}>
                     <td><b>{p.nome.split(" ")[0]}</b><span className="s">{pg.pagamentos.length ? pg.pagamentos.map((x) => ddmm(x.data) + " " + brl(x.valor)).join(" · ") : "nenhum pagamento no extrato"}</span></td>
-                    <td className="n">{esperado != null ? brl(esperado) : "—"}{decimo > 0 && <span className="s">com 13º {brl(decimo)}</span>}</td>
+                    <td className="n">{esperado != null ? brl(esperado) : "—"}{decimo > 0 && <span className="s">Com 13º {brl(decimo)}</span>}</td>
                     <td className="n"><b>{brl(pg.pago)}</b></td>
                     <td className="n" style={{ color: dif != null && Math.abs(dif) >= 1 ? "var(--bad)" : "var(--ok)", fontWeight: 600 }}>{dif != null ? (dif > 0 ? "+" : "") + brl(dif) : "—"}</td>
                     <td>{esperado == null ? <Pill tipo="p-mute">lance a folha</Pill> : Math.abs(dif!) < 1 ? <Pill tipo="p-ok">✓ Conciliado</Pill> : !completo && dif! < 0 ? <Pill tipo="p-mute">falta extrato</Pill> : <Pill tipo="p-warn">{dif! > 0 ? "pagou a mais" : "pagou a menos"}</Pill>}</td>

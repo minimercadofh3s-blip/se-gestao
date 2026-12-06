@@ -36,7 +36,7 @@ export default async function Margem() {
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>Dia a dia</h2><span className="sub2">margem real = só itens com custo confiável</span></div>
+        <div className="ch"><h2>Dia a dia</h2><span className="sub2">Margem real = só itens com custo confiável</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Data</th><th className="n">Venda</th><th className="n">Margem real</th><th className="n hide-s">Margem do sistema</th><th className="n hide-s">Custo errado</th><th className="n hide-s">Abaixo da meta</th><th className="hide-m">Observação</th></tr></thead>
           <tbody>

@@ -10,7 +10,7 @@ export function CustoRegistrar({ pessoas, hoje, mediaHE }: { pessoas: Funcionari
   if (!sem.length) return null;
   return (
     <div className="card c12">
-      <div className="ch"><h2>Custo de registrar × risco de não registrar</h2><span className="sub2">quem está sem registro hoje</span></div>
+      <div className="ch"><h2>Custo de registrar × risco de não registrar</h2><span className="sub2">Quem está sem registro hoje</span></div>
       <div className="cb" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
         {sem.map((p) => {
           const he = mediaHE.get(p.nome) ?? p.horasExtras;

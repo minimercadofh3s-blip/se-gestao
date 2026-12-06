@@ -18,10 +18,10 @@ export default async function CurvaAbc() {
       {quadro}
       <Kpi icone="chart" rotulo="Venda analisada" valor={brl(total)} detalhe={`${abc.length + (abcResto ? 1 : 0)} linhas na planilha`} />
       <Kpi icone="list" rotulo="Produtos classe A" valor={String(classeA.length)} detalhe={classeA.length ? pc(classeA[classeA.length - 1].pctAcum ?? 0) + " da venda" : ""} />
-      <Kpi icone="pct" rotulo="Margem real dos top" valor={mPond == null ? "—" : pc(mPond)} detalhe="ponderada pela venda" cor="g" />
-      <Kpi icone="alert" rotulo="Sem custo ou custo errado" valor={String(semCusto.length)} detalhe="no top da curva" cor={semCusto.length ? "y" : ""} />
+      <Kpi icone="pct" rotulo="Margem real dos top" valor={mPond == null ? "—" : pc(mPond)} detalhe="Ponderada pela venda" cor="g" />
+      <Kpi icone="alert" rotulo="Sem custo ou custo errado" valor={String(semCusto.length)} detalhe="No top da curva" cor={semCusto.length ? "y" : ""} />
       <div className="card c12">
-        <div className="ch"><h2>Curva ABC</h2><span className="sub2">itens que mais faturam</span></div>
+        <div className="ch"><h2>Curva ABC</h2><span className="sub2">Itens que mais faturam</span></div>
         <div className="scroll"><table>
           <thead><tr><th>#</th><th>Produto</th><th className="hide-s">Un</th><th className="n hide-s">Qtde</th><th className="n">Venda</th><th className="n">% venda</th><th className="n hide-s">% acum.</th><th className="n">Margem</th></tr></thead>
           <tbody>

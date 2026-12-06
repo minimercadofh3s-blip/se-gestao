@@ -30,7 +30,7 @@ export default async function Dre() {
         detalhe={ant != null && v(lucro, ant) != null ? `${dre.meses[ant]}: ${brl(v(lucro, ant)!)}` : ""} cor={varLucro != null && varLucro < 0 ? "y" : "g"} />
 
       <div className="card c12">
-        <div className="ch"><h2>DRE</h2><span className="sub2">regime de competência · {dre.meses.map((m, k) => `${m}: ${dre.situacao[k] || "—"}`).join(" · ")}</span></div>
+        <div className="ch"><h2>DRE</h2><span className="sub2">Regime de competência · {dre.meses.map((m, k) => `${m}: ${dre.situacao[k] || "—"}`).join(" · ")}</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Conta</th>{dre.meses.map((m, k) => <Fragment key={m}><th className="n">{m}</th><th className="n hide-s">AV %</th>{k > 0 && <th className="n hide-m">AH %</th>}</Fragment>)}<th className="n hide-s">Acumulado</th></tr></thead>
           <tbody>
