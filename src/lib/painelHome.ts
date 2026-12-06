@@ -69,18 +69,21 @@ export function montarPainel(e: EntradaPainel) {
   const diaHoje = Number(hoje.slice(8, 10));
   const mesAnt = e.fechamentos.find((f) => !f.data.startsWith(mes))?.data.slice(0, 7) ?? "";
   const ateDiaAnt = mesAnt ? `${mesAnt}-${String(Math.min(diaHoje - 1, 31)).padStart(2, "0")}` : "";
-  const vendidoMes = soma(e.fechamentos.filter((f) => f.data.startsWith(mes) && f.data <= ontem).map((f) => f.vendaSistema));
-  const mesmoPeriodo = mesAnt && diaHoje > 1 ? soma(e.fechamentos.filter((f) => f.data.startsWith(mesAnt) && f.data <= ateDiaAnt).map((f) => f.vendaSistema)) : 0;
-  const nomeAnt = mesAnt ? MESES[Number(mesAnt.slice(5, 7)) - 1] : "";
+  // Dia sem fechamento de caixa lançado entra com a venda do sistema (planilha de Vendas), para o total não ficar parado.
   const diasMes = Array.from({ length: Math.max(0, diaHoje - 1) }, (_, i) => `${mes}-${String(i + 1).padStart(2, "0")}`);
-  const acumulado = diasMes.reduce<number[]>((l, d) => [...l, (l.at(-1) ?? 0) + (porDia.get(d)?.vendaSistema ?? 0)], []);
+  const diasAnt = mesAnt && diaHoje > 1 ? Array.from({ length: Math.min(diaHoje - 1, 31) }, (_, i) => `${mesAnt}-${String(i + 1).padStart(2, "0")}`).filter((d) => d <= ateDiaAnt) : [];
+  const vendidoMes = soma(diasMes.map(venda));
+  const mesmoPeriodo = soma(diasAnt.map(venda));
+  const semCaixa = diasMes.filter((d) => !porDia.get(d)?.vendaSistema && comp.get(d)?.fat).length;
+  const nomeAnt = mesAnt ? MESES[Number(mesAnt.slice(5, 7)) - 1] : "";
+  const acumulado = diasMes.reduce<number[]>((l, d) => [...l, (l.at(-1) ?? 0) + venda(d)], []);
   const indMes: DadosIndicador = {
     rotulo: `Venda do mês · ${MESES[Number(mes.slice(5, 7)) - 1]}`, href: "/vendas", valor: brl(vendidoMes),
     falta: diaHoje === 1 ? { texto: "Mês começou hoje." } : undefined,
     delta: delta(vendidoMes, mesmoPeriodo, true, `vs ${nomeAnt}`),
     nota: mesmoPeriodo ? { texto: `1 a ${diaHoje - 1}/${nomeAnt}: ${brl(mesmoPeriodo)}` } : undefined,
     mini: diasMes.length > 1 ? { tipo: "linha", valores: acumulado, dicas: diasMes.map((d, i) => dica(d, "acumulado " + brl(acumulado[i]))) } : undefined,
-    origem: ["Soma da venda do sistema dos fechamentos do mês, até ontem.", `Comparado com os mesmos dias do mês passado (1 a ${diaHoje - 1} de ${nomeAnt}).`, "Mini gráfico: venda acumulada dia a dia."],
+    origem: ["Soma da venda do sistema dos fechamentos do mês, até ontem." + (semCaixa ? ` ${semCaixa === 1 ? "1 dia ainda sem fechamento de caixa entrou" : semCaixa + " dias ainda sem fechamento de caixa entraram"} com a venda da planilha de Vendas.` : ""), `Comparado com os mesmos dias do mês passado (1 a ${diaHoje - 1} de ${nomeAnt}).`, "Mini gráfico: venda acumulada dia a dia."],
   };
 
   // ── 3. Ticket médio e 4. Clientes (planilha de Vendas) ──
