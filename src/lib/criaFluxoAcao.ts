@@ -22,6 +22,8 @@ export type PlanoSemana = {
   maiores: Pagamento[]; ajustaveis: Pagamento[];
   /** A conta da semana, linha a linha (o porquê do resultado). */
   conta: { rot: string; obs: string; valor: number; sinal: "+" | "-" | "=" }[];
+  /** Compras variáveis que precisam ser menores (fornecedor, dia da compra, valor do roteiro, máximo a comprar). */
+  cortes: { fornecedor: string; compra: string | undefined; de: number; para: number }[];
   porque: string | null; acoes: string[]; aindaFalta: number; fecho: string | null; aviso: Passo | null;
   passos: Passo[]; resumo: Passo;
 };
@@ -93,11 +95,13 @@ export function planoDaSemana(p: {
 
   // 3) O que fazer, em ordem: cada passo diz quanto resolve.
   const acoes: string[] = [];
+  const cortes: PlanoSemana["cortes"] = [];
   let falta = Math.max(0, -folga);
   for (const x of ajustaveis) {
     if (falta <= 0) break;
     // Corta no máximo metade de cada compra variável: zerar a compra também derruba a venda.
     const corte = r0(Math.min(x.valor / 2, falta)), quando = x.compra ? dia(x.compra) : dia(x.data);
+    cortes.push({ fornecedor: limpa(x.descricao), compra: x.compra, de: x.valor, para: x.valor - corte });
     acoes.push(`${limpa(x.descricao)} (variável, compra na ${quando}): comprar no máximo ${brl0(x.valor - corte)} em vez de ${brl0(x.valor)} (o resto fica para a semana seguinte). Resolve ${brl0(corte)}.`);
     falta -= corte;
   }
@@ -140,7 +144,7 @@ export function planoDaSemana(p: {
   const resumo: Passo = folga >= 0
     ? { tipo: "ok", texto: `Dá para guardar ${brl0(p.guardar)}${p.retirada ? ` e retirar ${brl0(p.retirada)}` : ""}. Sobram ainda ${brl0(folga)}.` }
     : { tipo: "ruim", texto: `Do jeito que está, faltam ${brl0(-folga)} para guardar ${brl0(p.guardar)}${p.retirada ? ` e retirar ${brl0(p.retirada)}` : ""}.` };
-  return { ini: p.ini, fim, completa: ds.length === 7, comeca, termina, entra, sai, gera, precisa, guardar: p.guardar, retirada: p.retirada, habitual, folga, maiores, ajustaveis, conta, porque, acoes, aindaFalta: falta, fecho, aviso, passos, resumo };
+  return { ini: p.ini, fim, completa: ds.length === 7, comeca, termina, entra, sai, gera, precisa, guardar: p.guardar, retirada: p.retirada, habitual, folga, maiores, ajustaveis, conta, cortes, porque, acoes, aindaFalta: falta, fecho, aviso, passos, resumo };
 }
 
 /** Média semanal do gasto fora da agenda, pelo extrato (últimas `semanas` semanas antes de `ate`). */

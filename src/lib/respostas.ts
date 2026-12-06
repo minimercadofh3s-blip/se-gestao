@@ -4,6 +4,10 @@ import { ddmm, ddmmaaaa, nomeMes, proximoDiaUtil, somarDias } from "./datas";
 import { brl } from "./formato";
 
 export const PERGUNTAS = [
+  { id: "comprar", texto: "O que posso comprar hoje?" },
+  { id: "guardar", texto: "Quanto consigo guardar esta semana?" },
+  { id: "dcc", texto: "Como fechou o caixa do mês (DCC)?" },
+  { id: "escapou", texto: "Onde o dinheiro escapou?" },
   { id: "hoje", texto: "Quanto vence hoje?" },
   { id: "amanha", texto: "Quanto vence no próximo dia útil?" },
   { id: "semana", texto: "Quanto pago nos próximos 7 dias?" },
@@ -84,5 +88,8 @@ export function responder(id: IdPergunta, boletos: Boleto[], saldo: Saldo | null
       }
       return t;
     }
+
+    default:
+      return "";
   }
 }
