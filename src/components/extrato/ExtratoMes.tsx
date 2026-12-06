@@ -5,6 +5,7 @@ import { brl } from "@/lib/formato";
 import { nomeMes } from "@/lib/datas";
 import type { ResumoExtrato } from "@/lib/extrato/resumo";
 import { Perguntas } from "./Perguntas";
+import { TrocarGrupo } from "./TrocarGrupo";
 
 const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 const PESSOAL = "Pró-labore e gastos pessoais";
@@ -40,7 +41,8 @@ export function ExtratoMes({ r, podeResponder }: { r: ResumoExtrato; podeRespond
                 {ls.slice(0, 80).map((l) => (
                   <tr key={l.chave}>
                     <td className="ex-d">{dm(l.data)}</td>
-                    <td>{l.nome || l.descricao}<span className="s">{l.descricao !== l.nome ? l.descricao : ""}{ORIGEM[l.origem] ? " · " + ORIGEM[l.origem] : ""}</span></td>
+                    <td>{l.nome || l.descricao}<span className="s ex-desc">{l.descricao !== l.nome ? l.descricao : ""}{ORIGEM[l.origem] ? " · " + ORIGEM[l.origem] : ""}</span>
+                      {podeResponder && !(l.origem === "auto" && l.valor > 0) && l.nome.length >= 3 && <TrocarGrupo descricao={l.descricao} grupo={l.grupo} entrada={l.valor > 0} />}</td>
                     <td className="n">{brl(Math.abs(l.valor))}</td>
                   </tr>
                 ))}
@@ -87,7 +89,7 @@ export function ExtratoMes({ r, podeResponder }: { r: ResumoExtrato; podeRespond
       </div>
 
       <div className="card c6">
-        <div className="ch"><h2>Para onde foi o dinheiro</h2><span className="sub2">toque num grupo para ver os lançamentos</span></div>
+        <div className="ch"><h2>Para onde foi o dinheiro</h2><span className="sub2">toque num grupo para ver os lançamentos · errado? troque na lista</span></div>
         <div className="ex-corpo">
         <div className="kv"><span>Saídas da loja</span><b>{brl(saidasLoja - pessoal)}</b></div>
         <div className="kv"><span>Pró-labore e gastos pessoais</span><b>{brl(pessoal)}</b></div>
