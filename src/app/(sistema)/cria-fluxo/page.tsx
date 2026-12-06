@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GraficoSemana } from "@/components/criaFluxo/GraficoSemana";
+import { PlanoAcao } from "@/components/criaFluxo/PlanoAcao";
 import { PodeRetirar } from "@/components/criaFluxo/PodeRetirar";
 import { RitmoSemana } from "@/components/criaFluxo/RitmoSemana";
 import { CardTopo } from "@/components/ui";
 import { segundaDa } from "@/lib/capacidade";
 import { diasDeCobertura, pontoCritico, semanaDoCaixa, vendaPrevistaDoMes, vendaPrevistaPeriodo } from "@/lib/criaFluxo";
 import { ritmoDaSemana } from "@/lib/criaFluxoRitmo";
+import { habitualDoExtrato, planoDaSemana } from "@/lib/criaFluxoAcao";
+import { extratoDaLoja } from "@/lib/extrato/dados";
 import { configDaLoja, fluxoDaLoja } from "@/lib/criaFluxoDados";
 import { fechamentosDaLoja, lojaAtual } from "@/lib/dados";
 import { ddmm, ddmmaaaa, hojeISO, somarDias } from "@/lib/datas";
@@ -39,10 +42,11 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   const fim = somarDias(ini, 6), mes = hoje.slice(0, 7);
 
   const { cfg, falta, erro } = await configDaLoja(loja.id);
-  const [fc, fech, dre] = await Promise.all([
-    seguro(fluxoDaLoja(loja, cfg, hoje, somarDias(fim, 7)), null),
+  const [fc, fech, dre, ext] = await Promise.all([
+    seguro(fluxoDaLoja(loja, cfg, hoje, somarDias(fim, 21)), null),
     seguro(fechamentosDaLoja(loja.id, somarDias(hoje, -45), hoje), []),
     seguro(dreDaLoja(loja.cnpj), null),
+    seguro(extratoDaLoja(loja, somarDias(hoje, -40), hoje), null),
   ]);
 
   const nav = (
@@ -102,6 +106,16 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   const retirada = cfg.prolaboreSemana;
   const tetoCompras = Math.round(vendaPrevistaPeriodo(fech, somarDias(ini, -7), somarDias(ini, -1), hoje).total * 0.65);
 
+  // Plano de ação: esta semana e a próxima, com o gasto habitual no Pix tirado do extrato (últimas 4 semanas com extrato).
+  const ultimoExtrato = ext?.lancamentos.at(-1)?.data;
+  const habitual = ext && ultimoExtrato ? habitualDoExtrato(ext.lancamentos, somarDias(ultimoExtrato, 1)) : null;
+  const guardarDe = (i: string) => Math.round(vendaPrevistaPeriodo(fech, i, somarDias(i, 6), hoje).total * cfg.pctMeta);
+  const ultimoDia = fc.dias.at(-1)?.data ?? ini;
+  const base = (i: string) => ({ dias: fc.dias, ini: i, hoje, guardar: guardarDe(i), retirada, habitual });
+  const folgaDe = (i: string) => (somarDias(i, 6) <= ultimoDia ? planoDaSemana(base(i)).folga : null);
+  const planoAtual = diasSem.length ? planoDaSemana({ ...base(ini), guardar, folgaDe }) : null;
+  const planoProx = somarDias(proxIni, 6) <= ultimoDia ? planoDaSemana({ ...base(proxIni), folgaDe }) : null;
+
   const frase = !diasSem.length
     ? "Sem previsão para esta semana: o saldo informado é posterior a ela."
     : meta >= 0
@@ -112,6 +126,8 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
     <div className="grid">
       {aviso}
       <div className="c12">{nav}</div>
+
+      {planoAtual && <PlanoAcao atual={planoAtual} proxima={planoProx} rotuloAtual={ini === padrao ? "Esta semana" : `Semana ${ddmm(ini)}`} />}
 
       <RitmoSemana rit={rit} hoje={hoje} pctMeta={cfg.pctMeta} vendaSemana={vendaSemana} guardar={guardar} retirada={retirada} tetoCompras={tetoCompras} meta={meta} />
 
