@@ -727,3 +727,14 @@ table.hf-t tr.rt-hoje th,table.hf-t tr.rt-hoje td{background:#fff7ed}
 .ex-troca select{max-width:100%}@media(max-width:640px){.ex-g td .s.ex-desc{display:none}.ex-g td{padding:8px 6px}}
 .ex-semanas a{text-transform:none;display:flex;flex-direction:column;align-items:center;line-height:1.2;border-radius:10px;padding:5px 10px}.ex-semanas a small{font-size:10.5px;font-weight:400;opacity:.85}
 .ex-ultimo{margin:0 20px 12px;font-size:13px;color:var(--ink2);background:var(--brandSoft,#fff7ed);border-radius:10px;padding:9px 12px}@media(max-width:640px){.ex-ultimo{margin:0 14px 12px}}
+/* DCC em sequência única: cada passo termina num resultado que abre o passo seguinte */
+.dcc-trilha{display:flex;flex-direction:column;max-width:780px;margin:0 auto;padding:0 20px 20px}
+.dcc-passo{border:1px solid var(--line);border-radius:14px;padding:14px 14px 10px;background:var(--card)}
+.dcc-pt{display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:15.5px}
+.dcc-pt span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;font-size:13px;flex:none}
+.dcc-pq{margin:0 0 10px 36px;font-size:12.5px;color:var(--mute)}
+.dcc-seta{display:flex;align-items:center;gap:10px;justify-content:center;padding:6px 0;color:var(--brand2);font-size:13px}
+.dcc-seta i{font-style:normal;font-size:20px;line-height:1;font-weight:700}
+.dcc-sub{margin:16px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.03em;color:var(--brand2)}
+.dcc-fim{margin-top:14px}
+@media(max-width:640px){.dcc-trilha{padding:0 10px 14px}.dcc-passo{padding:12px 10px 8px}.dcc-pq{margin-left:0}}
