@@ -1,22 +1,53 @@
-// Banco › Conciliação: fechamento por semana e itens a explicar (planilha Conciliação Bancária Itaú, aba Resumo do mês).
+// Banco › Conciliação. Com o extrato OFX anexado, o site faz a conciliação da semana (saldo, perguntas, para onde foi o dinheiro);
+// meses sem extrato mostram a planilha Conciliação Bancária Itaú (aba Resumo do mês).
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AnexarExtrato } from "@/components/extrato/AnexarExtrato";
+import { ExtratoMes } from "@/components/extrato/ExtratoMes";
+import { extratoDaLoja, resumosDoExtrato } from "@/lib/extrato/dados";
+import { hojeISO, somarDias } from "@/lib/datas";
 import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
 import { lojaAtual } from "@/lib/dados";
 import { nomeMes, quandoFoi } from "@/lib/datas";
 import { conciliacoesDaLoja } from "@/lib/planilhas/conciliacao";
 
-export default async function Conciliacao() {
+export default async function Conciliacao({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
-  const c = await conciliacoesDaLoja(sessao.loja.cnpj);
-  const ult = c?.lista.at(-1);
+  const { mes: pedido } = await searchParams;
+  const hoje = hojeISO();
+  const [c, ext] = await Promise.all([
+    conciliacoesDaLoja(sessao.loja.cnpj).catch(() => null),
+    extratoDaLoja(sessao.loja, somarDias(hoje, -400), hoje),
+  ]);
+  const resumos = resumosDoExtrato(ext);
+  const meses = [...new Set([...(c?.lista ?? []).map((x) => x.mes), ...resumos.map((x) => x.mes)])].sort();
+  const mesVer = pedido && meses.includes(pedido) ? pedido : meses.at(-1);
+  const podeResponder = ["dono", "gerente"].includes(sessao.loja.papel);
+  const topo = (
+    <div className="card c12">
+      <div className="ch"><h2>Extrato do Itaú</h2><span className="sub2">toda segunda: no app do Itaú, Extrato › Exportar › OFX, e anexe aqui</span></div>
+      <div className="ex-corpo">
+      {ext.falta ? <p className="entrada-msg erro">Falta criar as tabelas do extrato no banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0017_extrato.sql e clique em Run.</p>
+        : podeResponder ? <AnexarExtrato /> : <p className="hf-mute">O dono ou o gerente anexam o extrato.</p>}
+      {meses.length > 1 && (
+        <div className="ex-meses">
+          {meses.map((m) => <Link key={m} href={"?mes=" + m} className={m === mesVer ? "on" : ""}>{nomeMes(m + "-01")}{resumos.some((x) => x.mes === m) ? "" : " · planilha"}</Link>)}
+        </div>
+      )}
+      </div>
+    </div>
+  );
+  const doExtrato = resumos.find((x) => x.mes === mesVer);
+  if (doExtrato) return <div className="grid">{topo}<ExtratoMes r={doExtrato} podeResponder={podeResponder} /></div>;
+  const ult = c?.lista.find((x) => x.mes === mesVer);
   if (!ult) {
     return (
-      <div className="card"><div className="soon">
-        <h3>Conciliação ainda não ligada</h3>
-        <p>{c?.erro ?? "Coloque a planilha de Conciliação Bancária Itaú na pasta SE Gestão do Drive."}</p>
-      </div></div>
+      <div className="grid">{topo}<div className="card c12"><div className="soon">
+        <h3>Nenhuma conciliação ainda</h3>
+        <p>Anexe o extrato do Itaú acima: o site confere o saldo semana a semana e pergunta o que for desconhecido.</p>
+      </div></div></div>
     );
   }
   const fechadas = ult.semanas.filter((s) => s.saldoFinal !== null);
@@ -26,6 +57,7 @@ export default async function Conciliacao() {
 
   return (
     <div className="grid">
+      {topo}
       <Kpi icone="check" rotulo="Semanas conferidas" valor={`${bateram.length} de ${fechadas.length}`}
         detalhe={<Pill tipo={bateram.length === fechadas.length ? "p-ok" : "p-warn"}>{bateram.length === fechadas.length ? "saldo bateu em todas" : "tem semana que não bateu"}</Pill>} cor={bateram.length === fechadas.length ? "g" : "y"} />
       <Kpi icone="up" rotulo={"Entradas em " + mes} valor={brl(soma(fechadas.map((s) => s.entradas ?? 0)))} detalhe="cartão, Pix e devoluções" cor="g" />
@@ -33,7 +65,7 @@ export default async function Conciliacao() {
       <Kpi icone="alert" rotulo="Pendências em aberto" valor={String(abertas.length)} detalhe={brl(soma(abertas.map((p) => p.valor ?? 0))) + " a explicar"} cor={abertas.length ? "y" : "g"} />
 
       <div className="card c12">
-        <div className="ch"><h2>Fechamento por semana</h2><span className="sub2">Itaú · ag. 6664 · c/c 99096-4 · lido em {quandoFoi(c!.lidoEm)}</span></div>
+        <div className="ch"><h2>Fechamento por semana</h2><span className="sub2">Itaú · ag. 6664 · c/c 99096-4 · planilha · lido em {quandoFoi(c!.lidoEm)}</span></div>
         <div className="scroll"><table>
           <thead><tr><th>Semana</th><th className="n">Saldo inicial</th><th className="n">Entradas</th><th className="n">Saídas</th><th className="n">Saldo final</th><th className="n hide-s">Boletos previstos</th><th className="n hide-s">Boletos pagos</th><th>Situação</th></tr></thead>
           <tbody>

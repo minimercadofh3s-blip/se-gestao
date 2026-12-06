@@ -7,7 +7,9 @@ export type GrupoSaida = { grupo: string; tipo: string; total: number };
 export type PendenciaConc = { semana: string; item: string; valor: number | null; oQueFazer: string; status: string };
 /** Entradas do extrato, somadas das abas das semanas (seção "3. ENTRADAS DA SEMANA"). */
 export type EntradasConc = { cartoes: number; vale: number; pix: number; deposito: number; outros: number; total: number; semanas: number };
-export type Conciliacao = { mes: string; semanas: SemanaConc[]; grupos: GrupoSaida[]; totalSaidas: number; pendencias: PendenciaConc[]; entradas?: EntradasConc };
+export type Conciliacao = { mes: string; semanas: SemanaConc[]; grupos: GrupoSaida[]; totalSaidas: number; pendencias: PendenciaConc[]; entradas?: EntradasConc;
+  /** Saídas que não são boleto, com o que cada uma é (respostas dadas na conciliação de cada semana). */
+  respondidas?: { nome: string; oQueE: string }[] };
 
 function numero(v: Celula): number | null {
   if (typeof v === "number") return v;
@@ -74,4 +76,21 @@ export function lerEntradasSemanas(abas: Celula[][][]): EntradasConc | undefined
     }
   }
   return e.semanas ? e : undefined;
+}
+
+/** Seção "2. OUTRAS SAÍDAS" de cada aba de semana: para quem foi e o que é (Data, Para quem, Valor, O que é, ...). */
+export function lerOutrasSaidas(abas: Celula[][][]): { nome: string; oQueE: string }[] {
+  const out: { nome: string; oQueE: string }[] = [];
+  for (const linhas of abas) {
+    const i = linhas.findIndex((l) => /^\d*\.? ?OUTRAS SAIDAS/.test(normal(l[0])));
+    if (i < 0) continue;
+    for (const l of linhas.slice(i + 2)) {
+      const n = normal(l[0]);
+      if (!n) continue;
+      if (n.startsWith("TOTAL") || /^\d\. /.test(n)) break;
+      const nome = String(l[1] ?? "").trim(), oQueE = String(l[3] ?? "").trim();
+      if (nome && oQueE) out.push({ nome, oQueE });
+    }
+  }
+  return out;
 }
