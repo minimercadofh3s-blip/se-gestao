@@ -17,8 +17,7 @@ function paraCampo(c: ChaveMeta, v: number | null | undefined): string {
   const t = INFO_META[c].tipo;
   if (t === "%") return (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
   if (t === "n") return String(Math.round(v));
-  const casas = c === "ticket" ? 2 : 0;
-  return v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  return v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export default async function MetasPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
