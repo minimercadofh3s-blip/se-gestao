@@ -6,7 +6,7 @@ import { AnexarExtrato } from "@/components/extrato/AnexarExtrato";
 import { ExtratoMes } from "@/components/extrato/ExtratoMes";
 import { extratoDaLoja, resumosDoExtrato } from "@/lib/extrato/dados";
 import { resumoDoMes, semanasDoMes } from "@/lib/extrato/resumo";
-import { hojeISO, somarDias } from "@/lib/datas";
+import { ddmmaaaa, hojeISO, somarDias } from "@/lib/datas";
 import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
 import { lojaAtual } from "@/lib/dados";
@@ -23,6 +23,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
     extratoDaLoja(sessao.loja, somarDias(hoje, -400), hoje),
   ]);
   const resumos = resumosDoExtrato(ext);
+  const ultimoDia = ext.lancamentos.reduce<string | null>((m, l) => (!m || l.data > m ? l.data : m), null);
   const meses = [...new Set([...(c?.lista ?? []).map((x) => x.mes), ...resumos.map((x) => x.mes)])].sort();
   const mesVer = pedido && meses.includes(pedido) ? pedido : meses.at(-1);
   const podeResponder = ["dono", "gerente"].includes(sessao.loja.papel);
@@ -34,6 +35,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
   const topo = (
     <div className="card c12">
       <div className="ch"><h2>Extrato do Itaú</h2><span className="sub2">toda segunda: no app do Itaú, Extrato › Exportar › OFX, e anexe aqui</span></div>
+      {ultimoDia && <p className="ex-ultimo">Extrato no site até <b>{ddmmaaaa(ultimoDia)}</b>. O próximo arquivo é de <b>{ddmmaaaa(somarDias(ultimoDia, 1))}</b> até ontem.</p>}
       <div className="ex-corpo">
       {ext.falta ? <p className="entrada-msg erro">Falta criar as tabelas do extrato no banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0017_extrato.sql e clique em Run.</p>
         : podeResponder ? <AnexarExtrato /> : <p className="hf-mute">O dono ou o gerente anexam o extrato.</p>}

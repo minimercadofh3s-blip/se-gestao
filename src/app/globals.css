@@ -726,3 +726,4 @@ table.hf-t tr.rt-hoje th,table.hf-t tr.rt-hoje td{background:#fff7ed}
 .ex-troca{display:block;margin-top:4px}.ex-troca select{font-size:11.5px;border:1px solid var(--line);border-radius:8px;padding:3px 4px;background:var(--card);color:var(--ink2);max-width:150px}.ex-troca small{display:block;color:var(--ok);font-size:11px}
 .ex-troca select{max-width:100%}@media(max-width:640px){.ex-g td .s.ex-desc{display:none}.ex-g td{padding:8px 6px}}
 .ex-semanas a{text-transform:none;display:flex;flex-direction:column;align-items:center;line-height:1.2;border-radius:10px;padding:5px 10px}.ex-semanas a small{font-size:10.5px;font-weight:400;opacity:.85}
+.ex-ultimo{margin:0 20px 12px;font-size:13px;color:var(--ink2);background:var(--brandSoft,#fff7ed);border-radius:10px;padding:9px 12px}@media(max-width:640px){.ex-ultimo{margin:0 14px 12px}}
