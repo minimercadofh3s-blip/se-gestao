@@ -31,6 +31,7 @@ const palavras = (s: string) => normal(s).replace(/\(.*?\)/g, "").replace(/[^A-Z
 /** Mesmo nome: igual, um começa com o outro, ou todas as palavras do nome aprendido aparecem no nome do extrato. */
 export function casa(aprendido: string, doExtrato: string): boolean {
   const a = chaveNome(aprendido), b = chaveNome(doExtrato);
+  if (a.length >= 3 && a === b) return true; // nome curto (ex.: "NIC BR"): só quando é exatamente igual
   if (a.length >= 6 && b.length >= 6 && (a === b || a.startsWith(b) || b.startsWith(a))) return true;
   const pa = palavras(aprendido), pb = new Set(palavras(doExtrato));
   return pa.length >= 2 && pa.every((w) => pb.has(w));
