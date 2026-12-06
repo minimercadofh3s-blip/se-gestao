@@ -109,11 +109,12 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   // Plano de ação: esta semana e a próxima, com o gasto habitual no Pix tirado do extrato (últimas 4 semanas com extrato).
   const ultimoExtrato = ext?.lancamentos.at(-1)?.data;
   const habitual = ext && ultimoExtrato ? habitualDoExtrato(ext.lancamentos, somarDias(ultimoExtrato, 1)) : null;
-  const guardarDe = (i: string) => Math.round(vendaPrevistaPeriodo(fech, i, somarDias(i, 6), hoje).total * cfg.pctMeta);
+  const vendaDe = (i: string) => vendaPrevistaPeriodo(fech, i, somarDias(i, 6), hoje).total;
+  const guardarDe = (i: string) => Math.round(vendaDe(i) * cfg.pctMeta);
   const ultimoDia = fc.dias.at(-1)?.data ?? ini;
-  const base = (i: string) => ({ dias: fc.dias, ini: i, hoje, guardar: guardarDe(i), retirada, habitual });
+  const base = (i: string) => ({ dias: fc.dias, ini: i, hoje, guardar: guardarDe(i), retirada, habitual, vendaPrevista: vendaDe(i), pctMeta: cfg.pctMeta });
   const folgaDe = (i: string) => (somarDias(i, 6) <= ultimoDia ? planoDaSemana(base(i)).folga : null);
-  const planoAtual = diasSem.length ? planoDaSemana({ ...base(ini), guardar, folgaDe }) : null;
+  const planoAtual = diasSem.length ? planoDaSemana({ ...base(ini), guardar, vendaPrevista: vendaSemana, folgaDe }) : null;
   const planoProx = somarDias(proxIni, 6) <= ultimoDia ? planoDaSemana({ ...base(proxIni), folgaDe }) : null;
 
   const frase = !diasSem.length

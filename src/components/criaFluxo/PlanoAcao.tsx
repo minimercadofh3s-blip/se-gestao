@@ -1,42 +1,35 @@
 // Cria Fluxo › Meta semanal: o plano de ação escrito, desta semana e da próxima.
-// Diz o que entra, o que sai, se dá para guardar a meta e, se não der, o que fazer e em que ordem.
+// Primeiro a conta (o que entra, o que sai, a meta), depois o porquê do resultado e o que fazer, em ordem.
 import type { PlanoSemana } from "@/lib/criaFluxoAcao";
 
 const brl0 = (v: number) => (v < 0 ? "-" : "") + "R$ " + Math.round(Math.abs(v)).toLocaleString("pt-BR");
 const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 
 function Semana({ titulo, p }: { titulo: string; p: PlanoSemana }) {
-  const sobra = p.gera - p.habitual;
-  const l = (rot: string, obs: string, v: number) => (v > 0 ? <div className="pa-ti"><span>{rot}<small>{obs}</small></span><b>{brl0(v)}</b></div> : null);
   return (
     <div className={"pa-sem " + p.resumo.tipo}>
       <div className="pa-cab"><b>{titulo}</b><small>{dm(p.ini)} a {dm(p.fim)}</small></div>
       <p className="pa-res">{p.resumo.texto}</p>
-      <div className="pa-t">
-        <div className="pa-tl ent">
-          <div className="pa-tc"><span>Entra</span><b>{brl0(p.entra.total)}</b></div>
-          {l("Débito", "cai no dia útil seguinte", p.entra.debito)}
-          {l("Pix", "das vendas", p.entra.pix)}
-          {l("Dinheiro", "da gaveta", p.entra.dinheiro)}
-        </div>
-        <div className="pa-tl sai">
-          <div className="pa-tc"><span>Sai</span><b>{brl0(p.sai.total + p.habitual)}</b></div>
-          {l("Boletos", p.maiores[0] ? `maior: ${p.maiores[0].descricao} ${dm(p.maiores[0].data)}` : "marcados", p.sai.boletos)}
-          {l("Roteiro de compras", "a prazo, ainda não lançado", p.sai.roteiro)}
-          {l("À vista", "compras no dinheiro", p.sai.avista)}
-          {l("Despesas", "contas da loja", p.sai.despesas)}
-          {l("Folha", "salários e 13º", p.sai.folha)}
-          {l("Pix de costume", "pelo extrato, fora da agenda", p.habitual)}
-        </div>
+
+      <div className="pa-h">A conta da semana</div>
+      <div className="pa-conta2">
+        {p.conta.map((c, i) => (
+          <div key={i} className={"pa-cl " + (c.sinal === "=" ? "tot " + (c.valor < 0 ? "ruim" : "bom") : c.sinal === "+" ? "ent" : "sai")}>
+            <i>{c.sinal === "-" ? "−" : c.sinal}</i>
+            <span>{c.rot}<small>{c.obs}</small></span>
+            <b>{brl0(c.sinal === "=" ? c.valor : Math.abs(c.valor))}</b>
+          </div>
+        ))}
       </div>
-      <div className="pa-conta">
-        <span>Sobra <b>{brl0(sobra)}</b></span>
-        <span>Precisa <b>{brl0(p.precisa)}</b><small>guardar {brl0(p.guardar)} + retirada {brl0(p.retirada)}</small></span>
-        <span className={p.folga < 0 ? "ruim" : "bom"}>{p.folga < 0 ? "Falta" : "Folga"} <b>{brl0(Math.abs(p.folga))}</b></span>
-      </div>
-      <ol className="pa-passos">
-        {p.passos.map((x, i) => <li key={i} className={x.tipo}>{x.texto}</li>)}
-      </ol>
+
+      {p.porque && <><div className="pa-h">Por que falta</div><p className="pa-txt">{p.porque}</p></>}
+      {p.acoes.length > 0 && <>
+        <div className="pa-h">O que fazer, nesta ordem</div>
+        <ol className="pa-passos">{p.acoes.map((a, i) => <li key={i} className="atencao">{a}</li>)}</ol>
+      </>}
+      {p.fecho && <p className={"pa-txt forte " + (p.aindaFalta > 0 ? "ruim" : "ok")}>{p.fecho}</p>}
+      {p.folga >= 0 && <p className="pa-txt">Pode seguir o roteiro de compras como está.</p>}
+      {p.aviso && <p className={"pa-aviso " + p.aviso.tipo}>{p.aviso.texto}</p>}
     </div>
   );
 }
@@ -44,7 +37,7 @@ function Semana({ titulo, p }: { titulo: string; p: PlanoSemana }) {
 export function PlanoAcao({ atual, proxima, rotuloAtual }: { atual: PlanoSemana; proxima: PlanoSemana | null; rotuloAtual: string }) {
   return (
     <div className="card c12">
-      <div className="ch"><h2>Plano de ação</h2><span className="sub2">o que fazer para guardar a meta · refaz sozinho a cada compra, boleto e extrato lançado</span></div>
+      <div className="ch"><h2>Plano de ação</h2><span className="sub2">a conta da semana e o que fazer para guardar a meta · refaz sozinho a cada compra, boleto e extrato lançado</span></div>
       <div className="pa-grid">
         <Semana titulo={rotuloAtual} p={atual} />
         {proxima && <Semana titulo="Próxima semana" p={proxima} />}

@@ -25,7 +25,9 @@ export function diaUtilAteh(iso: string): string {
   return d;
 }
 
-export type Pagamento = { data: string; valor: number; descricao: string; tipo: "titulo" | "roteiro" | "avista" | "folha" | "13" };
+export type Pagamento = { data: string; valor: number; descricao: string; tipo: "titulo" | "roteiro" | "avista" | "folha" | "13";
+  /** Compras do roteiro: dia da compra e se é fixa (Ceasa, hortifrúti… não se corta: mexe na venda). */
+  compra?: string; fixa?: boolean };
 
 /** Folha: adiantamento no dia 15 (40%) e saldo no dia 30; em dezembro, 2ª parcela do 13º no dia 20. Fim de semana: dia útil anterior. */
 export function pagamentosDaFolha(p: { de: string; ate: string; folhaMes: number; decimo: number; pctAdiantamento?: number }): Pagamento[] {
@@ -53,13 +55,14 @@ export function comprasDoRoteiro(roteiros: Roteiro[], hoje: string): Pagamento[]
       const datas = [...i.quando.matchAll(/(\d{1,2})\/(\d{1,2})/g)].map((m) => `${ano(Number(m[2]))}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`);
       const compras = datas.length ? datas : [somarDias(s.inicio, 2)]; // "Na semana": quarta-feira
       const avista = /dinheiro|sangria|vista/i.test(i.comoPaga) || /vista/i.test(i.prazo);
+      const fixa = /^fix/i.test(i.tipo.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
       for (const c of compras) {
         if (c < hoje) continue;
         const valor = r2(i.comprarAte / compras.length);
-        if (avista) out.push({ data: c, valor, descricao: `${i.fornecedor} (à vista)`, tipo: "avista" });
+        if (avista) out.push({ data: c, valor, descricao: `${i.fornecedor} (à vista)`, tipo: "avista", compra: c, fixa });
         else {
           const prazo = Number(/(\d+)\s*dias?/i.exec(i.prazo)?.[1] ?? 7);
-          out.push({ data: proximoDiaUtil(somarDias(c, prazo)), valor, descricao: `${i.fornecedor} (roteiro)`, tipo: "roteiro" });
+          out.push({ data: proximoDiaUtil(somarDias(c, prazo)), valor, descricao: `${i.fornecedor} (roteiro)`, tipo: "roteiro", compra: c, fixa });
         }
       }
     }
