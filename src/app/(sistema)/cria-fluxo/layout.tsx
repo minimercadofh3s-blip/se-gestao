@@ -8,7 +8,7 @@ export default function CriaFluxoLayout({ children }: { children: React.ReactNod
       <Titulo titulo="Cria Fluxo" sub="Geração de caixa: meta semanal, realizado e análise de desvios" />
       <SubAbas semMargemTopo abas={[
         ["/cria-fluxo", "Meta semanal", "chart"], ["/cria-fluxo/apuracao", "Apuração semanal", "check"],
-        ["/cria-fluxo/caixa", "Caixa físico", "cash"], ["/cria-fluxo/mensal", "Plano do mês", "cal"],
+        ["/cria-fluxo/caixa", "Caixa físico", "cash"], ["/cria-fluxo/mensal", "Plano do mês", "cal"], ["/cria-fluxo/meses", "Meses fechados", "list"],
         ["/cria-fluxo/parametros", "Parâmetros", "list"],
       ]} />
       {children}
