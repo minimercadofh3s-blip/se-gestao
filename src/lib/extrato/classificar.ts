@@ -25,7 +25,7 @@ export const chaveNome = (s: string) => normal(s).replace(/\(.*?\)/g, "").replac
 
 const palavras = (s: string) => normal(s).replace(/\(.*?\)/g, "").replace(/[^A-Z ]/g, " ").split(" ").filter((w) => w.length >= 3 && !["LTDA", "DOS", "DAS", "COM", "IND", "EIRELI"].includes(w));
 /** Mesmo nome: igual, um começa com o outro, ou todas as palavras do nome aprendido aparecem no nome do extrato. */
-function casa(aprendido: string, doExtrato: string): boolean {
+export function casa(aprendido: string, doExtrato: string): boolean {
   const a = chaveNome(aprendido), b = chaveNome(doExtrato);
   if (a.length >= 6 && b.length >= 6 && (a === b || a.startsWith(b) || b.startsWith(a))) return true;
   const pa = palavras(aprendido), pb = new Set(palavras(doExtrato));

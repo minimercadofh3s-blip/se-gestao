@@ -7,6 +7,7 @@ import { aprenderDasPlanilhas, classificar, type Aprendido, type Grupo } from ".
 import { conciliacaoDoExtrato, resumoDoMes, type LancClass, type ResumoExtrato } from "./resumo";
 import type { Conciliacao } from "../planilhas/lerConciliacao";
 import { somarDias } from "../datas";
+import { dreDaLoja } from "../planilhas/dre";
 
 export type ExtratoLoja = { lancamentos: LancClass[]; saldos: { data: string; saldo: number }[]; regras: Aprendido[]; falta: boolean; erro?: string };
 
@@ -35,11 +36,14 @@ export async function extratoDaLoja(loja: Loja, de: string, ate: string): Promis
     return { lancamentos: [], saldos: [], regras: [], falta: /extrato_/.test(msg), erro: msg };
   }
   const { data: sb } = await supabase.from("saldos_banco").select("data, saldo").eq("loja_id", loja.id).gte("data", somarDias(de, -40)).lte("data", ate).order("data");
-  const conc = await conciliacoesDaLoja(loja.cnpj).catch(() => null);
+  const [conc, dre] = await Promise.all([conciliacoesDaLoja(loja.cnpj).catch(() => null), dreDaLoja(loja.cnpj).catch(() => null)]);
+  // Quem está na equipe (planilha Custo por funcionário) é folha, antes do que dizem as planilhas antigas de conciliação.
+  // As respostas dadas no site continuam valendo mais.
+  const equipe: Aprendido[] = (dre?.dados?.equipe.pessoas ?? []).map((f) => ({ nome: f.nome, grupo: "Folha e encargos" }));
   const planilha = aprenderDasPlanilhas((conc?.lista ?? []).flatMap((c) => c.respondidas ?? []));
   const lancamentos = linhas.map((l) => {
     const valor = Number(l.valor);
-    const c = classificar({ descricao: l.descricao, valor, grupo: l.grupo }, regras, planilha, loja.cnpj);
+    const c = classificar({ descricao: l.descricao, valor, grupo: l.grupo }, [...regras, ...equipe], planilha, loja.cnpj);
     return { chave: l.chave, data: l.data, valor, descricao: l.descricao, nome: c.nome, grupo: c.grupo, origem: c.origem };
   });
   return { lancamentos, saldos: (sb ?? []).map((s) => ({ data: s.data, saldo: Number(s.saldo) })), regras, falta: false };

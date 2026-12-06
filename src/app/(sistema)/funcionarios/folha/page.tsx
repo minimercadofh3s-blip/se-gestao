@@ -10,6 +10,11 @@ import { carregarEquipe } from "@/lib/funcionarios";
 import { custoFixo } from "@/lib/custoFuncionario";
 import { custoReal, vazio, type ValoresFolha } from "@/lib/holerite";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { lojaAtual } from "@/lib/dados";
+import { ddmm } from "@/lib/datas";
+import { extratoDaLoja } from "@/lib/extrato/dados";
+import { janelaDaFolha, pagosNaFolha } from "@/lib/extrato/folha";
+import { pagos13 } from "@/lib/folhaHistorico";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
@@ -25,9 +30,13 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
   if (!dados) return <div className="grid">{quadro}</div>;
 
   const supabase = await supabaseServidor();
-  const [{ data: folha, error }, { data: guias }] = await Promise.all([
+  const janela = janelaDaFolha(mes);
+  const sessao = await lojaAtual();
+  const [{ data: folha, error }, { data: guias }, ext, p13] = await Promise.all([
     supabase.from("folha_mes").select("*").eq("mes", mes + "-01"),
     supabase.from("folha_guias").select("tipo, valor").eq("mes", mes + "-01"),
+    sessao?.loja ? extratoDaLoja(sessao.loja, janela.de, janela.ate) : null,
+    pagos13(Number(mes.slice(0, 4))),
   ]);
   const faltaTabela = !!error;
   const salvos = new Map((folha ?? []).map((r) => [r.nome as string, r]));
@@ -99,6 +108,41 @@ export default async function FolhaMes({ searchParams }: PageProps<"/funcionario
           {" "}No Simples Nacional, o INSS da empresa normalmente já vem no DAS; a guia de INSS da folha costuma ser só o desconto dos funcionários. Confirme com o contador.
         </div>
       </div>
+
+      {ext && !ext.falta && (() => {
+        const pagos = pagosNaFolha(ext.lancamentos, equipe.map((p) => p.nome), mes);
+        const ultimo = ext.lancamentos.at(-1)?.data ?? null;
+        const completo = !!ultimo && ultimo >= janela.ate;
+        const linhasBanco = linhas.map(({ p, v }) => {
+          const pg = pagos.find((x) => x.nome === p.nome)!;
+          const t13 = p13.pagos.get(p.nome);
+          const decimo = t13?.primeiraPagaEm && t13.primeiraPagaEm > janela.de && t13.primeiraPagaEm <= janela.ate ? t13.primeira : 0;
+          // O líquido do holerite já desconta o adiantamento (entra em "outros descontos"): somando de volta, é o que saiu em dinheiro no mês.
+          const esperado = v ? v.liquido + v.outrosDescontos + decimo : null;
+          const dif = esperado != null ? pg.pago - esperado : null;
+          return { p, pg, decimo, esperado, dif };
+        });
+        return (
+          <div className="card c12">
+            <div className="ch"><h2>Pago pelo banco × folha</h2><span className="sub2">extrato do Itaú de {ddmm(janela.de)} (depois do 5º dia útil) a {ddmm(janela.ate)} (5º dia útil do mês seguinte){!completo && ultimo ? " · extrato anexado até " + ddmm(ultimo) : ""}</span></div>
+            <div className="scroll"><table>
+              <thead><tr><th>Funcionário</th><th className="n">A receber</th><th className="n">Pago pelo banco</th><th className="n">Diferença</th><th>Situação</th></tr></thead>
+              <tbody>
+                {linhasBanco.map(({ p, pg, decimo, esperado, dif }) => (
+                  <tr key={p.nome}>
+                    <td><b>{p.nome.split(" ")[0]}</b><span className="s">{pg.pagamentos.length ? pg.pagamentos.map((x) => ddmm(x.data) + " " + brl(x.valor)).join(" · ") : "nenhum pagamento no extrato"}</span></td>
+                    <td className="n">{esperado != null ? brl(esperado) : "—"}{decimo > 0 && <span className="s">com 13º {brl(decimo)}</span>}</td>
+                    <td className="n"><b>{brl(pg.pago)}</b></td>
+                    <td className="n" style={{ color: dif != null && Math.abs(dif) >= 1 ? "var(--bad)" : "var(--ok)", fontWeight: 600 }}>{dif != null ? (dif > 0 ? "+" : "") + brl(dif) : "—"}</td>
+                    <td>{esperado == null ? <Pill tipo="p-mute">lance a folha</Pill> : Math.abs(dif!) < 1 ? <Pill tipo="p-ok">✓ Conciliado</Pill> : !completo && dif! < 0 ? <Pill tipo="p-mute">falta extrato</Pill> : <Pill tipo="p-warn">{dif! > 0 ? "pagou a mais" : "pagou a menos"}</Pill>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+            <div className="cb sub2">A receber = líquido do holerite + adiantamento (que o holerite desconta){linhasBanco.some((x) => x.decimo > 0) ? " + 1ª parcela do 13º paga nesse período" : ""}. Pagamento em dinheiro do caixa não aparece no extrato.</div>
+          </div>
+        );
+      })()}
 
       <FolhaEnvio mes={mes} pessoas={pessoas} />
     </div>

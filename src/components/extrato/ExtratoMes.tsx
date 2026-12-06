@@ -11,8 +11,8 @@ const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 const PESSOAL = "Pró-labore e gastos pessoais";
 const ORIGEM: Record<string, string> = { manual: "corrigido", regra: "respondido", planilha: "da planilha", auto: "automático", pergunta: "a responder" };
 
-export function ExtratoMes({ r, podeResponder }: { r: ResumoExtrato; podeResponder: boolean }) {
-  const mes = nomeMes(r.mes + "-01");
+export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; podeResponder: boolean; semana?: boolean }) {
+  const mes = semana ? "na semana" : "em " + nomeMes(r.mes + "-01");
   const comSaldo = r.semanas.filter((s) => s.diferenca != null);
   const bateram = comSaldo.filter((s) => Math.abs(s.diferenca!) < 0.01);
   const aResponder = r.perguntas.reduce((s, p) => s + Math.abs(p.total), 0);
@@ -57,11 +57,11 @@ export function ExtratoMes({ r, podeResponder }: { r: ResumoExtrato; podeRespond
 
   return (
     <>
-      <Kpi icone="check" rotulo="Semanas conferidas" valor={`${bateram.length} de ${r.semanas.length}`}
-        detalhe={<Pill tipo={bateram.length === r.semanas.length ? "p-ok" : "p-warn"}>{bateram.length === r.semanas.length ? "saldo bateu em todas" : comSaldo.length < r.semanas.length ? "falta saldo em alguma semana" : "tem semana que não bateu"}</Pill>}
+      <Kpi icone="check" rotulo={semana ? "Saldo da semana" : "Semanas conferidas"} valor={semana ? (bateram.length ? "Bateu" : comSaldo.length ? "Não bateu" : "Sem saldo") : `${bateram.length} de ${r.semanas.length}`}
+        detalhe={<Pill tipo={bateram.length === r.semanas.length ? "p-ok" : "p-warn"}>{bateram.length === r.semanas.length ? (semana ? "conciliada" : "saldo bateu em todas") : comSaldo.length < r.semanas.length ? "falta saldo em alguma semana" : "tem semana que não bateu"}</Pill>}
         cor={bateram.length === r.semanas.length ? "g" : "y"} />
-      <Kpi icone="up" rotulo={"Entradas em " + mes} valor={brl(r.totalEntradas)} detalhe={`de ${dm(r.de)} a ${dm(r.ate)}`} cor="g" />
-      <Kpi icone="down" rotulo={"Saídas em " + mes} valor={brl(r.totalSaidas)} detalhe={pessoal > 0 ? `${brl(pessoal)} foram pró-labore e gastos pessoais` : "boletos, Pix e despesas"} cor="r" />
+      <Kpi icone="up" rotulo={"Entradas " + mes} valor={brl(r.totalEntradas)} detalhe={`de ${dm(r.de)} a ${dm(r.ate)}`} cor="g" />
+      <Kpi icone="down" rotulo={"Saídas " + mes} valor={brl(r.totalSaidas)} detalhe={pessoal > 0 ? `${brl(pessoal)} foram pró-labore e gastos pessoais` : "boletos, Pix e despesas"} cor="r" />
       <Kpi icone="alert" rotulo="Para responder" valor={String(r.perguntas.length)} detalhe={r.perguntas.length ? brl(aResponder) + " sem explicação" : "tudo explicado"} cor={r.perguntas.length ? "y" : "g"} />
 
       <div className="card c12">

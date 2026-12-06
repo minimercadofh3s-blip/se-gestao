@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { AnexarExtrato } from "@/components/extrato/AnexarExtrato";
 import { ExtratoMes } from "@/components/extrato/ExtratoMes";
 import { extratoDaLoja, resumosDoExtrato } from "@/lib/extrato/dados";
+import { resumoDoMes, semanasDoMes } from "@/lib/extrato/resumo";
 import { hojeISO, somarDias } from "@/lib/datas";
 import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
@@ -12,10 +13,10 @@ import { lojaAtual } from "@/lib/dados";
 import { nomeMes, quandoFoi } from "@/lib/datas";
 import { conciliacoesDaLoja } from "@/lib/planilhas/conciliacao";
 
-export default async function Conciliacao({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+export default async function Conciliacao({ searchParams }: { searchParams: Promise<{ mes?: string; semana?: string }> }) {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
-  const { mes: pedido } = await searchParams;
+  const { mes: pedido, semana: semPedida } = await searchParams;
   const hoje = hojeISO();
   const [c, ext] = await Promise.all([
     conciliacoesDaLoja(sessao.loja.cnpj).catch(() => null),
@@ -25,6 +26,11 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
   const meses = [...new Set([...(c?.lista ?? []).map((x) => x.mes), ...resumos.map((x) => x.mes)])].sort();
   const mesVer = pedido && meses.includes(pedido) ? pedido : meses.at(-1);
   const podeResponder = ["dono", "gerente"].includes(sessao.loja.papel);
+  // Semanas do mês com extrato: o mês mais recente abre na última semana (a que acabou de ser anexada).
+  const doMes = resumos.find((x) => x.mes === mesVer);
+  const semanas = doMes ? semanasDoMes(doMes.mes, doMes.ate) : [];
+  const semVer = semPedida === "mes" ? null : semanas.find((x) => x.ini === semPedida)?.ini ?? (!semPedida && mesVer === resumos.at(-1)?.mes && semanas.length > 1 ? semanas.at(-1)!.ini : null);
+  const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
   const topo = (
     <div className="card c12">
       <div className="ch"><h2>Extrato do Itaú</h2><span className="sub2">toda segunda: no app do Itaú, Extrato › Exportar › OFX, e anexe aqui</span></div>
@@ -36,11 +42,17 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
           {meses.map((m) => <Link key={m} href={"?mes=" + m} className={m === mesVer ? "on" : ""}>{nomeMes(m + "-01")}{resumos.some((x) => x.mes === m) ? "" : " · planilha"}</Link>)}
         </div>
       )}
+      {semanas.length > 1 && (
+        <div className="ex-meses ex-semanas">
+          <Link href={`?mes=${mesVer}&semana=mes`} className={!semVer ? "on" : ""}>Mês inteiro</Link>
+          {semanas.map((x, i) => <Link key={x.ini} href={`?mes=${mesVer}&semana=${x.ini}`} className={x.ini === semVer ? "on" : ""}>Semana {i + 1}<small>{dm(x.ini)} a {dm(x.fim)}</small></Link>)}
+        </div>
+      )}
       </div>
     </div>
   );
-  const doExtrato = resumos.find((x) => x.mes === mesVer);
-  if (doExtrato) return <div className="grid">{topo}<ExtratoMes r={doExtrato} podeResponder={podeResponder} /></div>;
+  const doExtrato = doMes && semVer ? resumoDoMes(ext.lancamentos, ext.saldos, doMes.mes, semVer) : doMes;
+  if (doExtrato) return <div className="grid">{topo}<ExtratoMes r={doExtrato} podeResponder={podeResponder} semana={!!semVer} /></div>;
   const ult = c?.lista.find((x) => x.mes === mesVer);
   if (!ult) {
     return (

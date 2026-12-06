@@ -28,13 +28,29 @@ function saldoAte(saldos: { data: string; saldo: number }[], d: string): number 
   return v;
 }
 
-export function resumoDoMes(todos: LancClass[], saldos: { data: string; saldo: number }[], mes: string): ResumoExtrato | null {
-  const l = todos.filter((x) => x.data.startsWith(mes)).sort((a, b) => (a.data < b.data ? -1 : 1));
-  if (!l.length) return null;
+/** Resumo do mês (aaaa-mm) ou só de uma semana dele (`semana` = a segunda-feira, ou o dia 1º na semana que começa no mês anterior). */
+/** As semanas (segunda a domingo) do mês até o último dia com extrato; a primeira começa no dia 1º. */
+export function semanasDoMes(mes: string, ate: string): { ini: string; fim: string }[] {
+  const out: { ini: string; fim: string }[] = [];
+  for (let ini = mes + "-01"; ini <= ate && ini.startsWith(mes); ) {
+    const fim = [somarDias(segunda(ini), 6), ate].sort()[0];
+    out.push({ ini, fim });
+    ini = somarDias(fim, 1);
+  }
+  return out;
+}
+
+export function resumoDoMes(todos: LancClass[], saldos: { data: string; saldo: number }[], mes: string, semana?: string): ResumoExtrato | null {
+  const doMes = todos.filter((x) => x.data.startsWith(mes));
+  if (!doMes.length) return null;
+  const ultimo = doMes.reduce((m, x) => (x.data > m ? x.data : m), "");
+  const de = semana ?? mes + "-01";
+  const ate = semana ? [somarDias(segunda(semana), 6), ultimo].sort()[0] : ultimo;
+  const l = doMes.filter((x) => x.data >= de && x.data <= ate).sort((a, b) => (a.data < b.data ? -1 : 1));
   const ss = [...saldos].sort((a, b) => (a.data < b.data ? -1 : 1));
-  const de = mes + "-01", ate = l.at(-1)!.data;
+  const n0 = semana ? semanasDoMes(mes, ultimo).findIndex((s) => s.ini === semana) + 1 : 1;
   const semanas: SemanaExtrato[] = [];
-  for (let ini = de, n = 1; ini <= ate; n++) {
+  for (let ini = de, n = n0; ini <= ate; n++) {
     const fim = [somarDias(segunda(ini), 6), ate].sort()[0];
     const doPeriodo = l.filter((x) => x.data >= ini && x.data <= fim);
     const entradas = r2(doPeriodo.filter((x) => x.valor > 0).reduce((s, x) => s + x.valor, 0));
