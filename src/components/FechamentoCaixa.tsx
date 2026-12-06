@@ -88,7 +88,10 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
     for (const f of arquivos) {
       setLeitura((l) => ({ achou: l?.achou ?? [], avisos: l?.avisos ?? [], sangriaFita: l?.sangriaFita ?? null, lendo: "Preparando a foto…" }));
       try {
-        const r = await lerFotoNotinhas(f, (msg) => setLeitura((l) => (l ? { ...l, lendo: msg } : l)));
+        const r = await lerFotoNotinhas(f, (msg) => setLeitura((l) => (l ? { ...l, lendo: msg } : l)), (tsv, largura) => {
+          // Guarda o que o celular leu, para mandar ao suporte se a leitura vier errada (só números das notinhas).
+          lidoBruto.current.push(`#SEG ${f.type || "?"} ${Math.round(f.size / 1024)}KB largura=${largura} ${navigator.userAgent.slice(0, 90)}\n${tsv}`);
+        });
         const fmt = (k: string, x: CampoLido) => (k === "p_qtd" ? String(x.valor) : n2(x.valor));
         setV((atual) => {
           const novo = { ...atual };
@@ -107,6 +110,13 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
         setLeitura((l) => ({ achou: l?.achou ?? [], sangriaFita: l?.sangriaFita ?? null, lendo: "", avisos: [...(l?.avisos ?? []), `Não consegui ler "${f.name}". A foto continua aberta para você copiar.`] }));
       }
     }
+  }
+  const lidoBruto = useRef<string[]>([]);
+  const [copiado, setCopiado] = useState("");
+  async function copiarLido() {
+    const txt = lidoBruto.current.join("\n");
+    try { await navigator.clipboard.writeText(txt); setCopiado("Copiado! Agora cole na conversa com o Claude."); }
+    catch { setCopiado("Não consegui copiar sozinho. Segure o dedo no texto abaixo, toque em Selecionar tudo e Copiar."); }
   }
   const lidosRef = useRef(lidos);
   useEffect(() => { lidosRef.current = lidos; }, [lidos]);
@@ -200,7 +210,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   function recomecar() {
     itens.forEach((i) => URL.revokeObjectURL(i.url));
     setItens([]); setAberto(null); setV({}); setSangrias([]); setErro(""); setFim(null); setData(dia ?? hoje);
-    setLidos({}); setLeitura(null); setRecado(""); setRecadoMsg("");
+    setLidos({}); setLeitura(null); lidoBruto.current = []; setCopiado(""); setRecado(""); setRecadoMsg("");
   }
 
   if (fim) return (
@@ -258,6 +268,13 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
             <div className="ff-leitura">
               {leitura.achou.length > 0 && <p className="ff-ok">📷 Li: {leitura.achou.join(", ")}. Confira os campos marcados com “? confira” olhando a notinha.</p>}
               {leitura.avisos.map((a) => <p key={a} className="ff-alerta">{a}</p>)}
+              {lidoBruto.current.length > 0 && (
+                <>
+                  <div className="ff-botoes"><button type="button" className="btn-sec" onClick={copiarLido}>📋 Leu errado? Copiar o que o celular leu</button></div>
+                  {copiado && <p className="ff-dica">{copiado}</p>}
+                  {copiado.startsWith("Não") && <textarea readOnly rows={4} value={lidoBruto.current.join("\n")} />}
+                </>
+              )}
             </div>
           )}
           <label className="ff-coment ff-recado">Recado do dia <small>(dinheiro contado, sangrias e o que mais quiser anotar)</small>
