@@ -111,7 +111,7 @@ export default async function PlanoDoMes() {
             );
           })}
         </div>
-        <p className="cf-nota" style={{ padding: "0 20px 16px", margin: 0 }}>Saldo-alvo = banco + espécie na abertura ({brl(saldoIni)} em {ddmmaaaa(cfg.abertura)}) + metas acumuladas. &quot;Previsto pela agenda&quot; é banco + espécie projetados com débito, Pix e dinheiro das vendas, os títulos lançados, as compras do roteiro, a folha (dias 15 e 30), o 13º e a média das despesas. Crédito e vale não entram (antecipação). Pró-labore orçado no período: {brl(proTotal)}.</p>
+        <p className="cf-nota" style={{ padding: "0 20px 16px", margin: 0 }}>Saldo-alvo = banco + espécie na abertura ({brl(saldoIni)} em {ddmmaaaa(cfg.abertura)}) + metas acumuladas. &quot;Previsto pela agenda&quot; é banco + espécie projetados com débito, Pix e dinheiro das vendas, os títulos lançados, as compras do roteiro, a folha (dias 15 e 30), e o 13º. Só pagamentos efetivos: nenhuma média de despesas. Crédito e vale não entram (antecipação). Pró-labore orçado no período: {brl(proTotal)}.</p>
       </div>
 
       <div className="c6 card">

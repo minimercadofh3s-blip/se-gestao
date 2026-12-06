@@ -96,7 +96,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   const frase = !diasSem.length
     ? "Sem previsão para esta semana: o saldo informado é posterior a ela."
     : meta >= 0
-      ? `Débito, Pix e dinheiro pagam os títulos, as compras, a folha e as despesas da semana e geram ${brl(meta)} de caixa.`
+      ? `Débito, Pix e dinheiro pagam os títulos, as compras e a folha da semana e geram ${brl(meta)} de caixa.`
       : `Os pagamentos da semana passam ${brl(-meta)} do que entra em débito, Pix e dinheiro: a semana consome caixa${antecipar > 0 ? ` e pede ${brl(antecipar)} de antecipação` : ""}.`;
 
   return (
@@ -215,9 +215,8 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
           <div className="kv"><span>+ Dinheiro<small>das vendas do dia anterior</small></span><b>{brl(t("dinheiro"))}</b></div>
           <div className="kv"><span>− Títulos lançados</span><b>{brl(-t("titulos"))}</b></div>
           <div className="kv"><span>− Compras previstas (roteiro)<small>a prazo, ainda não lançadas</small></span><b>{brl(-t("roteiro"))}</b></div>
-          <div className="kv"><span>− Compras à vista<small>Ceasa, ovos e outras em dinheiro</small></span><b>{brl(-(t("avista") + t("sangria")))}</b></div>
+          <div className="kv"><span>− Compras à vista<small>pagas em dinheiro do caixa</small></span><b>{brl(-(t("avista") + t("sangria")))}</b></div>
           <div className="kv"><span>− Folha e 13º<small>dias 15, 20 e 30</small></span><b>{brl(-t("folha"))}</b></div>
-          <div className="kv"><span>− Despesas<small>média conciliada sem a folha{cfg.prolaboreSemana > 0 ? ` · inclui pró-labore (orçado ${brl(cfg.prolaboreSemana)})` : ""}</small></span><b>{brl(-t("despesas"))}</b></div>
           <div className="kv tot"><span>= Geração de caixa da semana</span><b className={meta < 0 ? "ruim" : ""}>{brl(meta)}</b></div>
           {saldoIni != null && <div className="kv tot"><span>= Resta no domingo<small>sem antecipar</small></span><b className={saldoIni + meta < 0 ? "ruim" : ""}>{brl(saldoIni + meta)}</b></div>}
           <p className="cf-nota">Crédito e vale não entram: a loja antecipa. Quando o saldo fica negativo, o dia mostra quanto antecipar.</p>
