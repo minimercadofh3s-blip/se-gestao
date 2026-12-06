@@ -407,7 +407,15 @@ export function lerComentario(texto: string): ComentarioLido {
   for (const p of partes) {
     const n = tirarAcento(p).toLowerCase();
     let m = new RegExp(String.raw`^(?:o\s+)?(?:dinheiro|especie|gaveta)(?:\s+contado)?\s*(?:de|:|=|é|e)?\s*` + VALOR + String.raw`\s*$`, "i").exec(n);
+    // Também ao contrário: "890,00 dinheiro", "R$ 890 em dinheiro", "890 na gaveta".
+    m ??= new RegExp(String.raw`^` + VALOR + String.raw`\s*(?:de|em|no|na)?\s*(?:dinheiro|especie|gaveta)(?:\s+contado)?\s*$`, "i").exec(n);
     if (m) { r.contado = r2(numBr(m[1])); continue; }
+    // "50 sangria gás", "50,00 de sangria para a Andréia"
+    const inv = new RegExp(String.raw`^` + VALOR + String.raw`\s*(?:de\s+)?sangrias?\s*(?:-|–|para|pra|p\/|de|do|da|:)?\s*(.*)$`, "i").exec(n);
+    if (inv) {
+      const valor = r2(numBr(inv[1])), desc = p.slice(p.length - inv[2].length).trim();
+      if (valor > 0) { r.sangrias.push({ valor, descricao: desc, tipo: tipoDaSangria(desc) }); continue; }
+    }
     m = new RegExp(String.raw`^sangrias?\s*(?:de|:|=)?\s*` + VALOR + String.raw`\s*(?:-|–|para|pra|p\/|de|do|da|:)?\s*(.*)$`, "i").exec(n);
     if (m) {
       const valor = r2(numBr(m[1]));
