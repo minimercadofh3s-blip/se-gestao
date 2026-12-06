@@ -149,8 +149,8 @@ export function dccDoMes(p: {
         (gaveta - destino < 0 ? " Saiu mais do que entrou: usou sobra da gaveta do mês anterior." : gaveta - destino > 0 ? " O que sobra sem destino devia estar na gaveta. Se não está, saiu sem registro." : ""),
     });
     if (e.outros) rastreio.push({
-      nome: "Entradas que não são venda", prazo: "devoluções, rendimento", devia: 0, chegou: e.outros, faltou: -e.outros, tipo: "ok",
-      explica: "Dinheiro que entrou no banco sem ser venda: reduz a diferença.",
+      nome: "Entradas que não são venda", prazo: "empréstimo, devolução, rendimento", devia: 0, chegou: e.outros, faltou: -e.outros, tipo: "ok",
+      explica: "Dinheiro que entrou no banco sem ser venda (empréstimo recebido, devolução de fornecedor, rendimento). Ele engorda o saldo, mas não é caixa que a loja formou: o empréstimo ainda vai ter que voltar.",
     });
     const soma = rastreio.reduce((a, r) => a + (r.faltou ?? 0), 0);
     if (escapou != null && Math.abs(escapou - soma) >= 1) rastreio.push({
