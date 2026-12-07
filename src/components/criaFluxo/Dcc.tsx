@@ -45,8 +45,8 @@ function Mes({ m }: { m: Dcc }) {
   const tese = m.escapou == null
     ? `A venda gerou ${brl0(g.liquido)} de caixa. Sem a conciliação do Itaú, não dá para medir quanto disso se formou.`
     : m.escapou > 0
-      ? `Devia ter sobrado ${brl0(m.devia!)}. Sobrou ${brl0(m.banco!.formou)}. Escaparam ${brl0(m.escapou)}${principal ? `, e o maior vazamento foi o ${principal.nome.toLowerCase()} (${brl0(principal.faltou!)})` : ""}.`
-      : `O caixa se formou: devia sobrar ${brl0(m.devia!)} e sobrou ${brl0(m.banco!.formou)}.`;
+      ? `Devia ter sobrado ${brl0(m.devia!)}. Sobrou ${brl0(m.banco!.formou)} no banco.${m.naCielo >= 1 ? ` Ficaram ${brl0(m.naCielo)} de crédito na Cielo.` : ""} Escaparam ${brl0(m.escapou)}${principal ? `, e o maior vazamento foi o ${principal.nome.toLowerCase()} (${brl0(principal.faltou!)})` : ""}.`
+      : `O caixa se formou: devia sobrar ${brl0(m.devia!)} e sobrou ${brl0(m.banco!.formou)} no banco.${m.naCielo >= 1 ? ` Ficaram ${brl0(m.naCielo)} de crédito na Cielo.` : ""}`;
   return (
     <div className="card c12">
       <div className="ch"><h2>{nomeDoMes(m.mes)}</h2><span className={"pill " + (m.parcial ? "p-warn" : "p-mute")}>{m.parcial ? `em andamento · até ${m.ate!.slice(8, 10)}/${m.ate!.slice(5, 7)}` : "mês fechado"}</span></div>
@@ -126,7 +126,9 @@ function Mes({ m }: { m: Dcc }) {
           {m.escapou != null && (
             <div className="dcc-ponte">
               <span>Devia se formar <b>{brl0(m.devia!)}</b></span><span>−</span>
-              <span>Se formou <b>{brl0(m.banco!.formou)}</b></span><span>=</span>
+              <span>Se formou <b>{brl0(m.banco!.formou)}</b></span>
+              {m.naCielo >= 1 && <><span>−</span><span>Na Cielo <b>{brl0(m.naCielo)}</b></span></>}
+              <span>=</span>
               <span className={m.escapou > 0 ? "ruim" : ""}>Escapou <b>{brl0(m.escapou)}</b></span>
             </div>
           )}

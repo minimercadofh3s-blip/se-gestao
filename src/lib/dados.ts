@@ -6,6 +6,7 @@ import { supabaseServidor } from "./supabase/servidor";
 import { ddmm, diaUtilAnterior, hojeISO, proximoDiaUtil, somarDias } from "./datas";
 import { brl } from "./formato";
 import type { Fechamento } from "./fluxo";
+import { casa, nomeDo } from "./extrato/classificar";
 
 export type Loja = { id: string; nome: string; razao_social: string | null; cnpj: string | null; papel: string };
 
@@ -44,6 +45,8 @@ export type Boleto = {
   competencia: string;
   /** Quantos arquivos (fatura, comprovante) estão anexados. */
   anexos: number;
+  /** Pago segundo o extrato do Itaú ("BOLETO PAGO" de mesmo valor perto da data), mesmo sem baixa na planilha. */
+  baixaExtrato?: string;
 };
 
 /** Boletos da loja com a data de pagamento (próximo dia útil) e o status calculados. */
@@ -75,13 +78,35 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
     const { data: an } = await supabase.from("anexos").select("boleto_id").eq("loja_id", lojaId).not("boleto_id", "is", null);
     for (const a of (an ?? []) as { boleto_id: string }[]) anexos.set(a.boleto_id, (anexos.get(a.boleto_id) ?? 0) + 1);
   }
+  // Baixa automática: "BOLETO PAGO" do extrato com o mesmo valor, de 7 dias antes do vencimento a 15 dias depois do pagamento.
+  // Cada lançamento do extrato dá baixa em um boleto só; o de nome parecido e data mais perto ganha.
+  const baixa = new Map<string, string>();
+  const emAberto = linhas.filter((b) => !b.pago);
+  if (emAberto.length) {
+    const { data: ext } = await supabase.from("extrato_lancamentos").select("chave, data, valor, descricao").eq("loja_id", lojaId)
+      .lt("valor", 0).ilike("descricao", "%BOLETO%").gte("data", somarDias(de, -47)).lte("data", somarDias(ate, 15));
+    const usados = new Set<string>();
+    const lanc = ((ext ?? []) as { chave: string; data: string; valor: number; descricao: string }[]).map((l) => ({ ...l, valor: -Number(l.valor), nome: nomeDo(l.descricao) }));
+    for (const b of [...emAberto].sort((x, y) => (x.vencimento < y.vencimento ? -1 : 1))) {
+      const pagar = b.pagar_em ?? proximoDiaUtil(b.vencimento), valor = Number(b.valor);
+      const cand = lanc.filter((l) => !usados.has(l.chave) && Math.abs(l.valor - valor) < 0.01 && l.data >= somarDias(b.vencimento, -7) && l.data <= somarDias(pagar, 15));
+      if (!cand.length) continue;
+      const dist = (l: { data: string }) => Math.abs(Date.parse(l.data) - Date.parse(pagar));
+      const melhor = cand.sort((x, y) => Number(casa(b.fornecedor, y.nome)) - Number(casa(b.fornecedor, x.nome)) || dist(x) - dist(y))[0];
+      usados.add(melhor.chave);
+      baixa.set(b.id, melhor.data);
+    }
+  }
   return linhas
     .map((b) => {
       const pagarEm = b.pagar_em ?? proximoDiaUtil(b.vencimento);
-      const status: Boleto["status"] = b.pago ? "Pago" : pagarEm < hoje ? "Atrasado" : pagarEm === hoje ? "Vence hoje" : "A vencer";
+      const pagoExtrato = !b.pago ? baixa.get(b.id) : undefined;
+      const pago = b.pago || !!pagoExtrato;
+      const status: Boleto["status"] = pago ? "Pago" : pagarEm < hoje ? "Atrasado" : pagarEm === hoje ? "Vence hoje" : "A vencer";
       return {
         id: b.id, vencimento: b.vencimento, pagarEm, fornecedor: b.fornecedor, documento: b.documento ?? "",
-        valor: Number(b.valor), forma: b.forma, pago: b.pago, observacao: b.observacao ?? "", status,
+        valor: Number(b.valor), forma: b.forma, pago, observacao: [b.observacao ?? "", pagoExtrato ? `Baixa pelo extrato do Itaú em ${ddmm(pagoExtrato)}` : ""].filter(Boolean).join(" · "), status,
+        baixaExtrato: pagoExtrato,
         categoria: b.categoria || "Mercadoria", conta: b.conta ?? "", competencia: b.competencia ? b.competencia.slice(0, 7) : "", anexos: anexos.get(b.id) ?? 0,
       };
     })

@@ -27,7 +27,7 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
   const alternar = (b: Boleto) => {
     setEmUso(b.id); setErro("");
     iniciar(async () => {
-      const r = await marcarPago(b.id, !b.pago);
+      const r = await marcarPago(b.id, b.baixaExtrato ? true : !b.pago); // baixa pelo extrato: confirma o pago
       if (!r.ok) setErro(r.erro ?? "Não foi possível salvar.");
       else if (r.aviso) setErro("Salvo no site, mas a " + r.aviso);
       setEmUso(null);
@@ -125,7 +125,7 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
                 <td className="n">
                   {brl(b.valor)}
                   <button className={"btn-pagar" + (b.pago ? " feito" : "")} disabled={salvando && emUso === b.id} onClick={() => alternar(b)}>
-                    {salvando && emUso === b.id ? "Salvando…" : b.pago ? "Desfazer" : "Marcar pago"}
+                    {salvando && emUso === b.id ? "Salvando…" : b.baixaExtrato ? "Confirmar pago" : b.pago ? "Desfazer" : "Marcar pago"}
                   </button>
                 </td>
               </tr>

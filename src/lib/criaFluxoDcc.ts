@@ -42,6 +42,8 @@ export type Dcc = {
   banco: { inicial: number; final: number; entradas: number; saidas: number; formou: number } | null;
   /** 5. A diferença e onde ela está. */
   escapou: number | null;
+  /** Crédito que ficou na Cielo (não veio para o Itaú): fora do "escapou". */
+  naCielo: number;
   rastreio: LinhaRastreio[];
   dre: { venda: number; lucro: number; retiradas: number; taxas: number; financeiro: number };
   conversao: number | null;
@@ -139,7 +141,9 @@ export function dccDoMes(p: {
   const operacao = sb ? sb.boletos + sb.comprasPix + sb.comprasNaoLancadas + fornDinheiro + fornSangria + sb.despesas + sb.naoIdentificado : null;
   const total = sb && operacao != null ? operacao + sb.retiradas : null;
   const devia = total != null ? aReceber - total : null;
-  const escapou = devia != null && banco ? devia - banco.formou : null;
+  let escapou = devia != null && banco ? devia - banco.formou : null;
+  // Crédito que ficou na Cielo (não vem para o Itaú): não escapou, mas também não virou caixa no banco.
+  let naCielo = 0;
   const e = c?.entradas;
 
   // Rastreio forma por forma.
@@ -151,11 +155,12 @@ export function dccDoMes(p: {
     // Com o extrato anexado, a Cielo vem separada (DB = débito, CD/VC = crédito). Na planilha antiga vinha junta.
     const separado = e.debito != null && e.credito != null;
     const chegouDeb = separado ? e.debito! : Math.min(e.cartoes, debLiq), chegouCre = separado ? e.credito! : e.cartoes - chegouDeb;
+    // O crédito da loja fica na Cielo: o que não caiu no Itaú está lá (não é dinheiro que escapou).
+    naCielo = Math.max(0, creLiq - chegouCre);
+    if (escapou != null) escapou -= naCielo;
     rastreio.push({
-      nome: "Crédito", prazo: "Cielo, D+30 · pela data em que cai", devia: creLiq, chegou: chegouCre, faltou: creLiq - chegouCre, tipo: "ruim",
-      explica: separado
-        ? `Pelo extrato, a Cielo depositou ${moeda(chegouCre)} de crédito no Itaú no período, contra ${moeda(creLiq)} que deviam cair. ${chegouCre < creLiq * 0.5 ? "O crédito não está chegando ao Itaú: ou vai para outra conta, ou foi antecipado. Sem saber para onde vai, é dinheiro que existiu e não virou caixa." : "Diferença pequena é prazo de pagamento da Cielo."}`
-        : `A Cielo depositou ${moeda(e.cartoes)} no mês somando débito e crédito. Isso ${e.cartoes < debLiq ? "não cobre nem o débito" : "cobre o débito e sobra pouco"}: o crédito não está chegando ao Itaú. Sem saber para onde ele vai, é dinheiro que existiu e não virou caixa.`,
+      nome: "Crédito", prazo: "fica na Cielo", devia: creLiq, chegou: creLiq, faltou: 0, tipo: "atencao",
+      explica: `O crédito fica na Cielo e não vem para o Itaú. Neste período, ${moeda(naCielo)} ficaram lá${chegouCre > 0 ? ` e ${moeda(chegouCre)} caíram no Itaú` : ""}. Não escapou, mas também não é caixa no banco: só vira dinheiro quando for antecipado ou transferido.`,
     });
     rastreio.push({
       nome: "Débito", prazo: "Cielo, D+1 útil · pela data em que cai", devia: debLiq, chegou: chegouDeb, faltou: debLiq - chegouDeb, tipo: "atencao",
@@ -198,8 +203,8 @@ export function dccDoMes(p: {
   const nm = NOME_MES[Number(mes.slice(5, 7)) - 1];
   if (escapou != null && banco) {
     veredito.push(escapou > 0
-      ? { tipo: "ruim", texto: `Em ${nm}, a venda gerou ${moeda(liquido)} já sem as taxas${Math.abs(doAnterior - paraDepois) >= 100 ? ` e, pelo prazo de cada cartão, ${moeda(aReceber)} caíam no período` : ""}, foram pagos ${moeda(total!)}, e devia ter sobrado ${moeda(devia!)}. O banco cresceu ${moeda(banco.formou)}. Faltou formar ${moeda(escapou)} de caixa.` }
-      : { tipo: "ok", texto: `Em ${nm}, o caixa formado (${moeda(banco.formou)}) cobriu o que devia ter sobrado (${moeda(devia!)}).` });
+      ? { tipo: "ruim", texto: `Em ${nm}, a venda gerou ${moeda(liquido)} já sem as taxas${Math.abs(doAnterior - paraDepois) >= 100 ? ` e, pelo prazo de cada cartão, ${moeda(aReceber)} caíam no período` : ""}, foram pagos ${moeda(total!)}, e devia ter sobrado ${moeda(devia!)}. O banco cresceu ${moeda(banco.formou)}${naCielo >= 1 ? ` e ${moeda(naCielo)} de crédito ficaram na Cielo` : ""}. Faltou formar ${moeda(escapou)} de caixa.` }
+      : { tipo: "ok", texto: `Em ${nm}, o caixa formado (${moeda(banco.formou)} no banco${naCielo >= 1 ? ` + ${moeda(naCielo)} de crédito na Cielo` : ""}) cobriu o que devia ter sobrado (${moeda(devia!)}).` });
     const limiar = Math.max(200, liquido * 0.01);
     for (const r of rastreio) {
       if (r.faltou == null || r.faltou < limiar || r.nome === "Ajuste de conferência") continue;
@@ -208,6 +213,7 @@ export function dccDoMes(p: {
   } else {
     veredito.push({ tipo: "atencao", texto: `Sem a conciliação do Itaú de ${nm}: dá para saber o que a venda gerou, mas não quanto virou caixa.` });
   }
+  if (naCielo >= 100) veredito.push({ tipo: "atencao", texto: `${moeda(naCielo)} de crédito ficaram na Cielo (não vieram para o Itaú). Não escaparam, mas não estão no banco: conte com eles só quando antecipar ou transferir.` });
   const limite = cfg.prolaboreSemana * (dias / 7);
   if (sb && sb.retiradas > limite) veredito.push({ tipo: "ruim", texto: `Retiradas pessoais pelo banco: ${moeda(sb.retiradas)}, ${moeda(sb.retiradas - limite)} acima do limite de ${moeda(limite)} (${moeda(cfg.prolaboreSemana)} por semana).` });
   if (sb && dre.retiradas - sb.retiradas >= 100) veredito.push({ tipo: "atencao", texto: `A DRE registra ${moeda(dre.retiradas)} de retiradas e o banco mostra ${moeda(sb.retiradas)}: ${moeda(dre.retiradas - sb.retiradas)} saíram por outro caminho (gaveta ou outra conta).` });
@@ -228,7 +234,7 @@ export function dccDoMes(p: {
       boletos: sb?.boletos ?? null, comprasPix: sb?.comprasPix ?? null, comprasNaoLancadas: sb?.comprasNaoLancadas ?? null, fornDinheiro, fornSangria,
       despesas: sb?.despesas ?? null, naoIdentificado: sb?.naoIdentificado ?? null, operacao, retiradas: sb?.retiradas ?? null, total,
     },
-    devia, banco, escapou, rastreio, dre,
+    devia, banco, escapou, naCielo, rastreio, dre,
     conversao: banco && dre.lucro > 0 && !ate ? banco.formou / dre.lucro : null,
     taxaEfetiva: taxas / baseTaxa,
     retiradas: { banco: sb?.retiradas ?? null, dre: dre.retiradas, limite },
