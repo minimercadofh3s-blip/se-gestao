@@ -154,7 +154,7 @@ export function habitualDoExtrato(lanc: { data: string; valor: number; grupo: st
   if (!l.length) return null;
   const tot = (gs: string[]) => -l.filter((x) => gs.includes(x.grupo)).reduce((a, x) => a + x.valor, 0) / semanas;
   return {
-    compras: r0(tot(["Compra de mercadoria"])), despesas: r0(tot(["Despesa da loja", "Impostos", "Tarifas e juros"])),
+    compras: r0(tot(["Compra de mercadoria", "Compra do Ceasa"])), despesas: r0(tot(["Despesa da loja", "Impostos", "Tarifas e juros"])),
     semId: r0(tot(["Não identificado"])), pessoal: r0(tot(["Pró-labore e gastos pessoais"])), semanas, dinheiro: r0(dinheiroSemana),
   };
 }

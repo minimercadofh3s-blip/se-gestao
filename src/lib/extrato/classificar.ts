@@ -5,7 +5,7 @@
 import { normal } from "../planilhas/lerCompras";
 
 export const ENTRADAS = ["Cartão débito (Cielo)", "Cartão crédito (Cielo)", "Vale-alimentação", "Pix das vendas", "Depósito de dinheiro", "Empréstimo recebido", "Aporte ou transferência", "Devolução", "Rendimento", "Outra entrada"] as const;
-export const SAIDAS = ["Boleto de fornecedor", "Compra de mercadoria", "Despesa da loja", "Folha e encargos", "Impostos", "Tarifas e juros", "Empréstimo", "Pró-labore e gastos pessoais", "Repasse (não é da loja)", "Não identificado"] as const;
+export const SAIDAS = ["Boleto de fornecedor", "Compra de mercadoria", "Compra do Ceasa", "Despesa da loja", "Folha e encargos", "Impostos", "Tarifas e juros", "Empréstimo", "Pró-labore e gastos pessoais", "Repasse (não é da loja)", "Não identificado"] as const;
 
 /** Nome guardado para a resposta: entradas levam "+" na frente, para o mesmo nome poder ter uma resposta de entrada e outra de saída
  * (ex.: o empréstimo que entra e a devolução que sai). */
@@ -68,6 +68,11 @@ function automatico(d: string, valor: number, cnpjLoja: string | null): Grupo | 
 }
 
 export type Aprendido = { nome: string; grupo: Grupo };
+
+/** Compra paga pelo banco (Pix ou pagamento avulso, não boleto): o site lança em Compras. */
+export const GRUPOS_COMPRA: readonly string[] = ["Compra de mercadoria", "Compra do Ceasa"];
+/** Dias de Ceasa da loja (0 = domingo): terça e sábado. */
+export const DIAS_CEASA = [2, 6];
 
 /**
  * Classifica um lançamento.

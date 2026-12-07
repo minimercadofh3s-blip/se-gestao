@@ -84,7 +84,7 @@ export function conciliacaoDoExtrato(r: ResumoExtrato): Conciliacao {
   const tot = (g: Grupo, lista: { grupo: Grupo; total: number }[]) => lista.find((x) => x.grupo === g)?.total ?? 0;
   const repasse = tot("Repasse (não é da loja)", r.saidas);
   const MAPA: Partial<Record<Grupo, string>> = {
-    "Boleto de fornecedor": "Boletos de fornecedores", "Compra de mercadoria": "Compra lançada em Compras (PIX)",
+    "Boleto de fornecedor": "Boletos de fornecedores", "Compra de mercadoria": "Compra lançada em Compras (PIX)", "Compra do Ceasa": "Ceasa · compra lançada em Compras (PIX)",
     "Despesa da loja": "Despesa da loja", "Folha e encargos": "Despesa da loja (folha)", "Impostos": "Despesa da loja (impostos)",
     "Tarifas e juros": "Despesa da loja (tarifas)", "Empréstimo": "Despesa da loja (empréstimo)",
     "Pró-labore e gastos pessoais": "Retirada pró-labore", "Não identificado": "Não identificado",

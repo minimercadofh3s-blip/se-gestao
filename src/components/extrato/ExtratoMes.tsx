@@ -5,6 +5,7 @@ import { brl } from "@/lib/formato";
 import { nomeMes } from "@/lib/datas";
 import type { ResumoExtrato } from "@/lib/extrato/resumo";
 import { Perguntas } from "./Perguntas";
+import { DIAS_CEASA } from "@/lib/extrato/classificar";
 import { TrocarGrupo } from "./TrocarGrupo";
 
 const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
@@ -23,6 +24,7 @@ const MOTIVO: Record<string, string> = {
   "Outra entrada": "Sem explicação · responda acima",
   "Boleto de fornecedor": "Boletos pagos pela conta",
   "Compra de mercadoria": "Compras pagas no Pix",
+  "Compra do Ceasa": "Ceasa pago no Pix (terça e sábado)",
   "Despesa da loja": "Contas, serviços, maquininha",
   "Folha e encargos": "Salários e adiantamentos",
   "Impostos": "DAS e guias",
@@ -45,6 +47,8 @@ export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; pod
   const perguntas = r.perguntas.map((p) => ({
     nome: p.nome, total: p.total, qtd: p.qtd, exemplo: p.lancamentos[0].descricao,
     datas: [...new Set(p.lancamentos.map((l) => dm(l.data)))].slice(0, 6),
+    // Pix para um nome novo numa terça ou sábado (dias de Ceasa): sugere Ceasa
+    ceasa: p.total < 0 && p.lancamentos.every((l) => l.valor < 0 && !/^BOLETO PAGO/i.test(l.descricao) && DIAS_CEASA.includes(new Date(l.data + "T12:00:00Z").getUTCDay())),
   }));
   const lista = (lado: "e" | "s") => (lado === "e" ? r.entradas : r.saidas);
   const tabela = (lado: "e" | "s", total: number) => (

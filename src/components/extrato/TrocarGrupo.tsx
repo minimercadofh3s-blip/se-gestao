@@ -16,7 +16,7 @@ export function TrocarGrupo({ descricao, grupo, entrada }: { descricao: string; 
         const g = e.target.value; const antes = valor; setValor(g); setMsg("");
         iniciar(async () => {
           const r = await responderNome(descricao, g);
-          if (!r.ok) { setValor(antes); setMsg(r.erro ?? "Não salvou."); } else setMsg("✓ salvo");
+          if (!r.ok) { setValor(antes); setMsg(r.erro ?? "Não salvou."); } else setMsg("✓ salvo" + (r.msg ? " · " + r.msg : ""));
         });
       }}>
         {opcoes.map((g) => <option key={g} value={g}>{g}</option>)}

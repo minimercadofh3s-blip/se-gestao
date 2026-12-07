@@ -57,7 +57,7 @@ export async function extratoDaLoja(loja: Loja, de: string, ate: string): Promis
       const k = livres.findIndex((b) => Math.abs(b.valor + l.valor) < 0.011 && l.data >= b.dia && l.data <= somarDias(b.dia, 3));
       if (k < 0) continue;
       const b = livres.splice(k, 1)[0];
-      const grupo: Grupo = b.categoria === "Mercadoria" ? "Compra de mercadoria" : /Pessoal|Encargos|Benefícios/.test(String(b.categoria)) ? "Folha e encargos" : b.categoria === "Impostos" ? "Impostos" : "Despesa da loja";
+      const grupo: Grupo = b.categoria === "Mercadoria" ? (/^CEASA\b/i.test(String(b.fornecedor)) ? "Compra do Ceasa" : "Compra de mercadoria") : /Pessoal|Encargos|Benefícios/.test(String(b.categoria)) ? "Folha e encargos" : b.categoria === "Impostos" ? "Impostos" : "Despesa da loja";
       Object.assign(l, { grupo, nome: String(b.fornecedor), origem: "auto" });
     }
   }
