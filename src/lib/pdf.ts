@@ -16,3 +16,14 @@ export async function linhasDoPdf(bytes: Uint8Array, primeiraPagina = 1): Promis
   }
   return { linhas: montarLinhas(itens), paginas: pdf.numPages };
 }
+
+/** Os pedaços de texto do PDF com a posição (x, y) de cada um, sem juntar em linhas. Usado para ler tabelas (DDA). */
+export async function itensDoPdf(bytes: Uint8Array): Promise<{ pagina: number; x: number; y: number; texto: string }[]> {
+  const pdf = await getDocumentProxy(bytes);
+  const itens: { pagina: number; x: number; y: number; texto: string }[] = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const conteudo = await (await pdf.getPage(p)).getTextContent();
+    for (const it of conteudo.items) if ("str" in it && it.str.trim()) itens.push({ pagina: p, x: it.transform[4], y: it.transform[5], texto: it.str.trim() });
+  }
+  return itens;
+}

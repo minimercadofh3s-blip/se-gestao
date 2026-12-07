@@ -1,0 +1,123 @@
+// DDA do Itaú: lê o PDF "Boletos Recebidos (DDA)" e concilia com os boletos lançados no site.
+// Funções puras (sem banco), para poder testar com o PDF de exemplo.
+import { categoriaProvavel } from "@/lib/whatsapp/entender";
+
+export type ItemPdf = { pagina: number; x: number; y: number; texto: string };
+export type TituloDda = {
+  beneficiario: string; cnpj: string; vencimento: string; documento: string; valor: number;
+  codigo: string; tipo: string; banco: string;
+  /** "Boleto proposta": só vira dívida se a loja aceitar (muito usado em cobrança indevida). */
+  proposta: boolean;
+};
+export type LeituraDda = { titulos: TituloDda[]; emitidoEm: string; qtdInformada: number | null };
+
+const COLUNAS: [string, RegExp][] = [
+  ["codigo", /^cod/i], ["pagador", /^pagador/i], ["beneficiario", /^benefici/i], ["cnpj", /^cpf/i], ["venc", /^venc/i],
+  ["doc", /^n[ºo°]/i], ["ateVenc", /^at[ée]/i], ["aPagar", /^a pagar/i], ["tipo", /^tipo/i], ["banco", /^banco/i], ["obs", /^observa/i],
+];
+const RE_DOC = /^(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})$/;
+const valorBR = (s: string) => { const m = s.replace(/\s/g, "").match(/(\d{1,3}(?:\.\d{3})*,\d{2})/); return m ? Number(m[1].replace(/\./g, "").replace(",", ".")) : NaN; };
+const dataISO = (s: string) => { const m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
+
+/** Lê a tabela do PDF. Cada boleto tem uma linha com o CNPJ; os outros pedaços vão para o boleto mais perto. */
+export function lerDda(itens: ItemPdf[]): LeituraDda {
+  const emitido = itens.find((i) => /^Emitido em/i.test(i.texto))?.texto ?? "";
+  const em = emitido.match(/(\d{2}\/\d{2}\/\d{4}) às (\d{2}:\d{2})/);
+  const qtd = emitido.match(/(\d+)\s*boleto/i);
+  const titulos: TituloDda[] = [];
+  let cols: { nome: string; x: number }[] = [];
+  for (const pag of [...new Set(itens.map((i) => i.pagina))].sort((a, b) => a - b)) {
+    const daPag = itens.filter((i) => i.pagina === pag);
+    const cab = daPag.find((i) => /^benefici[áa]rio$/i.test(i.texto));
+    let topo = Infinity;
+    if (cab) {
+      const linha = daPag.filter((i) => Math.abs(i.y - cab.y) < 3);
+      const novas = linha.map((i) => ({ nome: COLUNAS.find(([, re]) => re.test(i.texto))?.[0] ?? "", x: i.x })).filter((c) => c.nome);
+      if (novas.length >= 5) cols = novas.sort((a, b) => a.x - b.x);
+      topo = cab.y - 3;
+    }
+    if (!cols.length) continue;
+    const coluna = (x: number) => [...cols].reverse().find((c) => x + 4 >= c.x)?.nome ?? "";
+    const corpo = daPag.filter((i) => i.y < topo).map((i) => ({ ...i, col: coluna(i.x) }))
+      // rodapé e textos soltos à esquerda (fora das colunas) não entram
+      .filter((i) => i.col && !(i.col === "codigo" && !/^\d{10,}$/.test(i.texto.replace(/\s/g, ""))));
+    const ancoras = corpo.filter((i) => i.col === "cnpj" && RE_DOC.test(i.texto));
+    const grupos = ancoras.map(() => [] as typeof corpo);
+    for (const i of corpo) {
+      let k = -1, d = Infinity;
+      ancoras.forEach((a, j) => { const dd = Math.abs(a.y - i.y); if (dd < d) { d = dd; k = j; } });
+      if (k >= 0 && d < 40) grupos[k].push(i);
+    }
+    grupos.forEach((g, j) => {
+      const de = (c: string) => g.filter((i) => i.col === c).sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.texto);
+      const valor = valorBR(de("aPagar").join(" ")) || valorBR(de("ateVenc").join(" "));
+      const vencimento = dataISO(de("venc").join(" "));
+      if (!(valor > 0) || !vencimento) return;
+      const tipo = de("tipo").join(" ").replace(/\s+/g, " ");
+      titulos.push({
+        beneficiario: de("beneficiario").join(" ").replace(/\s+/g, " ").trim(),
+        cnpj: ancoras[j].texto, vencimento, valor,
+        documento: de("doc").join("").replace(/\s/g, "").replace(/^0+$/, ""),
+        codigo: de("codigo").join("").replace(/\D/g, ""), tipo, banco: de("banco").join(""),
+        proposta: /proposta/i.test(tipo),
+      });
+    });
+  }
+  return { titulos, emitidoEm: em ? `${dataISO(em[1])} ${em[2]}` : "", qtdInformada: qtd ? Number(qtd[1]) : null };
+}
+
+// ─────────────── Conciliação ───────────────
+export type BoletoSite = { id: string; fornecedor: string; documento: string; valor: number; vencimento: string; pago: boolean; forma: string; dda: boolean };
+export type Par = { t: TituloDda; b: BoletoSite; motivo: string };
+export type Conciliacao = { conciliados: Par[]; conferir: Par[]; semLancamento: TituloDda[]; foraDoDda: BoletoSite[]; de: string; ate: string };
+
+const sem = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+const VAZIAS = new Set(["LTDA", "ME", "EPP", "SA", "S/A", "EIRELI", "COM", "COMERCIO", "COMERCIAL", "COML", "IND", "INDUSTRIA", "DE", "DO", "DA", "DOS", "DAS", "E", "BRASIL", "DISTRIBUICAO", "DISTRIBUIDORA", "IMP", "EXP", "PRODUTOS", "ALIMENTOS", "SERVICOS"]);
+const palavras = (s: string) => new Set(sem(s).split(/[^A-Z0-9]+/).filter((p) => p.length >= 3 && !VAZIAS.has(p)));
+const diasEntre = (a: string, b: string) => Math.abs(Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 864e5;
+
+function comparar(t: TituloDda, b: BoletoSite) {
+  const nums = (b.documento.match(/\d{4,}/g) ?? []);
+  const doc = !!t.documento && nums.some((n) => t.documento.includes(n.replace(/^0+/, "")));
+  const pb = palavras(b.fornecedor), pt = palavras(t.beneficiario);
+  const nome = [...pb].some((p) => pt.has(p) || [...pt].some((q) => q.length >= 4 && (q.startsWith(p) || p.startsWith(q))));
+  const dias = diasEntre(t.vencimento, b.vencimento);
+  return { doc, nome, dias };
+}
+
+/** Casa cada boleto do DDA com um boleto do site: mesmo valor e (mesmo documento, ou mesmo nome, ou vencimento até 3 dias). */
+export function conciliarDda(titulos: TituloDda[], boletos: BoletoSite[]): Conciliacao {
+  const usados = new Set<string>();
+  const conciliados: Par[] = [], conferir: Par[] = [], semLancamento: TituloDda[] = [];
+  for (const t of [...titulos].sort((a, b) => b.valor - a.valor)) {
+    const cands = boletos.filter((b) => !usados.has(b.id) && Math.abs(b.valor - t.valor) < 0.01)
+      .map((b) => ({ b, ...comparar(t, b) }))
+      .map((c) => ({ ...c, pontos: (c.doc ? 4 : 0) + (c.nome ? 2 : 0) + (c.dias <= 3 ? 2 : c.dias <= 10 ? 1 : 0) }))
+      .sort((a, b) => b.pontos - a.pontos || a.dias - b.dias);
+    const c = cands[0];
+    if (c && (c.doc || (c.nome && c.dias <= 10) || (c.dias <= 3 && cands.filter((x) => x.dias <= 3).length === 1 && c.nome))) {
+      usados.add(c.b.id);
+      conciliados.push({ t, b: c.b, motivo: c.doc ? "mesmo valor e número do documento" : c.dias <= 3 ? "mesmo valor, fornecedor e vencimento" : "mesmo valor e fornecedor, vencimento diferente" });
+    } else if (c && c.dias <= 40) {
+      usados.add(c.b.id);
+      conferir.push({ t, b: c.b, motivo: c.nome ? "mesmo valor e fornecedor, vencimento distante" : "mesmo valor, mas o nome do fornecedor é diferente" });
+    } else semLancamento.push(t);
+  }
+  const datas = titulos.map((t) => t.vencimento).sort();
+  const de = datas[0] ?? "", ate = datas[datas.length - 1] ?? "";
+  const foraDoDda = boletos.filter((b) => !usados.has(b.id) && !b.pago && b.forma === "Boleto" && b.vencimento >= de && b.vencimento <= ate)
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento) || b.valor - a.valor);
+  return { conciliados, conferir, semLancamento, foraDoDda, de, ate };
+}
+
+/** Categoria sugerida para lançar um boleto do DDA que não estava no site. */
+export function categoriaDoDda(t: TituloDda): { categoria: string; conta: string } {
+  const n = sem(t.beneficiario);
+  if (/ALARME|SEGURANCA|MONITORAMENTO|CAMERA/.test(n)) return { categoria: "Serviços e sistemas", conta: "Monitoramento / alarme / câmeras" };
+  if (/SOFTWARE|SISTEMA|TECNOLOGIA|INFORMATICA/.test(n)) return { categoria: "Serviços e sistemas", conta: "" };
+  if (/CONSULTORIA|ASSESSORIA/.test(n)) return { categoria: "Serviços e sistemas", conta: "" };
+  if (/DEDETIZ/.test(n)) return { categoria: "Serviços e sistemas", conta: "Dedetização" };
+  const c = categoriaProvavel(t.beneficiario, "");
+  if (c.categoria !== "Outras despesas") return c;
+  return /duplicata mercantil/i.test(t.tipo) && !t.proposta ? { categoria: "Mercadoria", conta: "" } : c;
+}

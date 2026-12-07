@@ -4,10 +4,12 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
-import { hojeISO } from "@/lib/datas";
+import { hojeISO, somarDias } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
 import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
+import { itensDoPdf } from "@/lib/pdf";
+import { conciliarDda, lerDda, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
 
 export type Resultado = { ok: boolean; erro?: string; aviso?: string };
 
@@ -127,6 +129,65 @@ export async function marcarDda(ids: string[], achado: boolean): Promise<Resulta
   if (!data?.length) return { ok: false, erro: "Nenhum boleto encontrado." };
   revalidatePath("/boletos");
   return { ok: true, feitos: data.length };
+}
+
+export type ResultadoDda = Resultado & { leitura?: { emitidoEm: string; qtd: number; total: number }; c?: Conciliacao; marcados?: number };
+
+/** Lê o PDF "Boletos Recebidos (DDA)" do Itaú, concilia com os boletos do site e marca "Consta no DDA" nos que bateram. */
+export async function importarDda(_antes: ResultadoDda | null, form: FormData): Promise<ResultadoDda> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const arq = form.get("pdf");
+  if (!(arq instanceof File) || !arq.size) return { ok: false, erro: "Escolha o PDF do DDA." };
+  if (arq.size > 5 * 1024 * 1024) return { ok: false, erro: "O PDF passa de 5 MB." };
+  let leitura;
+  try { leitura = lerDda(await itensDoPdf(new Uint8Array(await arq.arrayBuffer()))); }
+  catch { return { ok: false, erro: "Não foi possível abrir este arquivo. Confira se é o PDF gerado pelo app do Itaú." }; }
+  if (!leitura.titulos.length) return { ok: false, erro: "Não encontrei boletos neste PDF. Use a consulta \"Boletos Recebidos (DDA)\" do Itaú, salva em PDF." };
+  const datas = leitura.titulos.map((t) => t.vencimento).sort();
+  const supabase = await supabaseServidor();
+  const consulta = (col: string) => supabase.from("boletos").select(col).eq("loja_id", sessao.loja!.id)
+    .gte("vencimento", somarDias(datas[0], -40)).lte("vencimento", somarDias(datas[datas.length - 1], 40));
+  const COL = "id, fornecedor, documento, valor, vencimento, pago, forma";
+  let { data, error } = await consulta(COL + ", dda_em");
+  const semColuna = !!error && /dda_em/.test(error.message);
+  if (semColuna) ({ data, error } = await consulta(COL));
+  if (error) return { ok: false, erro: "Não foi possível ler os boletos: " + error.message };
+  type L = { id: string; fornecedor: string; documento: string | null; valor: number; vencimento: string; pago: boolean; forma: string; dda_em?: string | null };
+  const boletos: BoletoSite[] = ((data ?? []) as unknown as L[]).map((b) => ({ id: b.id, fornecedor: b.fornecedor, documento: b.documento ?? "", valor: Number(b.valor), vencimento: b.vencimento, pago: b.pago, forma: b.forma, dda: !!b.dda_em }));
+  const c = conciliarDda(leitura.titulos, boletos);
+  const marcar = c.conciliados.filter((p) => !p.b.dda).map((p) => p.b.id);
+  let aviso: string | undefined;
+  if (marcar.length) {
+    if (semColuna) aviso = "falta rodar a etapa 18 do banco de dados no Supabase para guardar a conciliação";
+    else {
+      const { error: e2 } = await supabase.from("boletos").update({ dda_em: hojeISO() }).in("id", marcar).eq("loja_id", sessao.loja.id);
+      if (e2) aviso = "a conciliação não foi guardada: " + e2.message;
+    }
+  }
+  revalidatePath("/boletos");
+  return { ok: true, aviso, c, marcados: aviso ? 0 : marcar.length, leitura: { emitidoEm: leitura.emitidoEm, qtd: leitura.titulos.length, total: leitura.titulos.reduce((s, t) => s + t.valor, 0) } };
+}
+
+/** Lança no site um boleto que estava no DDA e não tinha sido lançado (já fica como "Consta no DDA"). */
+export async function lancarDoDda(t: TituloDda, categoria: string, conta: string): Promise<Resultado> {
+  if (!t || typeof t.beneficiario !== "string" || !(Number(t.valor) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.vencimento))) return { ok: false, erro: "Boleto do DDA inválido." };
+  const f = new FormData();
+  f.set("fornecedor", t.beneficiario.slice(0, 120));
+  f.set("documento", String(t.documento ?? "").slice(0, 60));
+  f.set("vencimento", t.vencimento);
+  f.set("valor", Number(t.valor).toFixed(2).replace(".", ","));
+  f.set("forma", "Boleto");
+  f.set("categoria", categoria);
+  f.set("conta", conta);
+  f.set("observacao", ["Lançado pelo DDA", "CNPJ " + String(t.cnpj ?? ""), t.proposta ? "boleto de proposta" : ""].filter(Boolean).join(" · "));
+  const r = await lancarBoleto(null, f);
+  if (!r.ok) return r;
+  const sessao = await lojaAtual();
+  const supabase = await supabaseServidor();
+  await supabase.from("boletos").update({ dda_em: hojeISO() }).eq("loja_id", sessao!.loja!.id).eq("fornecedor", t.beneficiario.slice(0, 120))
+    .eq("valor", Number(t.valor)).eq("vencimento", t.vencimento).is("dda_em", null);
+  return r;
 }
 
 // ───────────────────────── Categoria ─────────────────────────

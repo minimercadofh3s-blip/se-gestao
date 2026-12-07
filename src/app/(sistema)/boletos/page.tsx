@@ -1,6 +1,7 @@
 // Boletos: contas a pagar do mês, lidas do banco de dados da loja.
 import { redirect } from "next/navigation";
 import { ListaBoletos } from "@/components/ListaBoletos";
+import { ImportarDda } from "@/components/ImportarDda";
 import { NovoBoleto } from "@/components/NovoBoleto";
 import { Kpi, Pill, Titulo } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
@@ -58,6 +59,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
             <small>São gastos que não estavam programados. Se esse valor aparece todo mês, vale guardar uma reserva para imprevistos.</small>
           </div>
         )}
+        <ImportarDda />
         <ListaBoletos key={buscaUrl} boletos={boletos} hoje={hoje} em7dias={em7} buscaInicial={buscaUrl} />
         {ligadas.length > 0 && <PlanilhasCompras ligadas={compras} mesesParaLigar={mesesParaLigar} />}
       </div>
