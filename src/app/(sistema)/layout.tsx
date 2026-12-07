@@ -5,7 +5,6 @@ import { NavModulos } from "@/components/Navegacao";
 import { AssistFH } from "@/components/AssistFH";
 import { MenuUsuario } from "@/components/MenuUsuario";
 import { BotaoAtualizar } from "@/components/BotaoAtualizar";
-import { BuscaAutomatica } from "@/components/BuscaReceita";
 import { BuscaGeral } from "@/components/BuscaGeral";
 import { BarraInferior } from "@/components/BarraInferior";
 import { lojaAtual, resumoDoDia } from "@/lib/dados";
@@ -43,7 +42,6 @@ export default async function SistemaLayout({ children }: { children: React.Reac
           <NavModulos pendencias={pendencias} />
           <main>{children}</main>
           <AssistFH apelido={await apelidoAtual()} />
-          <BuscaAutomatica />
           <BarraInferior pendencias={pendencias} />
         </>
       ) : (

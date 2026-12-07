@@ -1,4 +1,4 @@
-// Busca as NF-e novas na Receita. Chamado sozinho quando alguém usa o sistema (no máximo 1 vez por hora) e pelo botão.
+// Busca as NF-e novas na Receita. Chamado só pelo botão "Buscar notas agora".
 // Roda em São Paulo (gru1): os serviços da Receita podem recusar acesso de fora do Brasil.
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";

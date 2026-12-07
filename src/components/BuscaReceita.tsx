@@ -1,12 +1,11 @@
 "use client";
-// Busca das NF-e na Receita: sozinha (quando alguém usa o sistema, no máximo a cada 15 minutos por aparelho)
-// e pelo botão "Buscar agora". A Receita só responde de hora em hora quando não há nada novo.
-import { useActionState, useEffect, useState, useTransition } from "react";
+// Busca das NF-e na Receita: só quando alguém aperta "Buscar notas agora" (o dono pediu assim:
+// a busca sozinha atrapalhava puxar as notas no sistema de caixa). A Receita só responde de hora em hora quando não há nada novo.
+import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { enviarCertificado, removerCertificado, type Resposta } from "@/app/(sistema)/compras/notas/certificado";
 
 type Resultado = { ok: boolean; texto: string; novas: number; proxima?: string; mais?: boolean };
-const CHAVE = "se-busca-receita";
 
 async function buscarUmaVez(): Promise<Resultado> {
   try {
@@ -30,19 +29,6 @@ async function buscar(aviso?: (texto: string) => void, vezes = 15): Promise<Resu
   return r;
 }
 
-/** Fica no layout: busca sozinha em segundo plano e atualiza a tela se chegaram notas novas. */
-export function BuscaAutomatica() {
-  const router = useRouter();
-  useEffect(() => {
-    const ultima = Number(sessionStorage.getItem(CHAVE) ?? 0);
-    if (Date.now() - ultima < 15 * 60_000) return;
-    sessionStorage.setItem(CHAVE, String(Date.now()));
-    const t = setTimeout(() => { buscar(undefined, 5).then((r) => { if (r.novas) router.refresh(); }); }, 3000);
-    return () => clearTimeout(t);
-  }, [router]);
-  return null;
-}
-
 export type CertTela = {
   temTabela: boolean; gestor: boolean;
   cert: { cnpj: string; titular: string; validoAte: string; dias: number } | null;
@@ -64,14 +50,14 @@ export function CartaoReceita({ d }: { d: CertTela }) {
   const dias = d.cert?.dias ?? 0;
 
   if (!d.temTabela) return (
-    <div className="card c12"><div className="cb"><b>Busca automática na Receita</b>
+    <div className="card c12"><div className="cb"><b>Busca de notas na Receita</b>
       <p className="sub2" style={{ margin: "6px 0 0" }}>Falta criar a busca na Receita no Supabase (etapa 12).</p></div></div>
   );
 
   return (
     <div className="card c12">
       <div className="ch" style={{ flexWrap: "wrap", gap: 8 }}>
-        <h2>Busca automática na Receita</h2>
+        <h2>Busca de notas na Receita</h2>
         {d.cert && <span className={"pill " + (dias < 0 ? "p-bad" : dias <= 30 ? "p-warn" : "p-ok")}>{dias < 0 ? "Certificado vencido" : `Certificado válido até ${br(d.cert.validoAte)}`}</span>}
       </div>
       <div className="cb" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -80,7 +66,7 @@ export function CartaoReceita({ d }: { d: CertTela }) {
             <div className="sub2" style={{ lineHeight: 1.6 }}>
               <b style={{ color: "var(--ink)" }}>{d.cert.titular}</b> · CNPJ {cnpjTxt(d.cert.cnpj)}<br />
               Última busca: {dataHora(d.ultima)}{d.status ? ` · ${d.status}` : ""}<br />
-              Próxima busca liberada: {dataHora(d.proxima)}
+              A Receita libera nova busca a partir de: {dataHora(d.proxima)}
               {dias >= 0 && dias <= 30 && <><br /><b style={{ color: "var(--bad)" }}>O certificado vence em {dias} dia{dias === 1 ? "" : "s"}: renove e envie o novo.</b></>}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -88,12 +74,12 @@ export function CartaoReceita({ d }: { d: CertTela }) {
                 {rodando ? "Buscando na Receita…" : "Buscar notas agora"}
               </button>
               {d.gestor && <button className="btn-sec" onClick={() => setTrocar(!trocar)}>Trocar certificado</button>}
-              {d.gestor && <button className="btn-sec" disabled={rodando} onClick={() => { if (confirm("Remover o certificado do site? A busca automática para.")) iniciar(async () => { setMsg(await removerCertificado()); router.refresh(); }); }}>Remover</button>}
+              {d.gestor && <button className="btn-sec" disabled={rodando} onClick={() => { if (confirm("Remover o certificado do site? O botão de buscar notas para de funcionar.")) iniciar(async () => { setMsg(await removerCertificado()); router.refresh(); }); }}>Remover</button>}
             </div>
             <Msg r={msg} />
           </>
         ) : (
-          <p className="sub2" style={{ margin: 0 }}>Envie o certificado digital A1 da loja (arquivo .pfx) e o site passa a buscar sozinho, na Receita, todas as notas emitidas contra o CNPJ.</p>
+          <p className="sub2" style={{ margin: 0 }}>Envie o certificado digital A1 da loja (arquivo .pfx) e, quando você apertar "Buscar notas agora", o site traz da Receita as notas emitidas contra o CNPJ.</p>
         )}
         {d.gestor && (!d.cert || trocar) && (
           <form action={enviar} style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 460 }}>

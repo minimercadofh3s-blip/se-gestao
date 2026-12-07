@@ -115,7 +115,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
           • Se a nota foi lançada por foto ou direto na planilha, o aviso some na próxima leitura das planilhas.<br />
           • <b>Não recebi</b>: a nota foi emitida contra a loja mas a mercadoria não veio. Confira com o fornecedor.<br />
           • Na primeira nota de cada fornecedor, salve o nome que você usa na planilha: o site lembra pelo CNPJ.<br />
-          • Aqui é gestão: a entrada no estoque continua no sistema de caixa. Com o certificado digital, as notas chegam sozinhas da Receita (de hora em hora). Para liberar o XML completo, o site registra a “ciência da operação”: isso só avisa que a loja viu a nota, não confirma nem recusa a compra.
+          • Aqui é gestão: a entrada no estoque continua no sistema de caixa. Com o certificado digital, as notas vêm da Receita quando você aperta <b>Buscar notas agora</b>: o site não busca sozinho, para não atrapalhar o sistema de caixa. Para liberar o XML completo, o site registra a “ciência da operação”: isso só avisa que a loja viu a nota, não confirma nem recusa a compra.
         </div>
       </div>
     </div>
