@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_CHAVE, supabaseConfigurado } from "@/lib/supabase/config";
 
-const PUBLICAS = ["/entrar", "/auth/"];
+// /api/whatsapp: a Meta chama sem login (a própria rota confere a assinatura da Meta e o número autorizado).
+const PUBLICAS = ["/entrar", "/auth/", "/api/whatsapp"];
 
 export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;

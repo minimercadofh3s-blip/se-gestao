@@ -9,11 +9,14 @@ import { ehNaoPrevisto } from "./categorias";
 import type { Fechamento } from "./fluxo";
 import { nomeDo } from "./extrato/classificar";
 import { casarComExtrato, type Casamento } from "./jurosAtraso";
+import { robo } from "./contextoRobo";
 
 export type Loja = { id: string; nome: string; razao_social: string | null; cnpj: string | null; papel: string };
 
 /** Loja do usuário logado (a primeira, por enquanto) ou null se o acesso ainda não foi liberado. */
 export async function lojaAtual(): Promise<{ email: string; loja: Loja | null } | null> {
+  const r = robo.getStore(); // SE Gestão no WhatsApp: a loja configurada
+  if (r) return { email: r.email, loja: r.loja };
   const supabase = await supabaseServidor();
   const { data: auth } = await supabase.auth.getClaims();
   const claims = auth?.claims;
