@@ -75,6 +75,32 @@ export async function marcarPago(id: string, pago: boolean): Promise<Resultado> 
   return { ok: true, aviso: aviso || undefined };
 }
 
+/** Marca (ou desmarca) vários boletos de uma vez — a seleção por caixinha da lista. */
+export async function marcarPagoVarios(ids: string[], pago: boolean): Promise<Resultado & { feitos?: number }> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const lista = [...new Set(ids.filter((x) => typeof x === "string" && x))].slice(0, 500);
+  if (!lista.length) return { ok: false, erro: "Selecione pelo menos um boleto." };
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase
+    .from("boletos")
+    .update({ pago, pago_em: pago ? hojeISO() : null })
+    .in("id", lista)
+    .eq("loja_id", sessao.loja.id)
+    .select("fornecedor, documento, valor, vencimento");
+  if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
+  if (!data?.length) return { ok: false, erro: "Nenhum boleto encontrado." };
+  // A planilha de Compras (PAGO? da BASE DE NOTAS) acompanha, um por um, como no botão de cada boleto
+  const avisos = new Set<string>();
+  for (const b of data) {
+    const a = await marcarPagoNaPlanilha(sessao.loja.id, { fornecedor: String(b.fornecedor), documento: b.documento ? String(b.documento) : null, valor: Number(b.valor), vencimento: String(b.vencimento) }, pago);
+    if (a) avisos.add(a);
+  }
+  revalidatePath("/boletos");
+  revalidatePath("/");
+  return { ok: true, feitos: data.length, aviso: [...avisos].join("; ") || undefined };
+}
+
 // ───────────────────────── Categoria ─────────────────────────
 /** Muda a categoria/conta/mês de consumo de um boleto que já existe (ex.: a Enel que veio da planilha). */
 export async function classificarBoleto(id: string, categoria: string, conta: string, competencia: string): Promise<Resultado> {

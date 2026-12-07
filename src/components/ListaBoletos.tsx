@@ -1,7 +1,7 @@
 "use client";
 // Lista de boletos com filtros (em aberto, vence hoje, 7 dias, atrasados, pagos) e busca.
 import { Fragment, useState, useTransition } from "react";
-import { marcarPago } from "@/app/(sistema)/boletos/acoes";
+import { marcarPago, marcarPagoVarios } from "@/app/(sistema)/boletos/acoes";
 import { brl, soma } from "@/lib/formato";
 import { ddmm } from "@/lib/datas";
 import type { Boleto } from "@/lib/dados";
@@ -22,6 +22,9 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
   const [categoria, setCategoria] = useState("");
   const [aberto, setAberto] = useState<string | null>(null);
   const [dias, setDias] = useState<string[]>([]); // dias marcados para somar
+  const [sel, setSel] = useState<string[]>([]); // boletos marcados na caixinha
+  const [okMsg, setOkMsg] = useState("");
+  const marcarSel = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
   const marcarDia = (d: string) => setDias((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort()));
   const categorias = [...new Set(boletos.map((b) => b.categoria))].sort((a, b) => (a === MERCADORIA ? -1 : b === MERCADORIA ? 1 : a.localeCompare(b)));
   const alternar = (b: Boleto) => {
@@ -49,6 +52,27 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
   const listaDias = [...porDia.keys()].sort();
   const marcados = dias.filter((d) => porDia.has(d));
   if (marcados.length) l = l.filter((b) => marcados.includes(b.pagarEm));
+  // Seleção por caixinha: vale para o que está na tela (filtro, categoria, busca e dias)
+  const visiveis = new Set(l.map((b) => b.id));
+  const selVis = l.filter((b) => sel.includes(b.id));
+  const todosSel = l.length > 0 && selVis.length === l.length;
+  const algunsSel = selVis.length > 0 && !todosSel;
+  const marcarTodos = () => setSel(todosSel ? sel.filter((id) => !visiveis.has(id)) : [...new Set([...sel, ...l.map((b) => b.id)])]);
+  const qtdSelPagos = selVis.filter((b) => b.pago && !b.baixaExtrato).length;
+  const emLote = (pago: boolean) => {
+    const ids = selVis.map((b) => b.id);
+    setEmUso("lote"); setErro(""); setOkMsg("");
+    iniciar(async () => {
+      const r = await marcarPagoVarios(ids, pago);
+      if (!r.ok) setErro(r.erro ?? "Não foi possível salvar.");
+      else {
+        setOkMsg((r.feitos ?? ids.length) + ((r.feitos ?? ids.length) > 1 ? " boletos marcados como " : " boleto marcado como ") + (pago ? "pago." : "não pago."));
+        if (r.aviso) setErro("Salvo no site, mas a " + r.aviso);
+        setSel([]);
+      }
+      setEmUso(null);
+    });
+  };
   const somaMarcados = marcados.reduce((s, d) => s + (porDia.get(d)?.valor ?? 0), 0);
   const qtdMarcados = marcados.reduce((s, d) => s + (porDia.get(d)?.qtd ?? 0), 0);
 
@@ -68,6 +92,7 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
         )}
         <input className="search" placeholder="Buscar fornecedor, nota ou conta" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
         {erro && <span className="entrada-msg erro">{erro}</span>}
+        {okMsg && <span className="entrada-msg ok">{okMsg}</span>}
       </div>
       {listaDias.length > 1 && (
         <div className="bol-dias">
@@ -96,8 +121,14 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
           )}
         </div>
       )}
+      <div className="bol-todos">
+        <button type="button" className="btn-sec" onClick={marcarTodos} disabled={!l.length}>
+          {todosSel ? "Desmarcar todos" : "Selecionar todos (" + l.length + ")"}
+        </button>
+        <small>Ou marque a caixinha de cada boleto. Vale para a lista que está na tela: troque o filtro (Todos, Pagos, Em aberto…) para escolher.</small>
+      </div>
       <div className="scroll"><table>
-        <thead><tr><th>Pagar em</th><th>Fornecedor / documento</th><th className="hide-s">Forma</th><th className="hide-s">Status</th><th className="n">Valor</th></tr></thead>
+        <thead><tr><th><label className="bol-chk" title={todosSel ? "Desmarcar todos" : "Selecionar todos da lista"}><input type="checkbox" checked={todosSel} ref={(el) => { if (el) el.indeterminate = algunsSel; }} onChange={marcarTodos} disabled={!l.length} aria-label="Selecionar todos os boletos da lista" /><span>Pagar em</span></label></th><th>Fornecedor / documento</th><th className="hide-s">Forma</th><th className="hide-s">Status</th><th className="n">Valor</th></tr></thead>
         <tbody>
           {l.length ? l.map((b, i) => {
             const novoDia = listaDias.length > 1 && (i === 0 || l[i - 1].pagarEm !== b.pagarEm);
@@ -109,8 +140,8 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
               {novoDia && td && (
                 <tr className="bol-sub"><td colSpan={2}>{diaSem(b.pagarEm)} {ddmm(b.pagarEm)} · {td.qtd} {td.qtd > 1 ? "boletos" : "boleto"}</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(td.valor)}</td></tr>
               )}
-              <tr className={aberto === b.id ? "bol-aberto" : ""}>
-                <td><b>{ddmm(b.pagarEm)}</b></td>
+              <tr className={(aberto === b.id ? "bol-aberto" : "") + (sel.includes(b.id) ? " bol-sel" : "")}>
+                <td><label className="bol-chk"><input type="checkbox" checked={sel.includes(b.id)} onChange={() => marcarSel(b.id)} aria-label={"Selecionar " + b.fornecedor + " " + brl(b.valor)} /><b>{ddmm(b.pagarEm)}</b></label></td>
                 <td>
                   <b>{b.fornecedor}</b>
                   {cat && <span className="s bol-cat">{cat}</span>}
@@ -136,6 +167,19 @@ export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; ho
         </tbody>
         <tfoot><tr><td colSpan={2}>{l.length} boletos{marcados.length ? " nos dias marcados" : ""}</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(soma(l.map((b) => b.valor)))}</td></tr></tfoot>
       </table></div>
+      {selVis.length > 0 && (
+        <div className="bol-lote" role="region" aria-label="Boletos selecionados">
+          <div className="bol-lote-info">
+            <b>{brl(soma(selVis.map((b) => b.valor)))}</b>
+            <small>{selVis.length} {selVis.length > 1 ? "boletos selecionados" : "boleto selecionado"}{qtdSelPagos ? " · " + qtdSelPagos + " já pago" + (qtdSelPagos > 1 ? "s" : "") : ""}</small>
+          </div>
+          <div className="bol-lote-btns">
+            <button type="button" className="btn" disabled={salvando && emUso === "lote"} onClick={() => emLote(true)}>{salvando && emUso === "lote" ? "Salvando…" : "Marcar como pago"}</button>
+            <button type="button" className="btn-sec" disabled={salvando && emUso === "lote"} onClick={() => emLote(false)}>Marcar como não pago</button>
+            <button type="button" className="bol-lote-x" onClick={() => setSel([])} aria-label="Limpar seleção">Limpar</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

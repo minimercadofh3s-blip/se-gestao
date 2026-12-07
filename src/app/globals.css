@@ -799,3 +799,18 @@ table.hf-t tr.rt-hoje th,table.hf-t tr.rt-hoje td{background:var(--brandSoft)}
 .cfg-op i{width:16px;height:16px;border-radius:50%;display:inline-block}
 .cfg-g+.cfg-g{margin-top:18px}.cfg-l{font-size:13px;font-weight:600;color:var(--ink2);margin:0 0 8px}
 .manual h2{font-size:17px;margin:0 0 6px}.manual p{margin:0 0 10px;line-height:1.5;font-size:14px}.manual ol,.manual ul{margin:0 0 10px;padding-left:22px;line-height:1.5;font-size:14px}.manual li{margin-bottom:6px}.manual li ul{margin:4px 0 0}
+/* Boletos: seleção por caixinha e ações em lote */
+.bol-todos{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 20px 12px}
+.bol-todos .btn-sec{min-height:38px;padding:7px 14px;font-size:13.5px}
+.bol-todos small{font-size:12px;color:var(--mute);flex:1;min-width:200px}
+.bol-chk{display:inline-flex;white-space:nowrap;align-items:center;gap:8px;cursor:pointer}
+.bol-chk input{width:20px;height:20px;accent-color:var(--brand);cursor:pointer;flex:none;margin:0}
+tr.bol-sel td{background:var(--brandSoft)}
+.bol-lote{position:sticky;bottom:80px;margin:12px 14px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card);border:1.5px solid var(--brand);border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:5}
+.bol-lote-info{display:flex;flex-direction:column}
+.bol-lote-info b{font-size:20px;color:var(--brand2);font-variant-numeric:tabular-nums}
+.bol-lote-info small{font-size:12px;color:var(--mute)}
+.bol-lote-btns{display:flex;gap:8px;flex-wrap:wrap}
+.bol-lote-btns .btn,.bol-lote-btns .btn-sec{min-height:40px;padding:8px 14px;font-size:13.5px}
+.bol-lote-x{border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:13px;padding:8px}
+@media (max-width:640px){.bol-lote{margin:10px 8px}.bol-lote-btns{width:100%}.bol-lote-btns .btn,.bol-lote-btns .btn-sec{flex:1}}
