@@ -27,7 +27,7 @@ export default async function Dre() {
       <DreQuadros dre={dre} />
 
       <details className="card c12 dq-tabela">
-        <summary>Ver a DRE completa em tabela <span className="sub2">· Regime de competência</span></summary>
+        <summary>Ver todos os meses e o acumulado do ano</summary>
         <div className="scroll"><table>
           <thead><tr><th>Conta</th>{dre.meses.map((m, k) => <Fragment key={m}><th className="n">{m}</th><th className="n hide-s">AV %</th>{k > 0 && <th className="n hide-m">AH %</th>}</Fragment>)}<th className="n hide-s">Acumulado</th></tr></thead>
           <tbody>

@@ -1,179 +1,131 @@
 "use client";
-// DRE em quadros: o mês num cartão, "de cada R$ 100 vendidos" num quadrado de 100 quadradinhos,
-// um quadro por grupo da DRE (toque para abrir o detalhe) e a cascata da venda ao lucro.
-import { useState } from "react";
-import { brl, pc } from "@/lib/formato";
+// DRE no padrão dos relatórios de resultado das grandes redes: destaques do mês (4 quadros) e a demonstração
+// comparando o mês com o anterior, em R$ mil. Os grupos abrem com um toque para mostrar o detalhe.
+import { Fragment, useState } from "react";
 import { normal } from "@/lib/planilhas/lerCompras";
 import type { Dre, LinhaDre } from "@/lib/planilhas/lerDre";
 
-type Grupo = { k: string; nome: string; curto: string; cor: string; comeca: string[]; explica: string };
-// Cores validadas para daltonismo (ver skill de gráficos). Cinza = mercadoria (a maior fatia, de propósito neutra).
-const GRUPOS: Grupo[] = [
-  { k: "cmv", nome: "Mercadoria (CMV)", curto: "Mercadoria", cor: "#78716c", comeca: ["4."], explica: "O que a loja pagou pelas mercadorias vendidas." },
-  { k: "pes", nome: "Pessoal", curto: "Pessoal", cor: "#ea580c", comeca: ["6.2"], explica: "Salários, horas extras, encargos, provisões de 13º e férias, benefícios." },
-  { k: "ocu", nome: "Ocupação e contas", curto: "Ocupação e contas", cor: "#9333ea", comeca: ["6.3", "6.4"], explica: "Aluguel, IPTU, seguro, energia, água, gás, internet e telefone." },
-  { k: "out", nome: "Vendas, administração e outras", curto: "Outras despesas", cor: "#ca8a04", comeca: ["2.", "6.1", "6.5", "6.6", "8."], explica: "Imposto (DAS), taxas de cartão, sacolas, contador, sistemas, pró-labore, sobra ou falta de caixa e depreciação." },
-  { k: "fin", nome: "Financeiro", curto: "Juros e empréstimo", cor: "#be123c", comeca: ["10."], explica: "Juros, tarifas e parcelas de empréstimo." },
-];
-const LUCRO = { k: "luc", curto: "Lucro", cor: "#16a34a" };
-
-const ehGrupo = (l: LinhaDre, c: string) => normal(l.conta).startsWith(c.replace(/\.$/, ".")) && (c.endsWith(".") ? l.nivel === 0 : true);
-const acha = (ls: LinhaDre[], c: string) => ls.find((l) => ehGrupo(l, c));
-/** Linhas de detalhe (nível 2) logo abaixo de uma linha de grupo. */
-function filhas(ls: LinhaDre[], c: string): LinhaDre[] {
-  const i = ls.findIndex((l) => ehGrupo(l, c));
-  if (i < 0) return [];
-  const out: LinhaDre[] = [];
-  for (const l of ls.slice(i + 1)) { if (l.nivel !== 2) break; out.push(l); }
-  return out;
+const num = (v: number, casas: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const mil = (v: number | null) => (v == null ? "–" : v === 0 ? "–" : Math.abs(v) < 50 ? (v < 0 ? "(0,0)" : "0,0") : v < 0 ? "(" + num(-v / 1000, 1) + ")" : num(v / 1000, 1));
+const reais = (v: number) => (v < 0 ? "(R$ " + num(-v, 0) + ")" : "R$ " + num(v, 0));
+const pcs = (v: number | null) => (v == null || !isFinite(v) ? "–" : num(v * 100, 1) + "%");
+/** Variação de uma conta. Para custo (negativo), gastar mais é piorar. */
+function variacao(a: number | null, b: number | null): { txt: string; bom: boolean | null } {
+  if (a == null || b == null || b === 0) return { txt: "–", bom: null };
+  const r = a / b - 1;
+  if (Math.abs(r) < 0.0005) return { txt: "0,0%", bom: null };
+  const melhorou = b < 0 ? Math.abs(a) < Math.abs(b) : a > b;
+  return { txt: (r > 0 ? "+" : "−") + num(Math.abs(r) * 100, 1) + "%", bom: melhorou };
 }
-const brl0 = (v: number) => (v < 0 ? "−" : "") + "R$ " + Math.round(Math.abs(v)).toLocaleString("pt-BR");
-const dr = (v: number) => (v < 0 ? "(" + brl(-v) + ")" : brl(v));
-
-/** Reparte 100 quadradinhos pelas fatias (maior resto). */
-function quadradinhos(fatias: { k: string; v: number }[]): string[] {
-  const pos = fatias.filter((f) => f.v > 0);
-  const tot = pos.reduce((a, f) => a + f.v, 0) || 1;
-  const base = pos.map((f) => ({ k: f.k, n: Math.floor((f.v / tot) * 100), r: ((f.v / tot) * 100) % 1 }));
-  let falta = 100 - base.reduce((a, b) => a + b.n, 0);
-  for (const b of [...base].sort((x, y) => y.r - x.r)) { if (falta <= 0) break; b.n++; falta--; }
-  return base.flatMap((b) => Array(b.n).fill(b.k));
-}
+const pp = (a: number, b: number) => { const d = (a - b) * 100; return (d > 0 ? "+" : d < 0 ? "−" : "") + num(Math.abs(d), 1) + " p.p."; };
 
 export function DreQuadros({ dre }: { dre: Dre }) {
   const L = dre.linhas;
-  const fechados = dre.situacao.map((s, i) => (/fechado/i.test(s) ? i : -1)).filter((i) => i >= 0);
+  const fechado = (k: number) => /fechado/i.test(dre.situacao[k] ?? "");
+  const fechados = dre.meses.map((_, k) => k).filter(fechado);
   const [i, setI] = useState(fechados.at(-1) ?? dre.meses.length - 1);
-  const [aberto, setAberto] = useState<string | null>(null);
-  const v = (l: LinhaDre | undefined, k = i) => l?.valores[k]?.n ?? 0;
+  const [abertos, setAbertos] = useState<string[]>([]);
   const ant = i > 0 ? i - 1 : null;
-  const liq = v(acha(L, "3.")), bruta = v(acha(L, "1.")), lucro = v(acha(L, "13."));
-  const lucroAnt = ant != null ? v(acha(L, "13."), ant) : null;
-  const parcial = !/fechado/i.test(dre.situacao[i] ?? "");
-  const custo = (g: Grupo, k = i) => -g.comeca.reduce((a, c) => a + v(acha(L, c), k), 0);
+  const acha = (c: string) => L.find((l) => l.nivel === 0 && normal(l.conta).startsWith(c));
+  const v = (l: LinhaDre | undefined, k: number | null) => (l && k != null ? l.valores[k]?.n ?? null : null);
+  const liq = v(acha("3."), i) ?? 0, liqAnt = v(acha("3."), ant);
+  const parcial = !fechado(i);
 
-  const fatias = [...GRUPOS.map((g) => ({ k: g.k, v: custo(g) })), { k: LUCRO.k, v: lucro }];
-  const quad = quadradinhos(fatias);
-  const cor = (k: string) => (k === LUCRO.k ? LUCRO.cor : GRUPOS.find((g) => g.k === k)!.cor);
-  const conta = (k: string) => quad.filter((x) => x === k).length;
-  const de100 = (x: number) => (liq ? (x / liq) * 100 : 0);
-
-  // Cascata da venda ao lucro (em % da receita bruta)
-  const passos: { nome: string; v: number; tipo: "total" | "sai" | "entra" }[] = [
-    { nome: "Vendeu", v: bruta, tipo: "total" },
-    { nome: "Mercadoria", v: v(acha(L, "4.")), tipo: "sai" },
-    { nome: "Imposto (DAS)", v: v(acha(L, "2.")), tipo: "sai" },
-    { nome: "Lucro bruto", v: v(acha(L, "5.")), tipo: "total" },
-    { nome: "Despesas da loja", v: v(acha(L, "6.")) + v(acha(L, "8.")), tipo: "sai" },
-    { nome: "Financeiro", v: v(acha(L, "10.")), tipo: "sai" },
-    { nome: "Lucro líquido", v: lucro, tipo: "total" },
+  const destaques = [
+    { nome: "Receita líquida", l: acha("3."), margem: false },
+    { nome: "Lucro bruto", l: acha("5."), margem: true },
+    { nome: "EBITDA", l: acha("7."), margem: true },
+    { nome: "Lucro líquido", l: acha("13."), margem: true },
   ];
-  let corre = 0;
-  const cascata = passos.map((p) => {
-    const escala = (x: number) => (bruta ? (x / bruta) * 100 : 0);
-    if (p.tipo === "total") { corre = p.v; return { ...p, de: 0, ate: escala(Math.max(0, p.v)) }; }
-    const antes = corre; corre += p.v;
-    return { ...p, de: escala(Math.min(antes, corre)), ate: escala(Math.max(antes, corre)) };
+
+  // Linhas da demonstração: grupos (nível 0 e 1) sempre; detalhes (nível 2) quando o grupo está aberto.
+  type Item = { l: LinhaDre; pai: string | null; temFilhas: boolean; chave: string };
+  const itens: Item[] = [];
+  let pai: string | null = null;
+  L.forEach((l, k) => {
+    if (l.nivel < 2) { pai = l.conta; itens.push({ l, pai: null, temFilhas: L[k + 1]?.nivel === 2, chave: l.conta }); }
+    else itens.push({ l, pai, temFilhas: false, chave: pai + "›" + l.conta });
   });
+  const ehTotal = (l: LinhaDre) => /\(=\)/.test(l.conta);
+  const alternar = (c: string) => setAbertos((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
 
   return (
-    <div className="dq c12">
-      <div className="dq-meses" role="tablist" aria-label="Mês da DRE">
-        {dre.meses.map((m, k) => (
-          <button key={m} type="button" role="tab" aria-selected={k === i} className={k === i ? "on" : ""} onClick={() => { setI(k); setAberto(null); }}>
-            {m}{!/fechado/i.test(dre.situacao[k] ?? "") && <small>parcial</small>}
-          </button>
-        ))}
-      </div>
-
-      <section className="dq-hero">
-        <div className="dq-hero-top">
-          <span>Lucro líquido · {dre.meses[i]}</span>
-          <span className="dq-tag">{parcial ? dre.situacao[i] || "Mês em andamento" : "Mês fechado"}</span>
+    <div className="dx c12">
+      <header className="dx-cab">
+        <div>
+          <span className="dx-sobre">Demonstração do Resultado do Exercício</span>
+          <h2>DRE · {dre.meses[i]}</h2>
+          <span className="dx-sit">{parcial ? dre.situacao[i] || "Mês em andamento" : "Mês fechado"} · Regime de competência</span>
         </div>
-        <b className={lucro < 0 ? "neg" : ""}>{dr(lucro)}</b>
-        <div className="dq-hero-sub">
-          <span>{liq ? pc(lucro / liq) : "–"} da receita</span>
-          {lucroAnt != null && lucroAnt !== 0 && !parcial && (
-            <span className={lucro >= lucroAnt ? "sobe" : "desce"}>{lucro >= lucroAnt ? "▲" : "▼"} {pc(Math.abs(lucro / lucroAnt - 1))} vs {dre.meses[ant!]}</span>
-          )}
-        </div>
-        <div className="dq-hero-mini">
-          <div><small>Vendeu</small><b>{brl0(bruta)}</b></div>
-          <div><small>Margem bruta</small><b>{liq ? pc(v(acha(L, "5.")) / liq) : "–"}</b></div>
-          <div><small>EBITDA</small><b>{brl0(v(acha(L, "7.")))}</b></div>
-        </div>
-      </section>
-
-      <section className="dq-card">
-        <h2>De cada R$ 100 vendidos</h2>
-        <p className="dq-sub">Cada quadradinho é R$ 1. A cor mostra para onde ele foi.</p>
-        <div className="dq-waffle-wrap">
-          <div className="dq-waffle" role="img" aria-label={"De cada R$ 100: " + fatias.map((f) => `${f.k === LUCRO.k ? "lucro" : GRUPOS.find((g) => g.k === f.k)!.curto} R$ ${conta(f.k)}`).join(", ")}>
-            {quad.map((k, n) => <span key={n} style={{ background: cor(k) }} className={k === LUCRO.k ? "luc" : ""} />)}
-          </div>
-          <ul className="dq-leg">
-            {[...GRUPOS.map((g) => ({ k: g.k, nome: g.curto, x: custo(g) })), { k: LUCRO.k, nome: LUCRO.curto, x: lucro }].map((f) => (
-              <li key={f.k} className={f.k === LUCRO.k ? "luc" : ""}>
-                <i style={{ background: cor(f.k) }} />
-                <span>{f.nome}</span>
-                <b>R$ {de100(f.x).toFixed(0)}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="dq-card">
-        <h2>Para onde foi o dinheiro</h2>
-        <p className="dq-sub">Toque num quadro para ver o detalhe.</p>
-        <div className="dq-grade">
-          {GRUPOS.map((g) => {
-            const x = custo(g), xa = ant != null ? custo(g, ant) : null;
-            const var_ = xa ? x / xa - 1 : null;
-            const det = g.comeca.flatMap((c) => filhas(L, c)).filter((l) => (l.valores[i]?.n ?? 0) !== 0);
-            const on = aberto === g.k;
-            return (
-              <button key={g.k} type="button" className={"dq-q" + (on ? " on" : "")} onClick={() => setAberto(on ? null : g.k)} aria-expanded={on} style={{ ["--q" as string]: g.cor }}>
-                <span className="dq-q-nome">{g.curto}</span>
-                <b className="dq-q-v">{brl(x)}</b>
-                <span className="dq-q-pct">{liq ? pc(x / liq) : "–"} da receita</span>
-                {var_ != null && !parcial && Math.abs(var_) >= 0.005 && (
-                  <span className={"dq-q-var " + (var_ > 0 ? "ruim" : "bom")}>{var_ > 0 ? "▲" : "▼"} {pc(Math.abs(var_))}</span>
-                )}
-                <span className="dq-q-barra"><i style={{ width: Math.min(100, liq ? (x / liq) * 100 : 0) + "%" }} /></span>
-                {on && (
-                  <span className="dq-q-det">
-                    <span className="dq-q-exp">{g.explica}</span>
-                    {det.length ? det.map((l) => (
-                      <span key={l.conta} className="dq-q-lin"><span>{l.conta.trim()}</span><b>{dr(l.valores[i]?.n ?? 0)}</b></span>
-                    )) : <span className="dq-q-exp">Sem lançamentos neste mês.</span>}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          <div className="dq-q dq-q-luc" style={{ ["--q" as string]: LUCRO.cor }}>
-            <span className="dq-q-nome">Sobrou (lucro)</span>
-            <b className="dq-q-v">{dr(lucro)}</b>
-            <span className="dq-q-pct">{liq ? pc(lucro / liq) : "–"} da receita</span>
-            <span className="dq-q-barra"><i style={{ width: Math.max(0, Math.min(100, liq ? (lucro / liq) * 100 : 0)) + "%" }} /></span>
-          </div>
-        </div>
-      </section>
-
-      <section className="dq-card">
-        <h2>Da venda ao lucro</h2>
-        <p className="dq-sub">Cada barra começa onde a anterior parou: o que sai vai encolhendo a venda até chegar no lucro.</p>
-        <div className="dq-cas">
-          {cascata.map((p) => (
-            <div key={p.nome} className={"dq-cas-l " + p.tipo}>
-              <span className="dq-cas-n">{p.nome}</span>
-              <span className="dq-cas-t"><i style={{ left: p.de + "%", width: Math.max(0.6, p.ate - p.de) + "%" }} /></span>
-              <b>{p.tipo === "sai" ? "−" + brl(Math.abs(p.v)) : dr(p.v)}</b>
-            </div>
+        <div className="dx-meses" role="tablist" aria-label="Mês">
+          {dre.meses.map((m, k) => (
+            <button key={m} type="button" role="tab" aria-selected={k === i} className={k === i ? "on" : ""} onClick={() => setI(k)}>{m}</button>
           ))}
         </div>
+      </header>
+
+      <section className="dx-dest" aria-label="Destaques do mês">
+        {destaques.map((d) => {
+          const x = v(d.l, i), xa = v(d.l, ant);
+          const m = x != null && liq ? x / liq : null, ma = xa != null && liqAnt ? xa / liqAnt : null;
+          const vr = variacao(x, xa);
+          return (
+            <div key={d.nome} className="dx-q">
+              <span className="dx-q-nome">{d.nome}</span>
+              <b className={"dx-q-v" + (x != null && x < 0 ? " neg" : "")}>{x == null ? "–" : reais(x)}</b>
+              <span className="dx-q-m">{d.margem ? <>Margem <b>{pcs(m)}</b></> : <>Bruta {reais(v(acha("1."), i) ?? 0)}</>}</span>
+              {ant != null && !parcial && (
+                <span className="dx-q-var">
+                  <span className={vr.bom == null ? "" : vr.bom ? "bom" : "ruim"}>{vr.txt}</span>
+                  {d.margem && m != null && ma != null ? <> · {pp(m, ma)}</> : null} <small>vs {dre.meses[ant]}</small>
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="dx-dem">
+        <div className="dx-dem-cab">
+          <h3>Demonstração do resultado</h3>
+          <span>Valores em R$ mil · Toque num grupo para ver o detalhe</span>
+        </div>
+        <div className="dx-scroll">
+          <table className="dx-t">
+            <thead>
+              <tr>
+                <th />
+                <th className="n">{dre.meses[i]}</th>
+                <th className="n">AV%</th>
+                {ant != null && <><th className="n dx-ant">{dre.meses[ant]}</th><th className="n">Var.</th></>}
+              </tr>
+            </thead>
+            <tbody>
+              {itens.map((it) => {
+                const { l } = it;
+                if (it.pai && !abertos.includes(it.pai)) return null;
+                const x = v(l, i), xa = v(l, ant);
+                const vr = variacao(x, xa);
+                const classe = "dx-n" + l.nivel + (ehTotal(l) ? " dx-tot" : "") + (/^13\./.test(l.conta.trim()) ? " dx-final" : "") + (it.temFilhas ? " dx-abre" : "");
+                const aberto = abertos.includes(it.chave);
+                return (
+                  <Fragment key={it.chave}>
+                    <tr className={classe} onClick={it.temFilhas ? () => alternar(it.chave) : undefined} aria-expanded={it.temFilhas ? aberto : undefined}>
+                      <th>
+                        {it.temFilhas && <i className={"dx-seta" + (aberto ? " on" : "")} aria-hidden>›</i>}
+                        {l.conta.trim()}
+                      </th>
+                      <td className="n">{mil(x)}</td>
+                      <td className="n dx-av">{x && liq ? pcs(x / liq) : "–"}</td>
+                      {ant != null && <><td className="n dx-ant">{mil(xa)}</td><td className={"n dx-var" + (parcial || vr.bom == null ? "" : vr.bom ? " bom" : " ruim")}>{parcial ? "–" : vr.txt}</td></>}
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="dx-nota">Valores entre parênteses são negativos. AV% sobre a receita líquida. Var. em verde melhorou o resultado, em vermelho piorou.{parcial ? " Mês em andamento: a variação só aparece com o mês fechado." : ""}</p>
       </section>
     </div>
   );
