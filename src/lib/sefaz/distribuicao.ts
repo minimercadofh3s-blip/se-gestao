@@ -4,7 +4,8 @@ import "server-only";
 // 1) Pede os documentos novos (NSU). 2) Resumos de notas novas: envia a "ciência da operação" para liberar o XML.
 // 3) Na busca seguinte o XML completo chega, com as parcelas do boleto. 4) Cancelamento pelo fornecedor marca a nota.
 import { request } from "node:https";
-import { rootCertificates } from "node:tls";
+import { connect, rootCertificates, type DetailedPeerCertificate } from "node:tls";
+import { X509Certificate } from "node:crypto";
 import { CAS_ICP_BRASIL } from "./icpBrasil";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lerNfe, soDigitos } from "@/lib/nfe";
@@ -18,11 +19,63 @@ type Supa = Awaited<ReturnType<typeof supabaseServidor>>;
 const HORA = 3600_000;
 const CAS = [...rootCertificates, ...CAS_ICP_BRASIL];
 
-function postar(url: string, acao: string, corpo: string, cert: Certificado): Promise<string> {
+// Quando a Receita troca o certificado do servidor por um assinado por outra AC da ICP-Brasil que ainda não está
+// na lista, o Node não consegue montar a cadeia ("unable to get local issuer certificate"). Aí o site busca sozinho
+// a AC que falta, no endereço público que vem dentro do próprio certificado (campo "CA Issuers"), e tenta de novo.
+// Na nova tentativa a cadeia continua sendo conferida inteira até uma raiz ICP-Brasil: nada deixa de ser verificado.
+const extrasPorHost = new Map<string, string[]>();
+const FALTA_AC = new Set(["UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_GET_ISSUER_CERT", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"]);
+
+/** Lê os certificados que o servidor apresenta (só o aperto de mão; não envia nada, nem o certificado da loja). */
+function cadeiaDoServidor(host: string): Promise<DetailedPeerCertificate> {
+  return new Promise((ok, falha) => {
+    const s = connect({ host, port: 443, servername: host, rejectUnauthorized: false }, () => { const c = s.getPeerCertificate(true); s.end(); ok(c); });
+    s.setTimeout(15_000, () => s.destroy(new Error("A Receita demorou para responder.")));
+    s.on("error", falha);
+  });
+}
+
+async function baixarAc(url: string): Promise<X509Certificate | null> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!r?.ok) return null;
+  const b = Buffer.from(await r.arrayBuffer());
+  try { return new X509Certificate(b); } catch { return null; }
+}
+
+const urlEmissor = (info: string | NodeJS.Dict<string[]> | undefined): string | null => {
+  if (!info) return null;
+  if (typeof info === "string") return info.match(/CA Issuers - URI:(\S+)/)?.[1] ?? null;
+  return info["CA Issuers - URI"]?.[0] ?? null;
+};
+
+async function acsQueFaltam(host: string): Promise<string[]> {
+  const pems: string[] = [];
+  const folha = await cadeiaDoServidor(host);
+  // As ACs que o servidor já manda (tudo menos o certificado dele mesmo)
+  const vistos = new Set<string>([folha.fingerprint256]);
+  let topo: DetailedPeerCertificate = folha;
+  for (let c = folha.issuerCertificate; c && !vistos.has(c.fingerprint256); c = c.issuerCertificate) {
+    vistos.add(c.fingerprint256);
+    pems.push(new X509Certificate(c.raw).toString());
+    topo = c;
+  }
+  // As que ele não manda: segue o endereço "CA Issuers" de cada uma, até 3 níveis
+  let url = urlEmissor(topo?.infoAccess as never), cert: X509Certificate | null = null;
+  for (let i = 0; i < 3 && url; i++) {
+    cert = await baixarAc(url);
+    if (!cert) break;
+    pems.push(cert.toString());
+    if (cert.subject === cert.issuer) break;
+    url = urlEmissor(cert.infoAccess);
+  }
+  return pems;
+}
+
+function postarCom(url: string, acao: string, corpo: string, cert: Certificado, ca: string[]): Promise<string> {
   return new Promise((ok, falha) => {
     const u = new URL(url);
     const req = request({
-      host: u.host, path: u.pathname, method: "POST", key: cert.keyPem, cert: cert.certPem, ca: CAS, timeout: 25_000,
+      host: u.host, path: u.pathname, method: "POST", key: cert.keyPem, cert: cert.certPem, ca, timeout: 25_000,
       headers: { "Content-Type": `application/soap+xml; charset=utf-8; action="${acao}"`, "Content-Length": Buffer.byteLength(corpo) },
     }, (res) => {
       const partes: Buffer[] = [];
@@ -33,6 +86,23 @@ function postar(url: string, acao: string, corpo: string, cert: Certificado): Pr
     req.on("error", falha);
     req.end(corpo);
   });
+}
+
+async function postar(url: string, acao: string, corpo: string, cert: Certificado): Promise<string> {
+  const host = new URL(url).host;
+  try {
+    return await postarCom(url, acao, corpo, cert, [...CAS, ...(extrasPorHost.get(host) ?? [])]);
+  } catch (e) {
+    if (!FALTA_AC.has((e as { code?: string }).code ?? "")) throw e;
+    const extras = await acsQueFaltam(host).catch(() => []);
+    if (!extras.length) throw new Error("A Receita trocou o certificado de segurança do site dela e não foi possível confirmar a nova cadeia. Tente de novo mais tarde.");
+    extrasPorHost.set(host, extras);
+    try { return await postarCom(url, acao, corpo, cert, [...CAS, ...extras]); }
+    catch (e2) {
+      if (FALTA_AC.has((e2 as { code?: string }).code ?? "")) throw new Error("A Receita trocou o certificado de segurança do site dela por um que ainda não é reconhecido. Tente de novo mais tarde.");
+      throw e2;
+    }
+  }
 }
 
 /** Abre o certificado guardado (cifrado) da loja. */
