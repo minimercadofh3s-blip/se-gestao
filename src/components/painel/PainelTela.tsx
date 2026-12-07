@@ -2,6 +2,7 @@
 import { TrocarApelido } from "../TrocarApelido";
 import { BotaoFoto } from "./BotaoFoto";
 import Link from "next/link";
+import { Fragment } from "react";
 import { SaldoBanco } from "@/components/SaldoBanco";
 import { Indicador } from "./Indicador";
 import { Colunas, LinhaSaldo, MiniGrafico } from "./Graficos";
@@ -101,8 +102,8 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       hh?.temHoje
         ? { et: `Hoje até ${hh.hora}h`, lado: "ao vivo", valor: brl(hh.vendido),
             pill: hh.variacaoTxt ? { texto: `${(hh.variacao ?? 0) >= 0 ? "▲" : "▼"} ${hh.variacaoTxt} vs ${hh.nomeAnt}`, bom: (hh.variacao ?? 0) >= 0 } : undefined,
-            cmp: [...(hh.antMesmoHorario > 0 ? [<>{hh.nomeAnt[0].toUpperCase() + hh.nomeAnt.slice(1)} até {hh.hora}h: <b>{brl(hh.antMesmoHorario)}</b></>] : []),
-                  ...(hh.previsao ? [<>Deve fechar em ≈ <b>{brl(Math.round(hh.previsao / 10) * 10)}</b></>] : [])] }
+            cmp: [...(hh.antMesmoHorario > 0 ? [<Fragment key="ant">{hh.nomeAnt[0].toUpperCase() + hh.nomeAnt.slice(1)} até {hh.hora}h: <b>{brl(hh.antMesmoHorario)}</b></Fragment>] : []),
+                  ...(hh.previsao ? [<Fragment key="prev">Deve fechar em ≈ <b>{brl(Math.round(hh.previsao / 10) * 10)}</b></Fragment>] : [])] }
         : { et: "Hoje", lado: "ao vivo", vazio: hh ? "A venda de hoje ainda não chegou." : "Planilha de venda por hora não ligada." },
       ind(vOntem, vOntem.rotulo.split(" · ")[1] ?? ""),
       metaVenda ? { ...qMes, barra: { pct: metaVenda.progresso!, marca: metaVenda.marca }, cmp: [...(qMes.cmp ?? []), `${Math.round(metaVenda.progresso! * 100)}% da meta de ${metaVenda.meta}`] } : qMes,
@@ -111,7 +112,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   if (construcao) linhas.push({
     n: "02", titulo: "Construção do caixa", sub: `semana ${ddmm(construcao.ini)} a ${ddmm(construcao.fim)} · a meta, o que já se construiu e onde a semana vai fechar`, link: { href: "/cria-fluxo/mensal", texto: "plano do mês" },
     quadros: [
-      { et: "Começo · a meta", lado: "da semana", valor: brl(construcao.meta), cmp: [<>Venda planejada na semana: <b>{brl(construcao.vendaSemana)}</b></>, <>Planejado até hoje: <b>{brl(construcao.planejado)}</b></>] },
+      { et: "Começo · a meta", lado: "da semana", valor: brl(construcao.meta), cmp: [<Fragment key="vs">Venda planejada na semana: <b>{brl(construcao.vendaSemana)}</b></Fragment>, <Fragment key="ph">Planejado até hoje: <b>{brl(construcao.planejado)}</b></Fragment>] },
       { et: "Meio · construído até hoje", lado: "parcial", valor: (construcao.construido < 0 ? "− " : "") + brl(Math.abs(construcao.construido)), tom: construcao.construido >= 0 ? "ok" : "bad",
         pill: { texto: `${construcao.diferenca >= 0 ? "▲" : "▼"} ${brl(Math.abs(construcao.diferenca))} ${construcao.diferenca >= 0 ? "acima" : "abaixo"} do planejado`, bom: construcao.diferenca >= 0 },
         cmp: ["Quanto o saldo do Itaú mudou + o dinheiro que ficou na loja"] },
