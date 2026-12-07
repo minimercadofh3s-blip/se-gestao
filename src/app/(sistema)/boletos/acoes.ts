@@ -6,10 +6,11 @@ import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO, somarDias } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
+import { codigoDeBarras } from "@/lib/leituraConta";
 import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 import { itensDoPdf } from "@/lib/pdf";
-import { conciliarDda, lerDda, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
+import { chaveDda, conciliarDda, lerDda, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
 
 export type Resultado = { ok: boolean; erro?: string; aviso?: string };
 
@@ -30,6 +31,8 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   const observacao = naoPrevisto ? [NAO_PREVISTO, obsDigitada].filter(Boolean).join(" · ") : obsDigitada;
   const categoria = String(form.get("categoria") ?? "Mercadoria");
   const conta = String(form.get("conta") ?? "").trim();
+  const codTxt = String(form.get("codigo_barras") ?? "").trim();
+  const codigoBarras = codTxt ? codigoDeBarras(codTxt) : null;
   const competencia = String(form.get("competencia") ?? "");
   const arquivo = form.get("anexo");
 
@@ -39,14 +42,18 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   if (!FORMAS.includes(forma)) return { ok: false, erro: "Forma de pagamento inválida." };
   if (!ehCategoria(categoria)) return { ok: false, erro: "Escolha a categoria." };
   if (competencia && !/^\d{4}-\d{2}$/.test(competencia)) return { ok: false, erro: "Mês de consumo inválido." };
+  if (codTxt && !codigoBarras) return { ok: false, erro: "Código de barras inválido: confira os números (44, 47 ou 48 dígitos)." };
   const mercadoria = ehMercadoria(categoria);
 
   const supabase = await supabaseServidor();
   const base = { loja_id: sessao.loja.id, fornecedor, documento: documento || null, vencimento, valor, forma, observacao: observacao || null, ...(naoPrevisto ? { pago: true, pago_em: vencimento } : {}) };
   const extra = { categoria, conta: mercadoria ? null : conta || null, competencia: !mercadoria && competencia ? competencia + "-01" : null };
-  const { data, error } = await supabase.from("boletos").insert({ ...base, ...extra }).select("id").single();
+  let { data, error } = await supabase.from("boletos").insert({ ...base, ...extra, ...(codigoBarras ? { codigo_barras: codigoBarras } : {}) }).select("id").single();
+  const semCodigo = !!error && /codigo_barras/.test(error.message);
+  if (semCodigo) ({ data, error } = await supabase.from("boletos").insert({ ...base, ...extra }).select("id").single());
   if (error) return { ok: false, erro: /categoria|conta|competencia/.test(error.message) ? "Falta rodar a etapa 14 do banco de dados no Supabase." : "Não foi possível salvar: " + error.message };
-  const avisos: string[] = [];
+  if (!data) return { ok: false, erro: "Não foi possível salvar." };
+  const avisos: string[] = semCodigo ? ["o código de barras não foi guardado (falta rodar a etapa 19 do banco de dados no Supabase)"] : [];
   // Por enquanto, a planilha de Compras continua sendo atualizada junto (BASE DE NOTAS) — só para mercadoria.
   if (mercadoria) {
     const a = await acrescentarBoletoNaPlanilha(sessao.loja.id, { fornecedor, documento: documento || null, valor, vencimento, forma, observacao, hoje: hojeISO() });
@@ -131,7 +138,22 @@ export async function marcarDda(ids: string[], achado: boolean): Promise<Resulta
   return { ok: true, feitos: data.length };
 }
 
-export type ResultadoDda = Resultado & { leitura?: { emitidoEm: string; qtd: number; total: number }; c?: Conciliacao; marcados?: number };
+export type ResultadoDda = Resultado & { leitura?: { emitidoEm: string; qtd: number; total: number }; c?: Conciliacao; marcados?: number; guardados?: number; codigos?: number };
+
+/** Guarda (ou apaga) o código de barras de um boleto já lançado. Aceita código de barras ou linha digitável. */
+export async function salvarCodigoBarras(id: string, texto: string): Promise<Resultado & { codigo?: string }> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const t = String(texto ?? "").trim();
+  const codigo = t ? codigoDeBarras(t) : null;
+  if (t && !codigo) return { ok: false, erro: "Código inválido: confira os números (44, 47 ou 48 dígitos)." };
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.from("boletos").update({ codigo_barras: codigo }).eq("id", id).eq("loja_id", sessao.loja.id).select("id");
+  if (error) return { ok: false, erro: /codigo_barras/.test(error.message) ? "Falta rodar a etapa 19 do banco de dados no Supabase (arquivo 0019_dda_e_codigo_de_barras.sql)." : "Não foi possível salvar: " + error.message };
+  if (!data?.length) return { ok: false, erro: "Boleto não encontrado." };
+  revalidatePath("/boletos");
+  return { ok: true, codigo: codigo ?? undefined };
+}
 
 /** Lê o PDF "Boletos Recebidos (DDA)" do Itaú, concilia com os boletos do site e marca "Consta no DDA" nos que bateram. */
 export async function importarDda(_antes: ResultadoDda | null, form: FormData): Promise<ResultadoDda> {
@@ -149,11 +171,12 @@ export async function importarDda(_antes: ResultadoDda | null, form: FormData): 
   const consulta = (col: string) => supabase.from("boletos").select(col).eq("loja_id", sessao.loja!.id)
     .gte("vencimento", somarDias(datas[0], -40)).lte("vencimento", somarDias(datas[datas.length - 1], 40));
   const COL = "id, fornecedor, documento, valor, vencimento, pago, forma";
-  let { data, error } = await consulta(COL + ", dda_em");
+  let { data, error } = await consulta(COL + ", dda_em, codigo_barras");
+  if (error && /codigo_barras/.test(error.message)) ({ data, error } = await consulta(COL + ", dda_em"));
   const semColuna = !!error && /dda_em/.test(error.message);
   if (semColuna) ({ data, error } = await consulta(COL));
   if (error) return { ok: false, erro: "Não foi possível ler os boletos: " + error.message };
-  type L = { id: string; fornecedor: string; documento: string | null; valor: number; vencimento: string; pago: boolean; forma: string; dda_em?: string | null };
+  type L = { id: string; fornecedor: string; documento: string | null; valor: number; vencimento: string; pago: boolean; forma: string; dda_em?: string | null; codigo_barras?: string | null };
   const boletos: BoletoSite[] = ((data ?? []) as unknown as L[]).map((b) => ({ id: b.id, fornecedor: b.fornecedor, documento: b.documento ?? "", valor: Number(b.valor), vencimento: b.vencimento, pago: b.pago, forma: b.forma, dda: !!b.dda_em }));
   const c = conciliarDda(leitura.titulos, boletos);
   const marcar = c.conciliados.filter((p) => !p.b.dda).map((p) => p.b.id);
@@ -165,8 +188,29 @@ export async function importarDda(_antes: ResultadoDda | null, form: FormData): 
       if (e2) aviso = "a conciliação não foi guardada: " + e2.message;
     }
   }
+  // O código de barras do DDA completa os boletos lançados sem ele (para copiar e pagar pelo app)
+  const linhasL = (data ?? []) as unknown as L[];
+  const semCod = new Set(linhasL.filter((b) => "codigo_barras" in b && !b.codigo_barras).map((b) => b.id));
+  let codigos = 0;
+  for (const p of c.conciliados) {
+    if (!semCod.has(p.b.id) || !/^\d{44}$/.test(p.t.codigo)) continue;
+    const { error: e4 } = await supabase.from("boletos").update({ codigo_barras: p.t.codigo }).eq("id", p.b.id).eq("loja_id", sessao.loja.id);
+    if (!e4) codigos++;
+  }
+  // Guarda o que está no banco e não no site (para analisar e comentar); o que já bateu sai da lista
+  const hoje = hojeISO();
+  let guardados: number | undefined;
+  const novos = c.semLancamento.map((t) => ({ loja_id: sessao.loja!.id, codigo: chaveDda(t), beneficiario: t.beneficiario.slice(0, 160), cnpj: t.cnpj, vencimento: t.vencimento, valor: t.valor, documento: t.documento || null, tipo: t.tipo || null, proposta: t.proposta, primeiro_em: hoje, visto_em: hoje }));
+  const { error: e3 } = novos.length ? await supabase.from("dda_titulos").upsert(novos, { onConflict: "loja_id,codigo", ignoreDuplicates: true }) : { error: null };
+  if (e3) aviso = [aviso, /dda_titulos|does not exist|schema cache/i.test(e3.message) ? "falta rodar a etapa 19 do banco de dados no Supabase para guardar os boletos fora do site" : "os boletos fora do site não foram guardados: " + e3.message].filter(Boolean).join("; ");
+  else {
+    guardados = novos.length;
+    if (novos.length) await supabase.from("dda_titulos").update({ visto_em: hoje }).eq("loja_id", sessao.loja.id).in("codigo", novos.map((n) => n.codigo));
+    const bateram = c.conciliados.map((p) => chaveDda(p.t));
+    if (bateram.length) await supabase.from("dda_titulos").update({ situacao: "lancado" }).eq("loja_id", sessao.loja.id).in("codigo", bateram);
+  }
   revalidatePath("/boletos");
-  return { ok: true, aviso, c, marcados: aviso ? 0 : marcar.length, leitura: { emitidoEm: leitura.emitidoEm, qtd: leitura.titulos.length, total: leitura.titulos.reduce((s, t) => s + t.valor, 0) } };
+  return { ok: true, aviso, c, guardados, codigos, marcados: aviso && /etapa 18|conciliação não/.test(aviso) ? 0 : marcar.length, leitura: { emitidoEm: leitura.emitidoEm, qtd: leitura.titulos.length, total: leitura.titulos.reduce((s, t) => s + t.valor, 0) } };
 }
 
 /** Lança no site um boleto que estava no DDA e não tinha sido lançado (já fica como "Consta no DDA"). */
@@ -178,6 +222,7 @@ export async function lancarDoDda(t: TituloDda, categoria: string, conta: string
   f.set("vencimento", t.vencimento);
   f.set("valor", Number(t.valor).toFixed(2).replace(".", ","));
   f.set("forma", "Boleto");
+  if (/^\d{44}$/.test(String(t.codigo ?? ""))) f.set("codigo_barras", String(t.codigo));
   f.set("categoria", categoria);
   f.set("conta", conta);
   f.set("observacao", ["Lançado pelo DDA", "CNPJ " + String(t.cnpj ?? ""), t.proposta ? "boleto de proposta" : ""].filter(Boolean).join(" · "));
@@ -187,7 +232,24 @@ export async function lancarDoDda(t: TituloDda, categoria: string, conta: string
   const supabase = await supabaseServidor();
   await supabase.from("boletos").update({ dda_em: hojeISO() }).eq("loja_id", sessao!.loja!.id).eq("fornecedor", t.beneficiario.slice(0, 120))
     .eq("valor", Number(t.valor)).eq("vencimento", t.vencimento).is("dda_em", null);
+  await supabase.from("dda_titulos").update({ situacao: "lancado" }).eq("loja_id", sessao!.loja!.id).eq("codigo", chaveDda(t));
+  revalidatePath("/boletos");
   return r;
+}
+
+/** Situação e comentário de um boleto que está no DDA e não no site. */
+export async function comentarDda(codigo: string, situacao: string, comentario: string): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  if (!SITUACOES_DDA.some(([s]) => s === situacao)) return { ok: false, erro: "Situação inválida." };
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.from("dda_titulos")
+    .update({ situacao, comentario: comentario.trim().slice(0, 1000) || null, comentado_por: sessao.email, comentado_em: new Date().toISOString() })
+    .eq("loja_id", sessao.loja.id).eq("codigo", String(codigo)).select("codigo");
+  if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
+  if (!data?.length) return { ok: false, erro: "Boleto do DDA não encontrado." };
+  revalidatePath("/boletos");
+  return { ok: true };
 }
 
 // ───────────────────────── Categoria ─────────────────────────

@@ -10,7 +10,7 @@ import { lancarBoleto, type Resultado } from "@/app/(sistema)/boletos/acoes";
 import { CATEGORIAS, MERCADORIA } from "@/lib/categorias";
 import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import { lerArquivoConta } from "@/lib/lerArquivoConta";
-import type { LeituraConta } from "@/lib/leituraConta";
+import { linhaDigitavel, linhaFormatada, type LeituraConta } from "@/lib/leituraConta";
 
 type Modo = "boleto" | "conta";
 const GRUPOS = CATEGORIAS.filter(([c]) => c !== MERCADORIA);
@@ -53,7 +53,7 @@ export function NovoBoleto() {
       if (preencher("competencia", l.competencia)) feitos.push("mês de consumo");
       if (preencher("documento", l.documento)) feitos.push("documento");
     }
-    if (l.codigo) preencher("forma", "Boleto");
+    if (l.codigo) { preencher("forma", "Boleto"); const ld = linhaDigitavel(l.codigo); if (preencher("codigo_barras", ld ? linhaFormatada(ld) : l.codigo)) feitos.push("código de barras"); }
     if (!feitos.length) { setLeitura("Não consegui ler este arquivo. Digite os campos (o arquivo vai junto do mesmo jeito)."); return; }
     const faltam = ["valor", "vencimento"].filter((k) => !(form.current?.elements.namedItem(k) as HTMLInputElement | null)?.value);
     setLeitura(`Preenchi pelo ${l.fontes.join(" e ")}: ${feitos.join(", ")}. Confira os campos marcados.`
@@ -148,6 +148,7 @@ export function NovoBoleto() {
         <label className="c-4">Forma
           <select key={np ? "np" : "v"} name="forma" defaultValue={np ? "Pix" : "Boleto"}><option>Boleto</option><option>Pix</option><option>Sangria</option><option>Dinheiro</option></select>
         </label>
+        {!np && <label className="c-12">Código de barras ou linha digitável<input name="codigo_barras" inputMode="numeric" autoComplete="off" placeholder="Opcional · com ele, o boleto pode ser pago pelo app do banco sem o papel em mãos" /></label>}
         <label className="c-12">Observação<input name="observacao" autoComplete="off" placeholder="Opcional" /></label>
         <div className="c-12" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <button className="btn" disabled={salvando || preparando} style={{ minHeight: 42, padding: "10px 22px", fontSize: 14 }}>{salvando ? "Salvando…" : preparando ? "Lendo…" : conta ? "Salvar conta" : "Salvar boleto"}</button>

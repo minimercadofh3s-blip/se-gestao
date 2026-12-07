@@ -7,6 +7,7 @@ import { ddmm } from "@/lib/datas";
 import type { Boleto } from "@/lib/dados";
 import { MERCADORIA, mesCurto } from "@/lib/categorias";
 import { AnexosBoleto } from "./AnexosBoleto";
+import { CodigoBoleto } from "./CodigoBoleto";
 
 const FILTROS = [["aberto", "Em aberto"], ["hoje", "Vence hoje"], ["prox", "Próximos 7 dias"], ["atras", "Atrasados"], ["pago", "Pagos"], ["semdda", "Pendentes no DDA"], ["todos", "Todos"]];
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -187,6 +188,7 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
                   <button type="button" className={"bol-clipe" + (b.anexos ? " tem" : "")} onClick={() => setAberto(aberto === b.id ? null : b.id)} aria-expanded={aberto === b.id}>
                     📎 {b.anexos ? b.anexos + (b.anexos > 1 ? " arquivos" : " arquivo") : "anexar"}
                   </button>
+                  <CodigoBoleto key={b.id + (b.codigoBarras ?? "")} id={b.id} codigo={b.codigoBarras} podeIncluir={!b.pago && b.forma === "Boleto"} />
                   {vaiNoDda(b) && (!b.pago || temDda(b)) && (
                     <button type="button" className={"dda-btn" + (temDda(b) ? " on" : "")} onClick={() => gravarDda([b.id], !temDda(b))} aria-pressed={temDda(b)} title={temDda(b) ? "Consta no DDA (toque para desfazer)" : "Marque quando localizar este boleto no DDA do banco"}>
                       {temDda(b) ? "✓ Consta no DDA" : "DDA pendente"}

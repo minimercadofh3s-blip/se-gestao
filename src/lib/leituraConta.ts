@@ -179,3 +179,26 @@ export function vencimentoDoTextoLido(texto: string, hoje = new Date()): string 
   }
   return datas.sort().at(-1);
 }
+
+const mod10 = (s: string) => { let t = 0; [...s].reverse().forEach((c, i) => { const p = Number(c) * (i % 2 === 0 ? 2 : 1); t += p > 9 ? p - 9 : p; }); return (10 - (t % 10)) % 10; };
+const mod11Arrec = (s: string) => { let t = 0; [...s].reverse().forEach((c, i) => { t += Number(c) * (2 + (i % 8)); }); const r = t % 11; return r === 0 || r === 1 ? 0 : r === 10 ? 1 : 11 - r; };
+
+/** Código de barras (44) → linha digitável (47 no boleto bancário, 48 na conta de consumo), com os dígitos verificadores. */
+export function linhaDigitavel(codigo44: string): string | null {
+  const c = so(codigo44);
+  if (c.length !== 44) return null;
+  if (c[0] === "8") {
+    const dv = c[2] === "8" || c[2] === "9" ? mod11Arrec : mod10;
+    return [0, 11, 22, 33].map((i) => c.slice(i, i + 11) + dv(c.slice(i, i + 11))).join("");
+  }
+  const c1 = c.slice(0, 4) + c.slice(19, 24), c2 = c.slice(24, 34), c3 = c.slice(34, 44);
+  return c1 + mod10(c1) + c2 + mod10(c2) + c3 + mod10(c3) + c[4] + c.slice(5, 19);
+}
+
+/** Linha digitável com espaços, como vem impressa no boleto (para ler; para copiar, use só os números). */
+export function linhaFormatada(linha: string): string {
+  const l = so(linha);
+  if (l.length === 47) return `${l.slice(0, 5)}.${l.slice(5, 10)} ${l.slice(10, 15)}.${l.slice(15, 21)} ${l.slice(21, 26)}.${l.slice(26, 32)} ${l[32]} ${l.slice(33)}`;
+  if (l.length === 48) return [0, 12, 24, 36].map((i) => `${l.slice(i, i + 11)}-${l[i + 11]}`).join(" ");
+  return l;
+}

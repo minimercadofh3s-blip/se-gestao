@@ -814,6 +814,15 @@ tr.bol-sel td{background:var(--brandSoft)}
 .bol-lote-btns .btn,.bol-lote-btns .btn-sec{min-height:40px;padding:8px 14px;font-size:13.5px}
 .bol-lote-x{border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:13px;padding:8px}
 @media (max-width:640px){.bol-lote{margin:10px 8px}.bol-lote-btns{width:100%}.bol-lote-btns .btn,.bol-lote-btns .btn-sec{flex:1 1 calc(50% - 4px);white-space:nowrap}.bol-lote-x{flex:1 1 100%;padding:4px}}
+/* Boletos: código de barras para copiar */
+.cb-btn{display:inline-flex;align-items:center;vertical-align:top;margin:4px 0 0 6px;border:1px solid var(--brandLine);background:var(--brandSoft);color:var(--brand2);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;white-space:nowrap}
+.cb-btn.ok{border-color:var(--ok);background:var(--okSoft);color:var(--ok)}.cb-btn.vazio{border-style:dashed;border-color:var(--line);background:transparent;color:var(--mute)}
+.cb-ver{border:0;background:none;color:var(--mute);text-decoration:underline;font-size:12px;cursor:pointer;padding:4px;vertical-align:top;margin-top:4px}
+.cb-painel{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);display:flex;flex-direction:column;gap:8px;max-width:520px}
+.cb-linha{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;letter-spacing:.2px;word-break:break-all;user-select:all;cursor:pointer;color:var(--ink)}
+.cb-form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cb-form input{flex:1 1 140px;min-width:0;width:100%;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card);color:var(--ink)}
+.cb-form .btn-sec{min-height:32px;padding:4px 12px;font-size:12.5px}.cb-erro{display:block;font-size:12px;color:var(--bad);margin-top:4px}
+@media (max-width:640px){.cb-painel{max-width:calc(100vw - 235px)}.cb-linha{font-size:12px}}
 /* Boletos: conferência do DDA */
 .dda-btn{display:inline-flex;align-items:center;vertical-align:top;margin:4px 0 0 6px;border:1px dashed var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;white-space:nowrap}
 .dda-btn.on{border:1px solid var(--ok);background:var(--okSoft);color:var(--ok)}
@@ -837,6 +846,16 @@ tr.bol-sel td{background:var(--brandSoft)}
 .dda-it-r{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.dda-it-r b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .dda-lancar{display:flex;gap:6px}.dda-lancar select{font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--card);color:var(--ink);max-width:150px}
 .dda-lancar .btn,.dda-lancar .btn-sec,.dda-it-r .btn-sec{min-height:32px;padding:4px 12px;font-size:12.5px}
+.dda-guardados{margin:0;padding:10px 12px;border-radius:10px;background:var(--badSoft);font-size:13px;color:var(--ink2)}.dda-guardados a{color:var(--brand2);font-weight:600}
+.dda-fs{flex-direction:column;gap:10px}.dda-fs-top{display:flex;justify-content:space-between;gap:12px}
+.dda-fs-form{display:flex;flex-direction:column;gap:8px}
+.dda-fs-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);font-weight:600}
+.dda-fs-form select,.dda-fs-form textarea{font:inherit;font-size:13px;font-weight:400;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.dda-fs-form label>select{max-width:260px}.dda-fs-form textarea{resize:vertical;min-height:44px}
+.dda-fs-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dda-fs-btns .btn,.dda-fs-btns .btn-sec{min-height:34px;padding:5px 12px;font-size:12.5px}
+.dda-fs-btns select{font-size:12.5px;max-width:170px}.dda-fs-sep{flex:1}
+.dda-fs-quando{font-size:11.5px;color:var(--mute)}.dda-ok{color:var(--ok)!important;font-size:12px}.dda-fs-form .dda-erro{font-size:12px}
+@media (max-width:640px){.dda-fs-top{flex-direction:column}.dda-fs-sep{display:none}.dda-fs-btns .btn-sec:first-child{flex:1 1 100%}}
 .dda-res details summary{cursor:pointer;font-size:13.5px;font-weight:600;padding:4px 0 8px}
 @media (max-width:640px){.dda-kpis{grid-template-columns:repeat(2,1fr)}.dda-it{flex-direction:column}.dda-it-r{align-items:stretch;flex-direction:row;justify-content:space-between;align-items:center}}
 .dda-conf-txt{flex:1;min-width:220px;display:flex;flex-direction:column;gap:3px}

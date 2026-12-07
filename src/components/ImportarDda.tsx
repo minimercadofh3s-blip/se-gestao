@@ -81,7 +81,10 @@ export function ImportarDda({ inicial = null }: { inicial?: ResultadoDda | null 
             <div className="mute"><b>{c.foraDoDda.length}</b><span>Lançados, fora do DDA</span><small>{brl(soma(c.foraDoDda))}</small></div>
           </div>
 
-          {c.semLancamento.length > 0 && (
+          {c.semLancamento.length > 0 && r.guardados !== undefined && (
+            <p className="dda-guardados">{c.semLancamento.length} {c.semLancamento.length > 1 ? "boletos estão" : "boleto está"} no banco e fora do site ({brl(soma(c.semLancamento))}). {c.semLancamento.length > 1 ? "Eles estão" : "Ele está"} em <a href="#dda-fora">Boletos no banco e fora do site</a>, logo abaixo, para lançar ou comentar.</p>
+          )}
+          {c.semLancamento.length > 0 && r.guardados === undefined && (
             <section>
               <h3>No DDA e não lançados no site</h3>
               <p className="dda-sub">Cobranças que chegaram ao banco e não estão em Boletos. Confira cada uma: se a loja deve, lance aqui mesmo (já entra como “Consta no DDA”).</p>
@@ -111,7 +114,7 @@ export function ImportarDda({ inicial = null }: { inicial?: ResultadoDda | null 
           )}
           {c.conciliados.length > 0 && (
             <details>
-              <summary>Conciliados ({c.conciliados.length}){r.marcados ? ` · ${r.marcados} marcados agora como “Consta no DDA”` : ""}</summary>
+              <summary>Conciliados ({c.conciliados.length}){r.marcados ? ` · ${r.marcados} marcados agora como “Consta no DDA”` : ""}{r.codigos ? ` · ${r.codigos} receberam o código de barras` : ""}</summary>
               <ul className="dda-lista">{c.conciliados.map((p) => (
                 <li key={p.b.id} className="dda-it"><div className="dda-it-l"><b>{p.b.fornecedor}</b><small>DDA: {p.t.beneficiario} · vence {ddmm(p.t.vencimento)} · {p.motivo}</small></div><div className="dda-it-r"><b>{brl(p.t.valor)}</b><span className="pill p-ok">Conciliado</span></div></li>
               ))}</ul>

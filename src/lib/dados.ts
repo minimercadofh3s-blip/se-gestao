@@ -58,6 +58,8 @@ export type Boleto = {
   juros?: number;
   /** Dia em que o boleto foi achado no DDA do banco (Boletos › conferir DDA). Vazio = ainda não achado. */
   dda?: string;
+  /** Código de barras (44 números), para copiar a linha digitável e pagar pelo app do banco. */
+  codigoBarras?: string;
 };
 
 /** Boletos da loja com a data de pagamento (próximo dia útil) e o status calculados. */
@@ -72,8 +74,9 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
     .order("vencimento")
     .order("valor", { ascending: false });
   const COLUNAS = "id, vencimento, fornecedor, documento, valor, forma, pago, observacao";
-  let { data, error } = await consulta(COLUNAS + ", pagar_em, categoria, conta, competencia, dda_em");
-  // Antes da etapa 18 não há dda_em: lê sem ela.
+  let { data, error } = await consulta(COLUNAS + ", pagar_em, categoria, conta, competencia, dda_em, codigo_barras");
+  // Antes da etapa 19 não há codigo_barras; antes da 18, nem dda_em: lê sem elas.
+  if (error && /codigo_barras/.test(error.message)) ({ data, error } = await consulta(COLUNAS + ", pagar_em, categoria, conta, competencia, dda_em"));
   if (error && /dda_em/.test(error.message)) ({ data, error } = await consulta(COLUNAS + ", pagar_em, categoria, conta, competencia"));
   // Antes da etapa 14 não há categoria/conta/competência; antes da etapa 6, nem pagar_em: lê sem elas.
   if (error && /categoria|conta|competencia/.test(error.message)) ({ data, error } = await consulta(COLUNAS + ", pagar_em"));
@@ -82,7 +85,7 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
   const hoje = hojeISO();
   type Linha = {
     id: string; vencimento: string; fornecedor: string; documento: string | null; valor: number; forma: string; pago: boolean; observacao: string | null;
-    pagar_em?: string | null; categoria?: string | null; conta?: string | null; competencia?: string | null; dda_em?: string | null;
+    pagar_em?: string | null; categoria?: string | null; conta?: string | null; competencia?: string | null; dda_em?: string | null; codigo_barras?: string | null;
   };
   const linhas = (data ?? []) as unknown as Linha[];
   // Quantos anexos cada boleto tem (antes da etapa 14 a tabela não existe: zero).
@@ -114,7 +117,7 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
         valor: Number(b.valor), forma: b.forma, pago, observacao: [b.observacao ?? "", notaBaixa].filter(Boolean).join(" · "), status,
         baixaExtrato: pagoExtrato, juros: cas?.juros || undefined, naoPrevisto: ehNaoPrevisto(b.observacao),
         categoria: b.categoria || "Mercadoria", conta: b.conta ?? "", competencia: b.competencia ? b.competencia.slice(0, 7) : "", anexos: anexos.get(b.id) ?? 0,
-        dda: b.dda_em ?? undefined,
+        dda: b.dda_em ?? undefined, codigoBarras: b.codigo_barras ?? undefined,
       };
     })
     .filter((b) => b.pagarEm >= de && b.pagarEm <= ate)

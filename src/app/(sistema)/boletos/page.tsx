@@ -2,6 +2,8 @@
 import { redirect } from "next/navigation";
 import { ListaBoletos } from "@/components/ListaBoletos";
 import { ImportarDda } from "@/components/ImportarDda";
+import { DdaForaDoSite } from "@/components/DdaForaDoSite";
+import { ddaForaDoSite } from "@/lib/ddaDados";
 import { NovoBoleto } from "@/components/NovoBoleto";
 import { Kpi, Pill, Titulo } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
@@ -28,7 +30,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
   const inicio = mes + "-01";
   const fim = somarDias(somarDias(inicio, 32).slice(0, 8) + "01", -1);
   const em7 = somarDias(hoje, 7);
-  const [boletos, ligadas] = await Promise.all([boletosDaLoja(sessao.loja.id, inicio, fim), planilhasDaLoja(sessao.loja.id)]);
+  const [boletos, ligadas, dda] = await Promise.all([boletosDaLoja(sessao.loja.id, inicio, fim), planilhasDaLoja(sessao.loja.id), ddaForaDoSite(sessao.loja.id)]);
   const compras = ligadas.filter((p) => p.tipo.startsWith("compras-"));
   const mesesParaLigar = Array.from({ length: 14 }, (_, i) => somarMes(mesAtual, 1 - i)); // mês que vem até 12 meses atrás
 
@@ -60,6 +62,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
           </div>
         )}
         <ImportarDda />
+        <DdaForaDoSite itens={dda.itens} />
         <ListaBoletos key={buscaUrl} boletos={boletos} hoje={hoje} em7dias={em7} buscaInicial={buscaUrl} />
         {ligadas.length > 0 && <PlanilhasCompras ligadas={compras} mesesParaLigar={mesesParaLigar} />}
       </div>
