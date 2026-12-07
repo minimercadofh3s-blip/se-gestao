@@ -965,3 +965,10 @@ tr.bol-sel td{background:var(--brandSoft)}
 .np-dia{font-weight:500;color:var(--mute)}
 .np-resumo{display:flex;flex-direction:column;gap:4px;padding:14px 18px;border-left:4px solid var(--warn)}
 .np-resumo b{font-size:14px}.np-resumo small{font-size:12.5px;color:var(--mute);line-height:1.45}
+/* Mandar no WhatsApp (topo do Painel) */
+.hero-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.btn-whats{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:99px;background:#fff;color:#15803d;font-weight:700;font-size:13.5px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap}
+.btn-whats svg{width:18px;height:18px;fill:#22c55e}
+.btn-whats:hover{background:#f0fdf4}
+@media (max-width:640px){.btn-whats{width:100%;justify-content:center;margin-bottom:6px}}
+@media print{.btn-whats{display:none!important}}

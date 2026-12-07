@@ -162,10 +162,24 @@ export default async function Painel() {
   if (chkPend.length) itens.push({ gravidade: "warn", titulo: `Checklist do dia: ${chkPend.length} de ${chk!.blocos.length}`, texto: chkPend.map((b) => b.titulo.replace(/ \(.*\)$/, "")).join(" · "), acao: { href: "/checklist", texto: "Abrir" } });
   itens.sort((a, b) => (a.gravidade === b.gravidade ? 0 : a.gravidade === "bad" ? -1 : 1));
 
+  // ── Resumo para o WhatsApp (o botão abre o WhatsApp do aparelho com o texto pronto; quem envia é a pessoa) ──
+  const linhaVenda = (d: (typeof p.vendas)[number]) => d.falta ? `${d.rotulo}: sem dado` : `${d.rotulo}: ${d.valor}${d.delta ? ` (${d.delta.sobe ? "▲" : "▼"} ${d.delta.texto})` : ""}`;
+  const deHoje = abertos.filter((b) => b.pagarEm === hoje);
+  const somaV = (l: { valor: number }[]) => l.reduce((s, b) => s + b.valor, 0);
+  const whats = [
+    `📊 *${loja.nome}* · ${diaCurto(hoje)}`,
+    hh?.temHoje ? `Hoje até ${hh.hora}h: ${brl(hh.vendido)}${hh.variacaoTxt ? ` (${(hh.variacao ?? 0) >= 0 ? "▲" : "▼"} ${hh.variacaoTxt} vs ${hh.nomeAnt})` : ""}` : "",
+    linhaVenda(p.vendas[0]),
+    linhaVenda(p.vendas[1]),
+    `💳 Boletos hoje: ${deHoje.length ? `${brl(somaV(deHoje))} (${deHoje.length})` : "nenhum"}${atrasados.length ? ` · ⚠️ atrasados: ${brl(somaV(atrasados))} (${atrasados.length})` : ""}`,
+    saldo ? `🏦 Saldo Itaú (${ddmm(saldo.data)}): ${brl(saldo.saldo)}${p.pior ? ` · menor saldo previsto: ${brl(p.pior.saldo)} em ${diaCurto(p.pior.data)}` : ""}` : "🏦 Saldo Itaú: não informado",
+    p.difOntem !== null && Math.abs(p.difOntem) >= 1 ? `🧾 Caixa de ontem: ${p.difOntem >= 0 ? "sobrou" : "faltou"} ${brl(Math.abs(p.difOntem))}` : "",
+    itens.length ? `✅ Pendências (${itens.length}):\n${itens.slice(0, 5).map((x) => "• " + x.titulo).join("\n")}` : "✅ Sem pendências",
+  ].filter(Boolean).join("\n");
   return (
     <PainelTela
       nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} apelido={apelido} p={p} itens={itens} conta={LOJA.banco.conta}
-      hh={hh} semanas={semanas} dados={dados} operacao={operacao} conciliar={conciliar} ocultos={ocultos} naoPrevistos={naoPrevistos}
+      hh={hh} semanas={semanas} dados={dados} operacao={operacao} conciliar={conciliar} ocultos={ocultos} naoPrevistos={naoPrevistos} whats={whats}
       metas={{ nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null }}
       saldo={saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null}
     />
