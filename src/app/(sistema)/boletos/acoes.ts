@@ -274,10 +274,14 @@ export async function excluirBoleto(id: string, motivo: string, comentario: stri
   const { data: b, error: e1 } = await supabase.from("boletos").select("*").eq("id", id).eq("loja_id", sessao.loja.id).maybeSingle();
   if (e1 || !b) return { ok: false, erro: "Boleto não encontrado." };
   if (b.pago) return { ok: false, erro: "Este boleto está marcado como pago. Para excluir, toque antes em “Desfazer” (não pago)." };
-  const { error } = await supabase.from("boletos").delete().eq("id", id).eq("loja_id", sessao.loja.id);
-  if (error) return { ok: false, erro: "Não foi possível excluir: " + error.message };
   const nomeMotivo = MOTIVOS_EXCLUIR.find(([k]) => k === motivo)![1];
   const obs = String(b.observacao ?? "");
+  // Boleto que vem da planilha de Compras: a planilha manda. Excluir só no site não adianta (a leitura seguinte traz de volta).
+  const daPlanilha = !!b.chave_planilha;
+  if (!daPlanilha) {
+    const { error } = await supabase.from("boletos").delete().eq("id", id).eq("loja_id", sessao.loja.id);
+    if (error) return { ok: false, erro: "Não foi possível excluir: " + error.message };
+  }
   if (/Lançado pelo DDA/.test(obs)) {
     const cnpj = obs.match(/CNPJ ([\d./-]+)/)?.[1] ?? "";
     const chaves = [b.codigo_barras, `${cnpj}|${b.vencimento}|${Number(b.valor).toFixed(2)}`].filter(Boolean) as string[];
@@ -289,8 +293,10 @@ export async function excluirBoleto(id: string, motivo: string, comentario: stri
   }
   revalidatePath("/boletos");
   revalidatePath("/");
+  const valorBR = Number(b.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  if (daPlanilha) return { ok: false, erro: `Este boleto vem da planilha de Compras, e ela manda nos boletos de mercadoria. Para tirar do site: apague a linha de ${b.fornecedor} (${valorBR}, vencimento ${String(b.vencimento).split("-").reverse().join("/")}) na aba BASE DE NOTAS e, no fim da página de Boletos, toque em “Atualizar das planilhas”. Ele sai do site sozinho.` + (/Lançado pelo DDA/.test(obs) ? ` No DDA, ele já ficou marcado como “${nomeMotivo}”.` : "") };
   // A planilha de Compras não é alterada pelo site: se o boleto está lá, a próxima leitura traria ele de volta.
-  const naPlanilha = !!b.chave_planilha || ehMercadoria(b.categoria);
+  const naPlanilha = ehMercadoria(b.categoria);
   return { ok: true, aviso: naPlanilha ? `apague também a linha deste boleto na BASE DE NOTAS da planilha de Compras (${b.fornecedor}, ${Number(b.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}). Se ficar lá, ele volta para o site na próxima leitura da planilha.` : undefined };
 }
 
