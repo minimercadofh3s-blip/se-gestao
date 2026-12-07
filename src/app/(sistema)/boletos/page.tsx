@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { ListaBoletos } from "@/components/ListaBoletos";
 import { ImportarDda } from "@/components/ImportarDda";
+import { ImportarComprovantes } from "@/components/ImportarComprovantes";
 import { DdaForaDoSite } from "@/components/DdaForaDoSite";
 import { ddaForaDoSite } from "@/lib/ddaDados";
 import { NovoBoleto } from "@/components/NovoBoleto";
@@ -62,6 +63,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
           </div>
         )}
         <ImportarDda />
+        <ImportarComprovantes />
         <DdaForaDoSite itens={dda.itens} />
         <ListaBoletos key={buscaUrl} boletos={boletos} hoje={hoje} em7dias={em7} buscaInicial={buscaUrl} />
         {ligadas.length > 0 && <PlanilhasCompras ligadas={compras} mesesParaLigar={mesesParaLigar} />}

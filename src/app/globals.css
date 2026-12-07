@@ -835,6 +835,7 @@ tr.bol-sel td{background:var(--brandSoft)}
 .dda-res{border-top:1px solid var(--line);padding:14px 20px 18px;display:flex;flex-direction:column;gap:14px}
 .dda-res-top{font-size:13px;color:var(--ink2)}
 .dda-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.dda-kpis.tres{grid-template-columns:repeat(3,1fr)}
 .dda-kpis>div{border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:1px}
 .dda-kpis b{font-size:22px;font-variant-numeric:tabular-nums}.dda-kpis span{font-size:12.5px;font-weight:600}.dda-kpis small{font-size:12px;color:var(--mute)}
 .dda-kpis .ok{background:var(--okSoft)}.dda-kpis .ok b{color:var(--ok)}.dda-kpis .warn{background:var(--warnSoft)}.dda-kpis .warn b{color:var(--warn)}
@@ -860,7 +861,7 @@ tr.bol-sel td{background:var(--brandSoft)}
 .dda-fs-quando{font-size:11.5px;color:var(--mute)}.dda-ok{color:var(--ok)!important;font-size:12px}.dda-fs-form .dda-erro{font-size:12px}
 @media (max-width:640px){.dda-fs-top{flex-direction:column}.dda-fs-sep{display:none}.dda-fs-btns .btn-sec:first-child{flex:1 1 100%}}
 .dda-res details summary{cursor:pointer;font-size:13.5px;font-weight:600;padding:4px 0 8px}
-@media (max-width:640px){.dda-kpis{grid-template-columns:repeat(2,1fr)}.dda-it{flex-direction:column}.dda-it-r{align-items:stretch;flex-direction:row;justify-content:space-between;align-items:center}}
+@media (max-width:640px){.dda-kpis,.dda-kpis.tres{grid-template-columns:repeat(2,1fr)}.dda-it{flex-direction:column}.dda-it-r{align-items:stretch;flex-direction:row;justify-content:space-between;align-items:center}}
 .dda-conf-txt{flex:1;min-width:220px;display:flex;flex-direction:column;gap:3px}
 .dda-conf-txt b{font-size:14px}.dda-conf-txt small{font-size:12.5px;color:var(--ink2);line-height:1.45}
 .dda-conf .btn-sec{min-height:38px;padding:7px 14px;font-size:13.5px}

@@ -204,7 +204,7 @@ export function linhaFormatada(linha: string): string {
 }
 
 /** Dígito geral do código de barras (posição 5 no bancário, 4 na conta de consumo) confere? */
-function dvGeralOk(c: string): boolean {
+export function dvGeralOk(c: string): boolean {
   if (c[0] === "8") {
     const resto = c.slice(0, 3) + c.slice(4);
     const dv = c[2] === "8" || c[2] === "9" ? mod11Arrec(resto) : mod10(resto);

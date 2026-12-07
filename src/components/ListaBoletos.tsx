@@ -186,7 +186,7 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
                   <span className="s">{obs}</span>
                   <span className={"pill so-s " + COR[b.status]}>{b.status}</span>
                   <button type="button" className={"bol-clipe" + (b.anexos ? " tem" : "")} onClick={() => setAberto(aberto === b.id ? null : b.id)} aria-expanded={aberto === b.id}>
-                    📎 {b.anexos ? b.anexos + (b.anexos > 1 ? " arquivos" : " arquivo") : "anexar"}
+                    📎 {b.comprovante ? "comprovante" + (b.anexos > 1 ? " +" + (b.anexos - 1) : "") : b.anexos ? b.anexos + (b.anexos > 1 ? " arquivos" : " arquivo") : "anexar"}
                   </button>
                   <CodigoBoleto key={b.id + (b.codigoBarras ?? "")} id={b.id} codigo={b.codigoBarras} podeIncluir={!b.pago && b.forma === "Boleto"} />
                   {vaiNoDda(b) && (!b.pago || temDda(b)) && (

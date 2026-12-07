@@ -52,6 +52,8 @@ export type Boleto = {
   competencia: string;
   /** Quantos arquivos (fatura, comprovante) estão anexados. */
   anexos: number;
+  /** Tem comprovante de pagamento anexado. */
+  comprovante?: boolean;
   /** Pago segundo o extrato do Itaú ("BOLETO PAGO" de mesmo valor perto da data), mesmo sem baixa na planilha. */
   baixaExtrato?: string;
   /** Juros e multa por atraso, quando o extrato mostra o boleto pago com valor maior. */
@@ -90,9 +92,13 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
   const linhas = (data ?? []) as unknown as Linha[];
   // Quantos anexos cada boleto tem (antes da etapa 14 a tabela não existe: zero).
   const anexos = new Map<string, number>();
+  const comprovantes = new Set<string>();
   if (linhas.length) {
-    const { data: an } = await supabase.from("anexos").select("boleto_id").eq("loja_id", lojaId).not("boleto_id", "is", null);
-    for (const a of (an ?? []) as { boleto_id: string }[]) anexos.set(a.boleto_id, (anexos.get(a.boleto_id) ?? 0) + 1);
+    const { data: an } = await supabase.from("anexos").select("boleto_id, tipo").eq("loja_id", lojaId).not("boleto_id", "is", null);
+    for (const a of (an ?? []) as { boleto_id: string; tipo: string }[]) {
+      anexos.set(a.boleto_id, (anexos.get(a.boleto_id) ?? 0) + 1);
+      if (a.tipo === "comprovante") comprovantes.add(a.boleto_id);
+    }
   }
   // Baixa automática pelo "BOLETO PAGO" do extrato: mesmo valor, ou pago com atraso com juros e multa (ver jurosAtraso.ts).
   const baixa = new Map<string, Casamento>();
@@ -116,7 +122,7 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
         id: b.id, vencimento: b.vencimento, pagarEm, fornecedor: b.fornecedor, documento: b.documento ?? "",
         valor: Number(b.valor), forma: b.forma, pago, observacao: [b.observacao ?? "", notaBaixa].filter(Boolean).join(" · "), status,
         baixaExtrato: pagoExtrato, juros: cas?.juros || undefined, naoPrevisto: ehNaoPrevisto(b.observacao),
-        categoria: b.categoria || "Mercadoria", conta: b.conta ?? "", competencia: b.competencia ? b.competencia.slice(0, 7) : "", anexos: anexos.get(b.id) ?? 0,
+        categoria: b.categoria || "Mercadoria", conta: b.conta ?? "", competencia: b.competencia ? b.competencia.slice(0, 7) : "", anexos: anexos.get(b.id) ?? 0, comprovante: comprovantes.has(b.id) || undefined,
         dda: b.dda_em ?? undefined, codigoBarras: b.codigo_barras ?? undefined,
       };
     })

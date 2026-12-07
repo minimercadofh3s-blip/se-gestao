@@ -10,6 +10,8 @@ import { codigoDeBarras } from "@/lib/leituraConta";
 import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 import { itensDoPdf } from "@/lib/pdf";
+import { PDFDocument } from "pdf-lib";
+import { casarComprovantes, lerComprovantes, type Comprovante } from "@/lib/comprovantes";
 import { chaveDda, conciliarDda, lerDda, MOTIVOS_EXCLUIR, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
 
 export type Resultado = { ok: boolean; erro?: string; aviso?: string };
@@ -391,4 +393,78 @@ export async function apagarAnexo(id: string): Promise<Resultado> {
   if (error) return { ok: false, erro: "Não consegui apagar: " + error.message };
   revalidatePath("/boletos");
   return { ok: true };
+}
+
+export type ResultadoComprovantes = {
+  ok: boolean; erro?: string; aviso?: string;
+  lidos?: number;
+  anexados?: { fornecedor: string; valor: number; pagina: number; por: "codigo" | "valor"; marcouPago: boolean }[];
+  jaTinham?: { fornecedor: string; valor: number; pagina: number }[];
+  sobras?: Comprovante[];
+};
+
+/** PDF com os comprovantes de vários boletos pagos: cada página vai para o boleto dela, como comprovante, e o boleto fica pago. */
+export async function importarComprovantes(_antes: ResultadoComprovantes | null, form: FormData): Promise<ResultadoComprovantes> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const arq = form.get("pdf");
+  if (!(arq instanceof File) || !arq.size) return { ok: false, erro: "Escolha o PDF dos comprovantes." };
+  if (arq.type && arq.type !== "application/pdf") return { ok: false, erro: "Envie o PDF dos comprovantes (não foto)." };
+  if (arq.size > 4 * 1024 * 1024) return { ok: false, erro: "O PDF passa de 4 MB. Gere em partes menores." };
+  const bytes = new Uint8Array(await arq.arrayBuffer());
+  let comps: Comprovante[];
+  try { comps = lerComprovantes(await itensDoPdf(bytes.slice())) /* cópia: a leitura pode consumir os bytes */; }
+  catch { return { ok: false, erro: "Não foi possível abrir este PDF." }; }
+  if (!comps.length) return { ok: false, erro: "Não encontrei comprovantes com código de barras neste PDF. Confira se é o comprovante gerado pelo banco (não uma foto escaneada)." };
+
+  const lojaId = sessao.loja.id;
+  const supabase = await supabaseServidor();
+  const refs = comps.flatMap((c) => [c.vencimento, c.pagoEm]).filter((d): d is string => !!d).sort();
+  const de = somarDias(refs[0] ?? hojeISO(), -45), ate = somarDias(refs.at(-1) ?? hojeISO(), 45);
+  const consulta = (col: string) => supabase.from("boletos").select(col).eq("loja_id", lojaId).gte("vencimento", de).lte("vencimento", ate);
+  const COL = "id, fornecedor, documento, valor, vencimento, pago, conta, competencia";
+  let { data, error } = await consulta(COL + ", codigo_barras");
+  if (error && /codigo_barras/.test(error.message)) ({ data, error } = await consulta(COL));
+  if (error) return { ok: false, erro: "Não foi possível ler os boletos: " + error.message };
+  type L = { id: string; fornecedor: string; documento: string | null; valor: number; vencimento: string; pago: boolean; conta: string | null; competencia: string | null; codigo_barras?: string | null };
+  const linhas = (data ?? []) as unknown as L[];
+  const porId = new Map(linhas.map((b) => [b.id, b]));
+  const { casados, sobras } = casarComprovantes(comps, linhas.map((b) => ({ id: b.id, fornecedor: b.fornecedor, valor: Number(b.valor), vencimento: b.vencimento, codigoBarras: b.codigo_barras, pago: b.pago })));
+
+  // Quem já tem comprovante não recebe outro (o mesmo PDF enviado duas vezes não duplica).
+  const { data: an } = casados.length
+    ? await supabase.from("anexos").select("boleto_id").eq("loja_id", lojaId).eq("tipo", "comprovante").in("boleto_id", casados.map((c) => c.boletoId))
+    : { data: [] };
+  const comComprovante = new Set(((an ?? []) as { boleto_id: string }[]).map((a) => a.boleto_id));
+
+  const original = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const nomeBase = (arq.name || "comprovantes").replace(/\.pdf$/i, "");
+  const anexados: NonNullable<ResultadoComprovantes["anexados"]> = [], jaTinham: NonNullable<ResultadoComprovantes["jaTinham"]> = [];
+  const avisos: string[] = [];
+  for (const c of casados) {
+    const b = porId.get(c.boletoId)!;
+    if (comComprovante.has(b.id)) { jaTinham.push({ fornecedor: b.fornecedor, valor: Number(b.valor), pagina: c.comprovante.pagina }); continue; }
+    const doc = await PDFDocument.create();
+    const [pg] = await doc.copyPages(original, [c.comprovante.pagina - 1]);
+    doc.addPage(pg);
+    const arquivo = new File([(await doc.save()).slice().buffer as ArrayBuffer], `${nomeBase} - pág. ${c.comprovante.pagina}.pdf`, { type: "application/pdf" });
+    const r = await guardarAnexo(lojaId, sessao.email, b.id, "comprovante", arquivo, descricaoDe(b));
+    if (!r.ok) { avisos.push(`${b.fornecedor}: ${r.erro}`); continue; }
+    comComprovante.add(b.id);
+    let marcouPago = false;
+    if (!b.pago) {
+      const { error: e2 } = await supabase.from("boletos").update({ pago: true, pago_em: c.comprovante.pagoEm ?? hojeISO() }).eq("id", b.id).eq("loja_id", lojaId);
+      if (!e2) {
+        marcouPago = true;
+        const av = await marcarPagoNaPlanilha(lojaId, { fornecedor: b.fornecedor, documento: b.documento, valor: Number(b.valor), vencimento: b.vencimento }, true);
+        if (av) avisos.push(av);
+      }
+    }
+    // O código de barras do comprovante completa o boleto lançado sem ele
+    if (c.comprovante.codigo && "codigo_barras" in b && !b.codigo_barras) await supabase.from("boletos").update({ codigo_barras: c.comprovante.codigo }).eq("id", b.id).eq("loja_id", lojaId);
+    anexados.push({ fornecedor: b.fornecedor, valor: Number(b.valor), pagina: c.comprovante.pagina, por: c.por, marcouPago });
+  }
+  revalidatePath("/boletos");
+  revalidatePath("/");
+  return { ok: true, lidos: comps.length, anexados, jaTinham, sobras, aviso: [...new Set(avisos)].join("; ") || undefined };
 }
