@@ -57,7 +57,7 @@ export type Boleto = {
   /** Juros e multa por atraso, quando o extrato mostra o boleto pago com valor maior. */
   juros?: number;
   /** Dia e valor em que o boleto saiu de fato da conta (pelo extrato; ou o dia de pagamento anotado). */
-  saiu?: { data: string; valor: number };
+  saiu?: { data: string; valor: number; extrato: boolean };
   /** Dia em que o boleto foi achado no DDA do banco (Boletos › conferir DDA). Vazio = ainda não achado. */
   dda?: string;
   /** Código de barras (44 números), para copiar a linha digitável e pagar pelo app do banco. */
@@ -121,7 +121,7 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
         id: b.id, vencimento: b.vencimento, pagarEm, fornecedor: b.fornecedor, documento: b.documento ?? "",
         valor: Number(b.valor), forma: b.forma, pago, observacao: [b.observacao ?? "", notaBaixa].filter(Boolean).join(" · "), status,
         baixaExtrato: pagoExtrato, juros: cas?.juros || undefined,
-        saiu: (() => { const c = cas ?? saida.get(b.id); return c ? { data: c.data, valor: c.pago } : b.pago && b.pago_em ? { data: b.pago_em, valor: Number(b.valor) } : undefined; })(), naoPrevisto: ehNaoPrevisto(b.observacao),
+        saiu: (() => { const c = cas ?? saida.get(b.id); return c ? { data: c.data, valor: c.pago, extrato: true } : b.pago && b.pago_em ? { data: b.pago_em, valor: Number(b.valor), extrato: false } : undefined; })(), naoPrevisto: ehNaoPrevisto(b.observacao),
         categoria: b.categoria || "Mercadoria", conta: b.conta ?? "", competencia: b.competencia ? b.competencia.slice(0, 7) : "", anexos: anexos.get(b.id) ?? 0,
         dda: b.dda_em ?? undefined, codigoBarras: b.codigo_barras ?? undefined,
       };

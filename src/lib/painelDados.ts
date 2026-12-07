@@ -11,7 +11,7 @@ import { avaliarMetas, FOCOS } from "@/lib/metas";
 import { guardarPrevisaoSemana, metasDoMes } from "@/lib/metasDados";
 import { paraGuardar, segundaDa, semanaDaPrevisao } from "@/lib/capacidade";
 import { brl } from "@/lib/formato";
-import { ddmm, proximoDiaUtil, somarDias } from "@/lib/datas";
+import { ddmm, somarDias } from "@/lib/datas";
 import { boletosDaLoja, fechamentosDaLoja, resumoDoDia, type Loja } from "@/lib/dados";
 import { somarMes } from "@/lib/meses";
 import { previsaoDaLoja } from "@/lib/previsaoLoja";
@@ -81,17 +81,15 @@ export async function dadosDoPainel(loja: Loja) {
     cookies(),
     seguro(boletosDaLoja(loja.id, mes + "-01", hoje), []),
   ]);
-  // ── Conta da empresa agora: último saldo do Itaú − boletos pagos depois + Pix e cartões que já caíram (pelo fechamento) ──
+  // ── Conta da empresa agora: último saldo do Itaú − boletos pagos depois dele (Pix e cartões não entram: só se sabe no outro dia).
+  // Boleto do mesmo dia do saldo entra, a não ser que já apareça no extrato (aí já está dentro do saldo). ──
   const contaAgora = saldo ? await (async () => {
     const D = saldo.data;
     const bols = await seguro(boletosDaLoja(loja.id, somarDias(D, -20), hoje), []);
-    const pagos = bols.filter((b) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && (b.saiu?.data ?? b.pagarEm) > D && (b.saiu?.data ?? b.pagarEm) <= hoje);
-    const depois = (x: string) => x > D && x <= hoje;
-    const pix = fech.filter((f) => depois(f.data)).reduce((s, f) => s + f.pix, 0);
-    const cartoes = fech.reduce((s, f) => s + (depois(proximoDiaUtil(somarDias(f.data, 1))) ? f.debito : 0) + (depois(proximoDiaUtil(somarDias(f.data, 30))) ? f.credito + f.alimentacao : 0), 0);
-    const boletos = pagos.reduce((s, b) => s + (b.saiu?.valor ?? b.valor), 0);
-    const r2 = (n: number) => Math.round(n * 100) / 100;
-    return { data: D, saldo: saldo.saldo, boletos: r2(boletos), qtd: pagos.length, pix: r2(pix), cartoes: r2(cartoes), agora: r2(saldo.saldo - boletos + pix + cartoes) };
+    const dia = (b: (typeof bols)[number]) => b.saiu?.data ?? b.pagarEm;
+    const pagos = bols.filter((b) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && (dia(b) > D || (dia(b) === D && !b.saiu?.extrato)) && dia(b) <= hoje);
+    const boletos = Math.round(pagos.reduce((s, b) => s + (b.saiu?.valor ?? b.valor), 0) * 100) / 100;
+    return { data: D, saldo: saldo.saldo, boletos, qtd: pagos.length, agora: Math.round((saldo.saldo - boletos) * 100) / 100 };
   })() : null;
   // Cartão do Itaú: quantos lançamentos do extrato ainda esperam resposta na Conciliação
   const conciliar = ext && !ext.falta && ext.lancamentos.length

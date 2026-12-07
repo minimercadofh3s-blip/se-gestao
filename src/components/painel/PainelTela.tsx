@@ -51,8 +51,8 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
-  /** Último saldo do Itaú − boletos pagos depois + Pix e cartões que já caíram. */
-  contaAgora?: { data: string; saldo: number; boletos: number; qtd: number; pix: number; cartoes: number; agora: number } | null;
+  /** Último saldo do Itaú − boletos pagos depois. */
+  contaAgora?: { data: string; saldo: number; boletos: number; qtd: number; agora: number } | null;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
   operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
   conciliar?: { pendentes: number; ate: string } | null;
@@ -174,11 +174,9 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
             <div className="ca-linhas">
               <div><span>Saldo do Itaú em {ddmm(contaAgora.data)}</span><b>{brl(contaAgora.saldo)}</b></div>
               <div><span>− Boletos pagos depois{contaAgora.qtd ? ` (${contaAgora.qtd})` : ""}</span><b className="ca-sai">{brl(contaAgora.boletos)}</b></div>
-              <div><span>+ Pix das vendas depois</span><b className="ca-entra">{brl(contaAgora.pix)}</b></div>
-              <div><span>+ Cartões que já caíram</span><b className="ca-entra">{brl(contaAgora.cartoes)}</b></div>
               <div className="ca-tot"><span>= Deve ter agora</span><b>{brl(contaAgora.agora)}</b></div>
             </div>
-            <p className="sub2 ca-nota">O Pix de hoje entra na conta quando você lançar o fechamento do dia. Se o Itaú mostrar outro valor, anexe o extrato para conferir.</p>
+            <p className="sub2 ca-nota">Não conta o Pix e os cartões que caíram depois do saldo: por isso o Itaú pode mostrar a mais. Atualize o saldo ou anexe o extrato para recomeçar a conta.</p>
           </div>
         )}
         {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
