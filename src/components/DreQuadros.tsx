@@ -6,6 +6,7 @@ import { normal } from "@/lib/planilhas/lerCompras";
 import type { Dre, LinhaDre } from "@/lib/planilhas/lerDre";
 import { codigo, orcadoDoMes, porqueDoMes, type MetaDre, type OperacaoMes } from "@/lib/dreOrcado";
 import { mesDaDre } from "@/lib/criaFluxoDcc";
+import { IndicadoresOperacao } from "./IndicadoresOperacao";
 
 const num = (v: number, casas: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 const mil = (v: number | null) => (v == null ? "–" : v === 0 ? "–" : Math.abs(v) < 50 ? (v < 0 ? "(0,0)" : "0,0") : v < 0 ? "(" + num(-v / 1000, 1) + ")" : num(v / 1000, 1));
@@ -108,35 +109,7 @@ export function DreQuadros({ dre, metas = {}, operacao = {} }: { dre: Dre; metas
         const op = operacao[mesDaDre(dre.meses[i]) ?? ""];
         if (!op) return null;
         const opA = ant != null ? operacao[mesDaDre(dre.meses[ant]) ?? ""] : undefined;
-        const ticket = op.fat / op.cli, porDia = op.cli / op.dias;
-        // Base de comparação: mês anterior, ou a meta do mês no modo Orçado
-        const bTicket = vsOrc ? meta?.ticket ?? null : opA ? opA.fat / opA.cli : null;
-        const bDia = vsOrc ? meta?.clientes ?? null : opA ? opA.cli / opA.dias : null;
-        const bCli = vsOrc ? (meta?.clientes ? meta.clientes * op.dias : null) : opA && !parcial ? opA.cli : null;
-        const cmp = (a: number, b: number | null) => { const vr = variacao(a, b); return vr.txt === "–" ? null : <span className={vr.bom == null ? "" : vr.bom ? "bom" : "ruim"}>{vr.txt}</span>; };
-        const rot = vsOrc ? "vs meta" : ant != null ? "vs " + dre.meses[ant] : "";
-        const n0 = (x: number) => Math.round(x).toLocaleString("pt-BR");
-        return (
-          <section className="dx-op" aria-label="Indicadores da operação">
-            <div className="dx-op-tit">Indicadores da operação<small>{op.dias} dias com venda · Planilha de Vendas</small></div>
-            <div className="dx-op-g">
-              <div><span>Clientes no mês</span><b>{n0(op.cli)}</b><small>{cmp(op.cli, bCli) ?? "–"} {bCli != null && rot}</small></div>
-              <div><span>Clientes por dia</span><b>{n0(porDia)}</b><small>{cmp(porDia, bDia) ?? "–"} {bDia != null && rot}</small></div>
-              <div><span>Ticket médio</span><b>R$ {num(ticket, 2)}</b><small>{cmp(ticket, bTicket) ?? "–"} {bTicket != null && rot}</small></div>
-            </div>
-            {bTicket != null && bDia != null && opA && !vsOrc && (
-              <p className="dx-op-pq">
-                {(() => {
-                  // Quanto da variação da venda por dia veio de mais/menos clientes e quanto do ticket
-                  const vDia = op.fat / op.dias, vDiaA = opA.fat / opA.dias;
-                  const pelosClientes = (porDia - bDia) * bTicket, peloTicket = (ticket - bTicket) * porDia;
-                  const f = (x: number) => (x >= 0 ? "+" : "−") + "R$ " + n0(Math.abs(x));
-                  return `Venda por dia: R$ ${n0(vDia)} contra R$ ${n0(vDiaA)} em ${dre.meses[ant!]} (${f(vDia - vDiaA)}). Pelos clientes: ${f(pelosClientes)} por dia; pelo ticket: ${f(peloTicket)} por dia.`;
-                })()}
-              </p>
-            )}
-          </section>
-        );
+        return <IndicadoresOperacao op={op} base={vsOrc ? null : opA} meta={vsOrc ? meta ?? {} : null} rotulo="Indicadores da operação" nomeBase={ant != null ? dre.meses[ant] : ""} totalComparavel={!parcial} fonte="Planilha de Vendas" />;
       })()}
 
       <section className="dx-dem">

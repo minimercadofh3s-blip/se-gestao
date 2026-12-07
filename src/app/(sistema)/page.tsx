@@ -80,6 +80,20 @@ export default async function Painel() {
   ]);
 
   const comparativo = comp?.dados?.base.map((b) => ({ data: b.data, fat: b.fat, cli: b.cli })) ?? null;
+
+  // ── Clientes e ticket: o mês até ontem × os mesmos dias do mês passado (como na DRE) ──
+  const porDiaV = new Map<string, { fat: number; cli: number }>();
+  for (const b of comp?.dados?.base ?? []) if (b.diaTodo || !porDiaV.has(b.data)) porDiaV.set(b.data, { fat: b.fat, cli: b.cli });
+  const somaOp = (de: string, ate: string) => {
+    const o = { fat: 0, cli: 0, dias: 0 };
+    for (const [d, x] of porDiaV) if (d >= de && d <= ate && x.cli > 0) { o.fat += x.fat; o.cli += x.cli; o.dias++; }
+    return o.dias ? o : null;
+  };
+  const mesAnt = somarMes(mes, -1);
+  const fimAnt = (() => { const n = Number(ontem.slice(8, 10)); const ult = new Date(Date.UTC(Number(mesAnt.slice(0, 4)), Number(mesAnt.slice(5, 7)), 0)).getUTCDate(); return `${mesAnt}-${String(Math.min(n, ult)).padStart(2, "0")}`; })();
+  const opMes = ontem.startsWith(mes) ? somaOp(mes + "-01", ontem) : null;
+  const opAnt = opMes ? somaOp(mesAnt + "-01", fimAnt) : null;
+  const operacao = opMes ? { op: opMes, base: opAnt, nomeBase: `1 a ${Number(fimAnt.slice(8, 10))}/${mesAnt.slice(5, 7)}`, rotulo: `Clientes e ticket · ${nomeMesLongo(mes)} até ontem` } : null;
   const p = montarPainel({
     hoje, fechamentos: fech, comparativo,
     margem: pl?.dados?.margem ?? null, margemLidaEm: pl?.lidoEm,
@@ -137,7 +151,7 @@ export default async function Painel() {
   return (
     <PainelTela
       nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} apelido={apelido} p={p} itens={itens} conta={LOJA.banco.conta}
-      hh={hh} semanas={semanas} dados={dados}
+      hh={hh} semanas={semanas} dados={dados} operacao={operacao}
       metas={{ nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null }}
       saldo={saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null}
     />

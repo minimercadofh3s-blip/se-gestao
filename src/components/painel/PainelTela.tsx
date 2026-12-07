@@ -11,6 +11,8 @@ import { ddmm } from "@/lib/datas";
 import type { montarPainel } from "@/lib/painelHome";
 import type { montarHoraHora } from "@/lib/horaHora";
 import type { LinhaMeta } from "@/lib/metas";
+import type { OperacaoMes } from "@/lib/dreOrcado";
+import { IndicadoresOperacao } from "@/components/IndicadoresOperacao";
 import type { Semana } from "@/lib/capacidade";
 
 export type ItemDado = { texto: string; ok: boolean; link?: { href: string; texto: string } };
@@ -44,11 +46,12 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados }: {
+export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados, operacao }: {
   nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
+  operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
 }) {
   const [vOntem, vMes, ...vendas] = p.vendas;
   const totFormas = p.formas.reduce((s, f) => s + f.valor, 0);
@@ -114,6 +117,10 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
             {dados.map((d) => <span key={d.texto} className="dz"><i />{d.texto}</span>)}
           </div>
         </details>
+      )}
+
+      {operacao && (
+        <IndicadoresOperacao op={operacao.op} base={operacao.base} rotulo={operacao.rotulo} nomeBase={operacao.nomeBase} className="card c12 dx-op dx-op-painel" />
       )}
 
       <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
