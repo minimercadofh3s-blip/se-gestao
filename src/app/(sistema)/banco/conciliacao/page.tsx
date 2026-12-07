@@ -2,7 +2,8 @@
 // meses sem extrato mostram a planilha Conciliação Bancária Itaú (aba Resumo do mês).
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AnexarExtrato } from "@/components/extrato/AnexarExtrato";
+import { AnexarExtrato, BuscarNoBanco } from "@/components/extrato/AnexarExtrato";
+import { openFinanceLigado } from "@/lib/extrato/openFinance";
 import { ExtratoMes } from "@/components/extrato/ExtratoMes";
 import { extratoDaLoja, resumosDoExtrato } from "@/lib/extrato/dados";
 import { resumoDoMes, semanasDoMes } from "@/lib/extrato/resumo";
@@ -38,7 +39,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
       {ultimoDia && <p className="ex-ultimo">Extrato no site até <b>{ddmmaaaa(ultimoDia)}</b>. Exporte o próximo começando em <b>{ddmmaaaa(somarDias(ultimoDia, -2))}</b>: o Pix de sábado e domingo o Itaú só lança na segunda, e o que se repetir não entra duas vezes.</p>}
       <div className="ex-corpo">
       {ext.falta ? <p className="entrada-msg erro">Falta criar as tabelas do extrato no banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0017_extrato.sql e clique em Run.</p>
-        : podeResponder ? <AnexarExtrato /> : <p className="hf-mute">O dono ou o gerente anexam o extrato.</p>}
+        : podeResponder ? <>{openFinanceLigado() && <BuscarNoBanco />}<AnexarExtrato /></> : <p className="hf-mute">O dono ou o gerente anexam o extrato.</p>}
       {meses.length > 1 && (
         <div className="ex-meses">
           {meses.map((m) => <Link key={m} href={"?mes=" + m} className={m === mesVer ? "on" : ""}>{nomeMes(m + "-01")}{resumos.some((x) => x.mes === m) ? "" : " · planilha"}</Link>)}

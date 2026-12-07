@@ -5,6 +5,8 @@ import { lojaAtual } from "@/lib/dados";
 import { ENTRADAS, SAIDAS, nomeDaRegra, nomeDo } from "@/lib/extrato/classificar";
 import { lerOfx } from "@/lib/extrato/ofx";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { extratoOpenFinance, openFinanceLigado, soOsNovos } from "@/lib/extrato/openFinance";
+import { hojeISO, somarDias } from "@/lib/datas";
 
 export type ResultadoExtrato = { ok: boolean; erro?: string; msg?: string };
 const GESTOR = ["dono", "gerente"];
@@ -33,6 +35,13 @@ export async function anexarExtrato(_antes: ResultadoExtrato | null, form: FormD
   // Quantos já existiam (o mesmo lançamento em dois arquivos não entra duas vezes).
   const datas = e.lancamentos.map((l) => l.data).sort();
   const { count: antes } = await supabase.from("extrato_lancamentos").select("chave", { count: "exact", head: true }).eq("loja_id", lojaId).gte("data", datas[0]).lte("data", datas.at(-1)!);
+  // O que veio antes pelo Open Finance no mesmo dia e valor sai: o OFX tem o texto que as regras conhecem.
+  const { data: doBanco } = await supabase.from("extrato_lancamentos").select("chave, data, valor").eq("loja_id", lojaId).like("chave", "of|%").gte("data", datas[0]).lte("data", datas.at(-1)!);
+  if (doBanco?.length) {
+    const sobram = new Set(soOsNovos(doBanco as { chave: string; data: string; valor: number }[], e.lancamentos).map((x) => x.chave));
+    const tirar = (doBanco as { chave: string }[]).map((x) => x.chave).filter((c) => !sobram.has(c));
+    for (let i = 0; i < tirar.length; i += 200) await supabase.from("extrato_lancamentos").delete().eq("loja_id", lojaId).in("chave", tirar.slice(i, i + 200));
+  }
   for (let i = 0; i < e.lancamentos.length; i += 500) {
     const lote = e.lancamentos.slice(i, i + 500).map((l) => ({ loja_id: lojaId, chave: l.chave, data: l.data, valor: l.valor, descricao: l.descricao, por: sessao.email }));
     const { error } = await supabase.from("extrato_lancamentos").upsert(lote, { onConflict: "loja_id,chave", ignoreDuplicates: true });
@@ -48,6 +57,30 @@ export async function anexarExtrato(_antes: ResultadoExtrato | null, form: FormD
   const novos = (depois ?? 0) - (antes ?? 0);
   const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
   return { ok: true, msg: `Extrato de ${dm(datas[0])} a ${dm(datas.at(-1)!)}: ${novos} lançamentos novos${e.lancamentos.length - novos > 0 ? `, ${e.lancamentos.length - novos} já estavam no site` : ""}.` };
+}
+
+/** Busca o extrato direto no banco (Open Finance pelo Pluggy): os últimos 35 dias. O que já está no site não entra de novo. */
+export async function buscarNoBanco(): Promise<ResultadoExtrato> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  if (!GESTOR.includes(sessao.loja.papel)) return { ok: false, erro: "Só o dono ou o gerente buscam o extrato." };
+  if (!openFinanceLigado()) return { ok: false, erro: "O Open Finance ainda não está ligado: faltam as chaves do Pluggy na Vercel." };
+  const ate = hojeISO(), de = somarDias(ate, -35);
+  let r;
+  try { r = await extratoOpenFinance(de, ate); } catch (e) { return { ok: false, erro: (e as Error).message }; }
+  const supabase = await supabaseServidor();
+  const lojaId = sessao.loja.id;
+  const { data: ja, error: e1 } = await supabase.from("extrato_lancamentos").select("data, valor").eq("loja_id", lojaId).gte("data", de).lte("data", ate);
+  if (e1) return { ok: false, erro: /extrato_lancamentos/.test(e1.message) ? FALTA : "Não foi possível ler o extrato do site: " + e1.message };
+  const novos = soOsNovos(r.transacoes.filter((t) => t.valor !== 0), (ja ?? []) as { data: string; valor: number }[]);
+  for (let i = 0; i < novos.length; i += 500) {
+    const lote = novos.slice(i, i + 500).map((t) => ({ loja_id: lojaId, chave: "of|" + t.id, data: t.data, valor: t.valor, descricao: t.descricao, por: "Open Finance" }));
+    const { error } = await supabase.from("extrato_lancamentos").upsert(lote, { onConflict: "loja_id,chave", ignoreDuplicates: true });
+    if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
+  }
+  if (r.conta.saldo != null) await supabase.from("saldos_banco").upsert({ loja_id: lojaId, data: ate, saldo: r.conta.saldo }, { onConflict: "loja_id,data" });
+  revalidatePath("/", "layout");
+  return { ok: true, msg: `Banco consultado: ${novos.length} ${novos.length === 1 ? "lançamento novo" : "lançamentos novos"} dos últimos 35 dias${r.conta.saldo != null ? `, saldo atualizado` : ""}.` };
 }
 
 /** Responde o que um nome é. Vale para todos os lançamentos dele (agora e nos próximos extratos). */
