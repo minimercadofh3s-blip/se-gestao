@@ -18,7 +18,10 @@ function semanaVazia(segunda: string): SemanaCompras {
 export type BoletoSemana = { id: string; fornecedor: string; documento: string; vencimento: string; valor: number; pago: boolean };
 
 /** `boletos`: os boletos lançados no site; os da nota (mesmo número e fornecedor) valem no lugar das parcelas do XML. */
-export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], boletos: BoletoSemana[] = []): SemanaCompras[] {
+/** Compra paga no Pix reconhecida na conciliação do banco (ex.: Ceasa): entra no dia em que foi paga. */
+export type CompraDoBanco = { fornecedor: string; valor: number; data: string };
+
+export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], boletos: BoletoSemana[] = [], doBanco: CompraDoBanco[] = []): SemanaCompras[] {
   const semanas = planilha.map((s) => ({ ...s, dias: s.dias.map((d) => ({ ...d, compras: [...d.compras] })), vence: s.vence.map((d) => ({ ...d, itens: [...d.itens] })) }));
   const compras = planilha.flatMap((s) => s.dias.flatMap((d) => d.compras.map((c) => ({ data: d.data, fornecedor: c.fornecedor, valor: c.valor }))));
   const pegar = (segunda: string) => {
@@ -57,6 +60,15 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], bo
       const w = pegar(mais(segundaDe(pagar), -7));
       w.vence[diasEntre(mais(w.segunda, 7), pagar)]?.itens.push({ fornecedor: nome, valor: p.valor, nota: n.numero });
     }
+  }
+  // Compras reconhecidas no extrato do banco (Ceasa e outros Pix): no dia em que aconteceram, se a aba SEMANA ainda não tem
+  for (const c of doBanco) {
+    let dia = c.data;
+    if (new Date(dia + "T12:00:00Z").getUTCDay() === 0) dia = mais(dia, -1); // domingo entra no sábado
+    const ja = compras.some((x) => Math.abs(x.valor - c.valor) < 0.011 && Math.abs(diasEntre(x.data, dia)) <= 1);
+    if (ja) continue;
+    const s = pegar(segundaDe(dia));
+    s.dias[diasEntre(s.segunda, dia)]?.compras.push({ fornecedor: c.fornecedor + " (banco)", valor: c.valor, aVista: true, venc: "Pix" });
   }
   return semanas.sort((a, b) => a.segunda.localeCompare(b.segunda));
 }

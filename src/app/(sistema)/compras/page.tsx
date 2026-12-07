@@ -13,6 +13,7 @@ import { semanasComNotas } from "@/lib/semanaComNotas";
 import { SemanaGrade } from "@/components/SemanaGrade";
 import { AtualizarPlanilha } from "@/components/AtualizarPlanilha";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { MARCA_CONCILIACAO } from "@/lib/extrato/marcas";
 
 
 function escolher(semanas: SemanaCompras[], hoje: string, pedida?: string) {
@@ -33,7 +34,11 @@ export default async function SemanaCompras({ searchParams }: PageProps<"/compra
   const supabase = await supabaseServidor();
   const { data: bol } = await supabase.from("boletos").select("id, fornecedor, documento, vencimento, valor, pago")
     .eq("loja_id", sessao.loja.id).gte("vencimento", mais(daPlanilha[0]?.segunda ?? hoje, -30)).not("documento", "is", null).limit(3000);
-  const semanas = semanasComNotas(daPlanilha, notas, (bol ?? []).map((b) => ({ id: String(b.id), fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), vencimento: String(b.vencimento), valor: Number(b.valor), pago: Boolean(b.pago) })));
+  // Compras pagas no Pix reconhecidas na conciliação do banco (ex.: Ceasa)
+  const { data: doBanco } = await supabase.from("boletos").select("fornecedor, vencimento, valor")
+    .eq("loja_id", sessao.loja.id).gte("vencimento", mais(daPlanilha[0]?.segunda ?? hoje, -30)).ilike("observacao", "%" + MARCA_CONCILIACAO + "%").limit(1000);
+  const semanas = semanasComNotas(daPlanilha, notas, (bol ?? []).map((b) => ({ id: String(b.id), fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), vencimento: String(b.vencimento), valor: Number(b.valor), pago: Boolean(b.pago) })),
+    (doBanco ?? []).map((b) => ({ fornecedor: String(b.fornecedor), valor: Number(b.valor), data: String(b.vencimento) })));
   if (!semanas.length) {
     return <div className="card"><div className="soon"><h3>Semana de compras indisponível</h3><p>{erro ?? "Não achei abas SEMANA nas planilhas de Compras."}</p></div></div>;
   }

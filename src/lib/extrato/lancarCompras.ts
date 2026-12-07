@@ -7,7 +7,8 @@ import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "../planilhas/
 import { hojeISO, somarDias } from "../datas";
 import { casa, nomeDo } from "./classificar";
 
-export const MARCA_CONCILIACAO = "Lançado pela conciliação do banco";
+export { MARCA_CONCILIACAO } from "./marcas";
+import { MARCA_CONCILIACAO } from "./marcas";
 /** Só o que aconteceu nas últimas semanas: o que é mais antigo já foi lançado na planilha do jeito de antes. */
 const DIAS_ATRAS = 21;
 
