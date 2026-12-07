@@ -58,9 +58,9 @@ export default function Manual() {
         <h2>3. Toda segunda-feira, às 10h</h2>
         <p>Primeiro a rotina da manhã. Depois:</p>
         <ol>
-          <li><b>Baixar o extrato do Itaú em OFX</b> (Extrato › Exportar › OFX, às vezes chamado "Money"). Comece 2 dias antes do último dia que já está no site: a Conciliação mostra a data certa. Às 10h porque o Itaú só dá baixa no Pix do fim de semana na segunda.</li>
+          <li><b>Baixar o extrato do Itaú em OFX</b> (Extrato › Exportar › OFX, às vezes chamado “Money”). Comece 2 dias antes do último dia que já está no site: a Conciliação mostra a data certa. Às 10h porque o Itaú só dá baixa no Pix do fim de semana na segunda.</li>
           <li><b>Anexar o extrato</b> em <L href="/banco/conciliacao">Banco › Conciliação</L>.</li>
-          <li><b>Responder "O que é cada um?"</b> para os nomes que o site não reconheceu. A resposta vale para os próximos extratos.</li>
+          <li><b>Responder “O que é cada um?”</b> para os nomes que o site não reconheceu. A resposta vale para os próximos extratos.</li>
           <li><b>Conferir o fechamento da semana</b>: Entradas × Saídas e Fechamento por semana têm que dar <b>Conciliado</b>.</li>
           <li><b>Ver como foi a semana</b> em <L href="/vendas/fechamentos">Vendas › Fechamentos</L>.</li>
           <li><b>Olhar a semana nova</b>: <L href="/compras/roteiro">Roteiro</L>, <L href="/compras/teto">Teto e provisão</L> e o Plano de ação em <L href="/cria-fluxo">Meta semanal</L>.</li>
