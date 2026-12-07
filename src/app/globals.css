@@ -1025,3 +1025,15 @@ tr.bol-sel td{background:var(--brandSoft)}
 .whats-msg{font-size:12.5px;color:#fff}
 @media (max-width:640px){.whats-acoes{width:100%;align-items:center}}
 @media print{.whats-acoes{display:none!important}}
+
+/* Troca de aba: círculo girando na aba tocada e esqueleto da página enquanto abre */
+.abrindo{display:inline-block;width:14px;height:14px;border:2px solid var(--brandLine);border-top-color:var(--brand);border-radius:50%;animation:girar .7s linear infinite;flex:none;vertical-align:middle}
+.abrindo.grande{width:20px;height:20px;border-width:2.5px}
+.mods a .abrindo{position:absolute;top:5px;left:6px}.mods a:has(.abrindo){position:relative}
+.barra-inf a .abrindo{position:absolute;top:4px;right:10px;width:12px;height:12px}
+@keyframes girar{to{transform:rotate(360deg)}}
+.carregando-topo{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--brand2);margin:6px 2px 14px;font-size:15px}
+.esq{min-height:110px;background:linear-gradient(90deg,var(--soft) 25%,var(--line) 50%,var(--soft) 75%)!important;background-size:200% 100%!important;animation:brilho 1.2s ease-in-out infinite}
+.esq.alto{min-height:320px}
+@keyframes brilho{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.abrindo,.esq{animation-duration:2.5s}}

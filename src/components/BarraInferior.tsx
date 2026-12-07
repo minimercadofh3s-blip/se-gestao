@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Svg, type NomeIcone } from "./Icone";
+import { Abrindo } from "./Abrindo";
 
 const ATALHOS: [string, string, NomeIcone][] = [["/", "Painel", "grid"], ["/boletos", "Boletos", "card"], ["/cria-fluxo", "Cria Fluxo", "swap"], ["/banco", "Banco", "wallet"]];
 
@@ -16,6 +17,7 @@ export function BarraInferior({ pendencias }: { pendencias: number }) {
           <Svg nome={icone} />
           <span>{nome}</span>
           {href === "/" && pendencias > 0 && <em>{pendencias}</em>}
+          <Abrindo />
         </Link>
       ))}
     </nav>
