@@ -48,12 +48,21 @@ export function DreQuadros({ dre, metas = {} }: { dre: Dre; metas?: Record<strin
   ];
 
   // Linhas da demonstração: grupos (nível 0 e 1) sempre; detalhes (nível 2) quando o grupo está aberto.
-  type Item = { l: LinhaDre; pai: string | null; temFilhas: boolean; chave: string };
+  type Item = { l: LinhaDre; pai: string | null; temFilhas: boolean; chave: string; margem?: string };
+  // Como nos relatórios das grandes redes: a margem (% da receita líquida) logo abaixo de cada total.
+  const MARGENS: Record<string, string> = { "5": "Margem bruta", "6": "Despesas operacionais / receita líquida", "7": "Margem EBITDA", "13": "Margem líquida" };
   const itens: Item[] = [];
   let pai: string | null = null;
+  let pendente: { l: LinhaDre; chave: string; margem: string } | null = null;
   L.forEach((l, k) => {
-    if (l.nivel < 2) { pai = l.conta; itens.push({ l, pai: null, temFilhas: L[k + 1]?.nivel === 2, chave: l.conta }); }
-    else itens.push({ l, pai, temFilhas: false, chave: pai + "›" + l.conta });
+    // A % das despesas operacionais entra depois dos subgrupos 6.x (antes do EBITDA)
+    if (pendente && codigo(l) === "7") { itens.push({ ...pendente, pai: null, temFilhas: false }); pendente = null; }
+    if (l.nivel < 2) {
+      pai = l.conta; itens.push({ l, pai: null, temFilhas: L[k + 1]?.nivel === 2, chave: l.conta });
+      const mg = MARGENS[codigo(l) ?? ""];
+      if (mg && codigo(l) !== "6") itens.push({ l, pai: null, temFilhas: false, chave: l.conta + "·margem", margem: mg });
+      if (mg && codigo(l) === "6") pendente = { l, chave: l.conta + "·margem", margem: mg };
+    } else itens.push({ l, pai, temFilhas: false, chave: pai + "›" + l.conta });
   });
   const ehTotal = (l: LinhaDre) => /\(=\)/.test(l.conta);
   const alternar = (c: string) => setAbertos((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
@@ -123,6 +132,22 @@ export function DreQuadros({ dre, metas = {} }: { dre: Dre; metas?: Record<strin
               {itens.map((it) => {
                 const { l } = it;
                 if (it.pai && !abertos.includes(it.pai)) return null;
+                if (it.margem) {
+                  const x = v(l, i), xa = vsOrc ? vOrc(l) : v(l, ant);
+                  const liqB = vsOrc ? orc.valores.get("3") ?? null : liqAnt;
+                  const m = x != null && liq ? Math.abs(x) / liq : null, ma = xa != null && liqB ? Math.abs(xa) / liqB : null;
+                  const custo = codigo(l) === "6";
+                  const d = m != null && ma != null ? m - ma : null;
+                  const bom = d == null || Math.abs(d) < 0.0005 ? null : custo ? d < 0 : d > 0;
+                  return (
+                    <tr key={it.chave} className="dx-mg">
+                      <th>{it.margem}</th>
+                      <td className="n">{pcs(m)}</td>
+                      <td className="n dx-av" />
+                      {(vsOrc || ant != null) && <><td className="n dx-ant">{pcs(ma)}</td><td className={"n dx-var" + (bom == null || (!vsOrc && parcial) ? "" : bom ? " bom" : " ruim")}>{d == null || (!vsOrc && parcial) ? "–" : pp(m!, ma!)}</td></>}
+                    </tr>
+                  );
+                }
                 const x = v(l, i), xa = vsOrc ? vOrc(l) : v(l, ant);
                 const vr = variacao(x, xa);
                 const dif = x != null && xa != null ? x - xa : null;
