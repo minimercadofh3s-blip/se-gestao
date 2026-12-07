@@ -12,11 +12,11 @@ const dia = (d: string) => `${SEM[new Date(d + "T12:00:00Z").getUTCDay()]} ${ddm
 export function ConstrucaoCaixa({ c }: { c: Construcao }) {
   const bom = c.diferenca >= 0;
   return (
-    <div className="card c12 cc">
+    <div className="card c12 cc luz">
       <div className="ch"><h2>Construção do caixa · semana {ddmm(c.ini)} a {ddmm(c.fim)}</h2><Link className="sub2" href="/cria-fluxo/mensal">plano do mês ›</Link></div>
       <div className="cc-topo">
-        <div className="cc-box"><small>Meta da semana</small><b>{n(c.meta)}</b></div>
-        <div className={"cc-box " + (c.vaiFechar >= c.meta ? "cc-bom" : "cc-ruim")}><small>Vai fechar em</small><b>{c.vaiFechar < 0 ? "− " : ""}{n(c.vaiFechar)}</b></div>
+        <div className="cc-box"><small>Meta da semana</small><b data-conta>{n(c.meta)}</b></div>
+        <div className={"cc-box " + (c.vaiFechar >= c.meta ? "cc-bom" : "cc-ruim")}><small>Vai fechar em</small><b data-conta>{c.vaiFechar < 0 ? "− " : ""}{n(c.vaiFechar)}</b></div>
       </div>
       <div className="cc-linhas">
         <div><span>Planejado até hoje</span><b>{s(c.planejado)}</b></div>

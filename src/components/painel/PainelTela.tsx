@@ -11,6 +11,7 @@ import { brl } from "@/lib/formato";
 import { ddmm } from "@/lib/datas";
 import type { Construcao } from "@/lib/construcaoCaixa";
 import { ConstrucaoCaixa } from "./ConstrucaoCaixa";
+import { PainelLuz } from "./PainelLuz";
 import type { montarPainel } from "@/lib/painelHome";
 import type { montarHoraHora } from "@/lib/horaHora";
 import type { LinhaMeta } from "@/lib/metas";
@@ -75,7 +76,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       <Link className="hero-rot" href={d.href}>{d.rotulo} ›</Link>
       {d.falta ? <div className="hero-falta">{d.falta.texto} {d.falta.link && <Link href={d.falta.link.href}>{d.falta.link.texto} ›</Link>}</div> : (
         <>
-          <div className="hero-v">{d.valor}</div>
+          <div className="hero-v" data-conta>{d.valor}</div>
           <div className="hero-d">
             {d.delta && <span className={"hero-delta " + (d.delta.bom === false ? "ruim" : "")}>{d.delta.sobe ? "▲" : "▼"} {d.delta.texto}</span>}
             {d.nota && <span>{d.nota.texto}</span>}
@@ -87,8 +88,9 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   );
 
   return (
-    <div className="grid painel">
-      <section className="card c12 hero" aria-label="Venda">
+    <div className="grid painel painel-vivo">
+      <PainelLuz />
+      <section className="card c12 hero luz" aria-label="Venda">
         <div className="hero-topo">
           <div>
             <p className="hero-oi">Oi, <TrocarApelido atual={apelido} />, tudo bem? {saudacao} 👋</p>
@@ -102,10 +104,10 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
             <Link className="hero-rot" href="#hora">Hoje até {hh?.temHoje ? hh.hora + "h" : "agora"} ›</Link>
             {hh?.temHoje ? (
               <>
-                <div className="hero-v">{brl(hh.vendido)}</div>
+                <div className="hero-v" data-conta>{brl(hh.vendido)}</div>
                 <div className="hero-d">
                   {hh.variacaoTxt && <span className={"hero-delta " + ((hh.variacao ?? 0) < 0 ? "ruim" : "")}>{(hh.variacao ?? 0) >= 0 ? "▲" : "▼"} {hh.variacaoTxt} vs {hh.nomeAnt}</span>}
-                  <span>no mesmo horário</span>
+                  <span>{hh.antMesmoHorario > 0 ? `${hh.nomeAnt} até ${hh.hora}h: ${brl(hh.antMesmoHorario)}` : "no mesmo horário"}</span>
                 </div>
                 {hh.previsao && <div className="hero-d hero-prev">Pelo seu jeito de vender, o dia deve fechar em ≈ {brl(Math.round(hh.previsao / 10) * 10)}</div>}
               </>
@@ -136,46 +138,49 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       )}
 
       {construcao ? <ConstrucaoCaixa c={construcao} /> : <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Construção do caixa: defina a abertura em <Link href="/cria-fluxo/parametros">Cria Fluxo › Parâmetros</Link> para o quadro aparecer.</p></div>}
-      {ver("pendencias") && <div className="card c12 precisa">
+      {contaAgora && (
+        <div className="card c6 conta-agora conta-dest luz">
+          <div className="ch"><h2>Deve ter na conta agora</h2><span className="sub2">Itaú</span></div>
+          <div className="cd-v" data-conta>{brl(contaAgora.agora)}</div>
+          <div className="ca-linhas">
+            <div><span>Saldo inicial · Itaú em {ddmm(contaAgora.data)}</span><b>{brl(contaAgora.saldo)}</b></div>
+            <div><span>− Pagamentos depois do saldo{contaAgora.qtd ? ` (${contaAgora.qtd})` : ""}<small>boletos e Pix lançados como pagos</small></span><b className="ca-sai">{brl(contaAgora.boletos)}</b></div>
+            {contaAgora.lista.length > 0 && (
+              <details className="ca-lista"><summary>ver os pagamentos</summary>
+                {contaAgora.lista.map((x, k) => <div key={k}><span>{ddmm(x.dia)} · {x.nome} <small>{x.forma}</small></span><b>{brl(x.valor)}</b></div>)}
+              </details>
+            )}
+          </div>
+          <p className="sub2 ca-nota">Pagou algo no Pix (ex.: conserto)? Lance em Boletos › Pagamento não previsto e ele sai daqui. As vendas em Pix e cartão não entram: a conciliação da semana confere dia a dia.</p>
+        </div>
+      )}
+      {ver("pendencias") && <div className="card c6 precisa luz">
         <div className="ch"><h2>O que precisa de você</h2><span className="sub2">{itens.length ? (itens.length === 1 ? "1 item" : itens.length + " itens") : "tudo em dia"}</span></div>
         <Atencao itens={itens} max={5} />
       </div>}
+      <div className="card c12 luz pag-sem">
+        <div className="ch"><h2>Pagamentos da semana</h2><b className="ps-tot" data-conta>{brl(p.totalPag)}</b></div>
+        <div className="ps-dias">
+          {p.pagamentos.map((c) => (
+            <div key={c.rotulo} className={"ps-dia" + (c.valor ? "" : " vazio") + (c.destaque ? " hoje" : "")} title={c.dica.join(" · ")}>
+              <b>{c.dica[0].replace(" (hoje)", "")}{c.destaque ? " · hoje" : ""}</b>
+              <div className="ps-bar"><i style={{ ["--w" as string]: (c.valor ? (c.valor / Math.max(...p.pagamentos.map((x) => x.valor ?? 0), 1)) * 100 : 0) + "%" }} /></div>
+              <span>{c.valor ? brl(c.valor) : "—"}</span>
+            </div>
+          ))}
+        </div>
+        <Link className="sub2 ps-link" href="/boletos">ver todos os boletos ›</Link>
+      </div>
       {operacao && ver("clientes") && (
         <IndicadoresOperacao op={operacao.op} base={operacao.base} rotulo={operacao.rotulo} nomeBase={operacao.nomeBase} className="card c12 dx-op dx-op-painel" />
       )}
 
-
-
-
-
       {ver("dinheiro") && <>
         <h2 className="painel-sec c12">Dinheiro e contas {naoPrevistos && <Link className="sec-link" href={`/boletos?mes=${naoPrevistos.mes}&busca=${encodeURIComponent("Não previsto")}`}>não previstos no mês: {brl(naoPrevistos.valor)} ›</Link>}</h2>
         <SaldoBanco rotulo={saldo?.rotulo ?? "Saldo Itaú"} valor={saldo?.valor ?? "Não informado"} conta={conta} hoje={hoje} velho={saldo?.velho} conciliar={conciliar} />
-        {contaAgora && (
-          <div className="card c4 conta-agora">
-            <div className="ch"><h2>Deve ter na conta agora</h2></div>
-            <div className="ca-linhas">
-              <div><span>Saldo do Itaú em {ddmm(contaAgora.data)}</span><b>{brl(contaAgora.saldo)}</b></div>
-              <div><span>− Pagamentos depois do saldo{contaAgora.qtd ? ` (${contaAgora.qtd})` : ""}<small>boletos e Pix lançados como pagos</small></span><b className="ca-sai">{brl(contaAgora.boletos)}</b></div>
-              {contaAgora.lista.length > 0 && (
-                <details className="ca-lista"><summary>ver os pagamentos</summary>
-                  {contaAgora.lista.map((x, k) => <div key={k}><span>{ddmm(x.dia)} · {x.nome} <small>{x.forma}</small></span><b>{brl(x.valor)}</b></div>)}
-                </details>
-              )}
-              <div className="ca-tot"><span>= Deve ter agora</span><b>{brl(contaAgora.agora)}</b></div>
-            </div>
-            <p className="sub2 ca-nota">Pagou algo no Pix (ex.: conserto)? Lance em Boletos › Pagamento não previsto e ele sai daqui. As vendas em Pix e cartão não entram: o Itaú vai mostrar a mais por elas, e a conciliação da semana confere dia a dia.</p>
-          </div>
-        )}
         {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
       </>}
 
-      {ver("graficos") && <>
-      <div className="card c12">
-        <div className="ch"><h2>Pagamentos da semana</h2><span className="sub2">{brl(p.totalPag)}</span></div>
-        <Colunas colunas={p.pagamentos} titulo="Boletos a pagar por dia" altura={190} rotularTodas />
-      </div>
-      </>}
       {ver("metas") && <>
         <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
         <MetasPainel {...metas} />
@@ -219,7 +224,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
         </div>
       </div>
 
-      <div className="card c4">
+      <div className="card c12">
         <div className="ch"><h2>Saldo previsto (banco + dinheiro)</h2><Link className="sub2" href="/cria-fluxo">Dia a dia ›</Link></div>
         <LinhaSaldo pontos={p.pontos} titulo="Saldo previsto (banco + dinheiro) nos próximos dias" altura={190} />
       </div>

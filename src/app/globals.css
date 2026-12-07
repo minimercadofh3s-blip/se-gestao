@@ -1084,3 +1084,36 @@ tr.bol-sel td{background:var(--brandSoft)}
 .cc .cc-dias>p{padding:10px 14px;margin:0;font-size:13px}
 .cc .cc-linhas>div>span{flex:1;min-width:0}
 .cc .cc-box b{display:block;white-space:nowrap;font-size:clamp(16px,5vw,21px)}
+/* ── Painel vivo: aurora clara, passagem de luz e barras acesas ── */
+.painel-vivo{position:relative;isolation:isolate}
+.painel-aurora{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.painel-aurora::before{content:"";position:absolute;inset:-30%;background:radial-gradient(38% 28% at 25% 18%,rgba(249,115,22,.16),transparent 70%),radial-gradient(32% 28% at 82% 55%,rgba(251,146,60,.14),transparent 70%),radial-gradient(28% 24% at 18% 88%,rgba(253,186,116,.16),transparent 70%);filter:blur(24px);animation:pv-aurora 18s ease-in-out infinite alternate}
+@keyframes pv-aurora{to{transform:translate(5%,4%) rotate(7deg)}}
+.painel-vivo .luz{position:relative;overflow:hidden}
+.painel-vivo .luz:not(.hero){background:linear-gradient(160deg,rgba(255,255,255,.96),rgba(255,250,245,.9));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.painel-vivo .luz::after{content:"";position:absolute;top:-50%;bottom:-50%;left:0;width:40%;pointer-events:none;z-index:2;background:linear-gradient(100deg,transparent,rgba(255,255,255,.0) 35%,rgba(255,255,255,.75) 50%,rgba(255,255,255,0) 65%,transparent);transform:translateX(-170%) skewX(-18deg);animation:pv-luz 8s ease-in-out infinite}
+.painel-vivo .luz:not(.hero)::after{background:linear-gradient(100deg,transparent,rgba(253,186,116,0) 35%,rgba(253,186,116,.28) 50%,rgba(253,186,116,0) 65%,transparent)}
+.painel-vivo .cc.luz::after{animation-delay:1.4s}.painel-vivo .conta-dest.luz::after{animation-delay:2.8s}.painel-vivo .precisa.luz::after{animation-delay:3.6s}.painel-vivo .pag-sem.luz::after{animation-delay:4.6s}
+@keyframes pv-luz{0%,55%{transform:translateX(-170%) skewX(-18deg)}85%,100%{transform:translateX(340%) skewX(-18deg)}}
+.painel-vivo .luz:not(.hero)::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;background:linear-gradient(130deg,rgba(249,115,22,0) 20%,rgba(249,115,22,.55) 45%,rgba(249,115,22,0) 70%);background-size:260% 260%;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:pv-borda 7s linear infinite}
+@keyframes pv-borda{from{background-position:0 0}to{background-position:260% 260%}}
+.painel-vivo>.card{animation:pv-entra .7s cubic-bezier(.2,.8,.2,1) both}
+.painel-vivo>.card:nth-child(3){animation-delay:.08s}.painel-vivo>.card:nth-child(4){animation-delay:.16s}.painel-vivo>.card:nth-child(5){animation-delay:.24s}.painel-vivo>.card:nth-child(6){animation-delay:.32s}
+@keyframes pv-entra{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+/* Deve ter na conta: destaque */
+.conta-dest .cd-v{font-size:clamp(28px,8vw,38px);font-weight:900;letter-spacing:-.03em;padding:0 16px 6px;background:linear-gradient(90deg,#c2410c,#ea580c,#f97316,#c2410c);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pv-texto 6s linear infinite;font-variant-numeric:tabular-nums}
+@keyframes pv-texto{to{background-position:300% 0}}
+.conta-dest .ca-linhas{padding:0 16px}.conta-dest .ca-nota{padding:0 16px 14px}
+/* Pagamentos da semana em barras acesas */
+.pag-sem .ps-tot{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.pag-sem .ps-dias{display:grid;gap:8px;padding:2px 16px 8px}
+.pag-sem .ps-dia{display:grid;grid-template-columns:92px 1fr 104px;gap:10px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.pag-sem .ps-dia b{font-weight:700}.pag-sem .ps-dia span{text-align:right;font-weight:800}
+.pag-sem .ps-dia.vazio{opacity:.45}
+.pag-sem .ps-bar{height:20px;border-radius:7px;background:#f5efe9;position:relative;overflow:hidden}
+.pag-sem .ps-bar i{position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:7px;background:linear-gradient(90deg,#c2410c,#f97316);box-shadow:0 0 12px rgba(249,115,22,.45);animation:pv-barra 1.4s cubic-bezier(.2,.8,.2,1) both}
+.pag-sem .ps-dia.hoje .ps-bar i{background:linear-gradient(90deg,#f97316,#fdba74)}
+@keyframes pv-barra{from{width:0}}
+.pag-sem .ps-link{display:block;padding:0 16px 14px}
+@media(max-width:640px){.pag-sem .ps-dia{grid-template-columns:78px 1fr 92px;gap:8px}.painel .conta-dest.c6,.painel .precisa.c6{grid-column:span 12}}
+@media(prefers-reduced-motion:reduce){.painel-vivo *,.painel-vivo *::before,.painel-vivo *::after,.painel-aurora::before{animation:none!important}}
