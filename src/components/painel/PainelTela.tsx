@@ -161,8 +161,8 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       </div>
 
       <div className="card c4">
-        <div className="ch"><h2>Saldo previsto do banco</h2><Link className="sub2" href="/cria-fluxo">Dia a dia ›</Link></div>
-        <LinhaSaldo pontos={p.pontos} titulo="Saldo previsto do banco nos próximos dias" altura={190} />
+        <div className="ch"><h2>Saldo previsto (banco + dinheiro)</h2><Link className="sub2" href="/cria-fluxo">Dia a dia ›</Link></div>
+        <LinhaSaldo pontos={p.pontos} titulo="Saldo previsto (banco + dinheiro) nos próximos dias" altura={190} />
       </div>
       <div className="card c4">
         <div className="ch"><h2>Pagamentos da semana</h2><span className="sub2">{brl(p.totalPag)}</span></div>

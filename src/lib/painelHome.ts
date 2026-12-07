@@ -171,14 +171,14 @@ export function montarPainel(e: EntradaPainel) {
   const prox7prev = e.previsao ? e.previsao.dias.filter((d) => d.data >= hoje && d.data <= em7) : [];
   const pior = prox7prev.length ? prox7prev.reduce((a, b) => (b.saldo < a.saldo ? b : a)) : null;
   const indPior: DadosIndicador = {
-    rotulo: "Menor saldo previsto · 7 dias", href: "/cria-fluxo", valor: pior ? brl(pior.saldo) : "—",
+    rotulo: "Menor saldo previsto · 7 dias (banco + dinheiro)", href: "/cria-fluxo", valor: pior ? brl(pior.saldo) : "—",
     falta: pior ? undefined : { texto: "Informe o saldo do Itaú para prever." },
     nota: pior ? { texto: `em ${diaCurto(pior.data)}`, tom: pior.saldo < 0 ? "ruim" : "" } : undefined,
     mini: prox7prev.length > 1 ? { tipo: "linha", valores: prox7prev.map((d) => d.saldo), dicas: prox7prev.map((d) => dica(d.data, "fica " + brl(d.saldo))) } : undefined,
     estado: pior && pior.saldo < 0 ? "warn" : "",
     origem: [
       e.previsao ? `Parte do saldo informado (${brl(e.previsao.saldo.saldo)} em ${ddmm(e.previsao.saldo.data)}).` : "Sem saldo informado.",
-      "Soma as entradas previstas (débito D+1 útil, crédito e vale D+30, Pix na hora) e tira os boletos lançados, as compras fixas do roteiro e a média de outras saídas" + (e.previsao ? ` (${e.previsao.baseOutras}).` : "."),
+      "Mesma conta do Cria Fluxo: banco + dinheiro, mais débito (D+1 útil), Pix e dinheiro das vendas, menos boletos, compras do roteiro, despesas e folha. Crédito e vale ficam de fora (a loja antecipa).",
     ],
   };
   const doMes = e.fechamentos.filter((f) => f.data.startsWith(mes) && f.data <= ontem);

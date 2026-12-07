@@ -9,7 +9,7 @@ import { comprasDoRoteiro, fluxoDeCaixa, pagamentosDaFolha, type DiaCaixa } from
 import { conciliacoesDaLoja } from "./planilhas/conciliacao";
 import { dreDaLoja } from "./planilhas/dre";
 import { roteirosDaLoja } from "./planilhas/teto";
-import { outrasDaConciliacao } from "./previsaoLoja";
+import { outrasDaConciliacao } from "./outrasSaidas";
 
 const semTabela = (msg: string) => /cria_fluxo_config|does not exist|schema cache/i.test(msg);
 
