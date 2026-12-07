@@ -7,7 +7,7 @@ import { openFinanceLigado } from "@/lib/extrato/openFinance";
 import { ExtratoMes } from "@/components/extrato/ExtratoMes";
 import { extratoDaLoja, resumosDoExtrato } from "@/lib/extrato/dados";
 import { resumoDoMes, semanasDoMes } from "@/lib/extrato/resumo";
-import { ddmmaaaa, hojeISO, somarDias } from "@/lib/datas";
+import { ddmmaaaa, diaUtilAnterior, hojeISO, somarDias } from "@/lib/datas";
 import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
 import { lojaAtual } from "@/lib/dados";
@@ -36,7 +36,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
   const topo = (
     <div className="card c12">
       <div className="ch"><h2>Extrato do Itaú</h2><span className="sub2">Toda segunda: no app do Itaú, Extrato › Exportar › OFX, e anexe aqui</span></div>
-      {ultimoDia && <p className="ex-ultimo">Extrato no site até <b>{ddmmaaaa(ultimoDia)}</b>. Exporte o próximo começando em <b>{ddmmaaaa(somarDias(ultimoDia, -2))}</b>: o Pix de sábado e domingo o Itaú só lança na segunda, e o que se repetir não entra duas vezes.</p>}
+      {ultimoDia && <p className="ex-ultimo">Extrato no site até <b>{ddmmaaaa(ultimoDia)}</b>. Exporte o próximo começando em <b>{ddmmaaaa(diaUtilAnterior(ultimoDia))}</b>: o Itaú lança na segunda o que aconteceu no sábado e no domingo, e o site põe cada lançamento no dia em que aconteceu. O que se repetir não entra duas vezes.</p>}
       <div className="ex-corpo">
       {ext.falta ? <p className="entrada-msg erro">Falta criar as tabelas do extrato no banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0017_extrato.sql e clique em Run.</p>
         : podeResponder ? <>{openFinanceLigado() && <BuscarNoBanco />}<AnexarExtrato /></> : <p className="hf-mute">O dono ou o gerente anexam o extrato.</p>}

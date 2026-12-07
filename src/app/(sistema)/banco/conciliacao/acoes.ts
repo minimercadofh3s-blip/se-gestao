@@ -33,7 +33,7 @@ export async function anexarExtrato(_antes: ResultadoExtrato | null, form: FormD
   const supabase = await supabaseServidor();
   const lojaId = sessao.loja.id;
   // Quantos já existiam (o mesmo lançamento em dois arquivos não entra duas vezes).
-  const datas = e.lancamentos.map((l) => l.data).sort();
+  const datas = e.lancamentos.flatMap((l) => [l.data, l.dataBanco]).sort();
   const { count: antes } = await supabase.from("extrato_lancamentos").select("chave", { count: "exact", head: true }).eq("loja_id", lojaId).gte("data", datas[0]).lte("data", datas.at(-1)!);
   // O que veio antes pelo Open Finance no mesmo dia e valor sai: o OFX tem o texto que as regras conhecem.
   const { data: doBanco } = await supabase.from("extrato_lancamentos").select("chave, data, valor").eq("loja_id", lojaId).like("chave", "of|%").gte("data", datas[0]).lte("data", datas.at(-1)!);
@@ -47,6 +47,11 @@ export async function anexarExtrato(_antes: ResultadoExtrato | null, form: FormD
     const { error } = await supabase.from("extrato_lancamentos").upsert(lote, { onConflict: "loja_id,chave", ignoreDuplicates: true });
     if (error) return { ok: false, erro: /extrato_lancamentos/.test(error.message) ? FALTA : "Não foi possível salvar: " + error.message };
   }
+  // Fim de semana lançado na segunda: o que já estava no site com o dia do banco passa para o dia em que aconteceu.
+  const mudar = new Map<string, string[]>();
+  for (const l of e.lancamentos) if (l.data !== l.dataBanco) mudar.set(l.data, [...(mudar.get(l.data) ?? []), l.chave]);
+  for (const [data, chaves] of mudar)
+    for (let i = 0; i < chaves.length; i += 200) await supabase.from("extrato_lancamentos").update({ data }).eq("loja_id", lojaId).in("chave", chaves.slice(i, i + 200));
   const { count: depois } = await supabase.from("extrato_lancamentos").select("chave", { count: "exact", head: true }).eq("loja_id", lojaId).gte("data", datas[0]).lte("data", datas.at(-1)!);
   // Saldo de cada dia do extrato (e o saldo atual da conta) viram o saldo do banco no site.
   const saldos = [...e.saldos];
@@ -56,7 +61,8 @@ export async function anexarExtrato(_antes: ResultadoExtrato | null, form: FormD
   revalidatePath("/", "layout");
   const novos = (depois ?? 0) - (antes ?? 0);
   const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
-  return { ok: true, msg: `Extrato de ${dm(datas[0])} a ${dm(datas.at(-1)!)}: ${novos} lançamentos novos${e.lancamentos.length - novos > 0 ? `, ${e.lancamentos.length - novos} já estavam no site` : ""}.` };
+  const fds = [...mudar.keys()].sort().map(dm);
+  return { ok: true, msg: `Extrato de ${dm(datas[0])} a ${dm(datas.at(-1)!)}: ${novos} lançamentos novos${e.lancamentos.length - novos > 0 ? `, ${e.lancamentos.length - novos} já estavam no site` : ""}.${fds.length ? ` O que o banco lançou depois do fim de semana foi para o dia em que aconteceu (${fds.join(" e ")}).` : ""}` };
 }
 
 /** Busca o extrato direto no banco (Open Finance pelo Pluggy): os últimos 35 dias. O que já está no site não entra de novo. */
