@@ -154,8 +154,10 @@ export async function buscarNotasSefaz(lojaId: string, cnpjLoja: string | null):
     }
     // Ciência da operação (libera o XML completo). Inclui as notas que ficaram só no resumo em buscas anteriores
     // (ciência que falhou ou não foi enviada), para tentar de novo. Até 20 notas por lote.
+    // A Receita só aceita a ciência até 10 dias depois da nota (senão recusa com 596): as mais antigas não entram,
+    // porque não adianta tentar; essas precisam do XML do fornecedor ou da foto.
     const { data: pendentes } = await supabase.from("notas_fiscais").select("chave").eq("loja_id", lojaId).eq("origem", "sefaz")
-      .eq("completa", false).eq("cancelada", false).is("ciencia_em", null).gte("emissao", new Date(Date.now() - 85 * 864e5).toISOString().slice(0, 10)).limit(200);
+      .eq("completa", false).eq("cancelada", false).is("ciencia_em", null).gte("emissao", new Date(Date.now() - 9 * 864e5).toISOString().slice(0, 10)).limit(200);
     for (const p of pendentes ?? []) if (!paraCiencia.includes(String(p.chave))) paraCiencia.push(String(p.chave));
     let ok = 0;
     const recusas = new Map<string, number>();
@@ -197,7 +199,8 @@ async function guardar(supabase: Supa, lojaId: string, cnpj: string, docs: Retur
         });
         novas++;
       }
-      if (r.situacao === "1" && !ja?.ciencia_em && !ja?.completa) paraCiencia.push(r.chave);
+      const noPrazo = !r.emissao || r.emissao.slice(0, 10) >= new Date(Date.now() - 9 * 864e5).toISOString().slice(0, 10);
+      if (r.situacao === "1" && !ja?.ciencia_em && !ja?.completa && noPrazo) paraCiencia.push(r.chave);
     } else if (d.schema.startsWith("procNFe")) {
       const n = lerNfe(d.xml);
       if (!n || n.cnpjDestino !== cnpj) continue;
