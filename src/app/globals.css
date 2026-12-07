@@ -815,7 +815,7 @@ tr.bol-sel td{background:var(--brandSoft)}
 .bol-lote-x{border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:13px;padding:8px}
 @media (max-width:640px){.bol-lote{margin:10px 8px}.bol-lote-btns{width:100%}.bol-lote-btns .btn,.bol-lote-btns .btn-sec{flex:1 1 calc(50% - 4px);white-space:nowrap}.bol-lote-x{flex:1 1 100%;padding:4px}}
 /* Boletos: conferência do DDA */
-.dda-btn{display:block;margin:6px 0 0 28px;border:1px dashed var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;white-space:nowrap}
+.dda-btn{display:inline-flex;align-items:center;vertical-align:top;margin:4px 0 0 6px;border:1px dashed var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;white-space:nowrap}
 .dda-btn.on{border:1px solid #16a34a;background:#dcfce7;color:#15803d}
 .dda-conf{margin:0 20px 12px;padding:12px 14px;border-radius:12px;background:var(--brandSoft);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .dda-conf.ok{background:#dcfce7}

@@ -8,7 +8,7 @@ import type { Boleto } from "@/lib/dados";
 import { MERCADORIA, mesCurto } from "@/lib/categorias";
 import { AnexosBoleto } from "./AnexosBoleto";
 
-const FILTROS = [["aberto", "Em aberto"], ["hoje", "Vence hoje"], ["prox", "Próximos 7 dias"], ["atras", "Atrasados"], ["pago", "Pagos"], ["semdda", "Sem DDA"], ["todos", "Todos"]];
+const FILTROS = [["aberto", "Em aberto"], ["hoje", "Vence hoje"], ["prox", "Próximos 7 dias"], ["atras", "Atrasados"], ["pago", "Pagos"], ["semdda", "Pendentes no DDA"], ["todos", "Todos"]];
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const diaSem = (iso: string) => SEMANA[new Date(iso + "T12:00:00Z").getUTCDay()];
 /** Só boleto bancário aparece no DDA (Pix, sangria e dinheiro não). */
@@ -92,8 +92,8 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
   };
   const ddaLote = (achado: boolean) => {
     const ids = selVis.filter((b) => vaiNoDda(b)).map((b) => b.id);
-    if (!ids.length) { setErro("Nenhum dos selecionados é boleto bancário (DDA só mostra boleto)."); return; }
-    gravarDda(ids, achado, () => { setOkMsg(ids.length + (ids.length > 1 ? " boletos " : " boleto ") + (achado ? "marcado(s) como achado(s) no DDA." : "sem DDA de novo.")); setSel([]); });
+    if (!ids.length) { setErro("Nenhum dos selecionados é boleto bancário. O DDA lista apenas boletos."); return; }
+    gravarDda(ids, achado, () => { setOkMsg(ids.length + (ids.length > 1 ? " boletos " : " boleto ") + (achado ? "conciliado(s) com o DDA." : "voltou(aram) para pendente no DDA.")); setSel([]); });
   };
   // Resumo da conferência: boletos em aberto da lista na tela (com os dias marcados, se houver)
   const confere = (filtro === "semdda" ? boletos.filter((b) => !b.pago && vaiNoDda(b) && (!marcados.length || marcados.includes(b.pagarEm))) : l.filter((b) => !b.pago && vaiNoDda(b)));
@@ -150,11 +150,11 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
       {filtro !== "pago" && confere.length > 0 && (
         <div className={"dda-conf" + (faltam.length ? "" : " ok")}>
           <div className="dda-conf-txt">
-            <b>Conferência do DDA: {achados.length} de {confere.length} {confere.length > 1 ? "boletos achados" : "boleto achado"}</b>
-            <small>{faltam.length ? `${faltam.length} sem DDA: ${brl(soma(faltam.map((b) => b.valor)))}. ` : "Todos os boletos da lista estão no DDA. "}Abra o DDA no app do Itaú e toque em “DDA” em cada boleto que aparecer lá. O que sobrar sem DDA, selecione e veja o porquê.</small>
+            <b>Conciliação com o DDA: {achados.length} de {confere.length} {confere.length > 1 ? "boletos conciliados" : "boleto conciliado"}</b>
+            <small>{faltam.length ? `${faltam.length} ${faltam.length > 1 ? "boletos pendentes" : "boleto pendente"}, total de ${brl(soma(faltam.map((b) => b.valor)))}. ` : "Todos os boletos da lista constam no DDA. "}Confira a lista do DDA no app do Itaú e marque cada boleto localizado. Os pendentes precisam de verificação: boleto ainda não emitido, valor ou vencimento divergente, ou pagamento por outra forma.</small>
           </div>
-          {faltam.length > 0 && filtro !== "semdda" && <button type="button" className="btn-sec" onClick={() => setFiltro("semdda")}>Ver só os sem DDA</button>}
-          {filtro === "semdda" && <button type="button" className="btn-sec" onClick={() => setFiltro("aberto")}>Ver todos em aberto</button>}
+          {faltam.length > 0 && filtro !== "semdda" && <button type="button" className="btn-sec" onClick={() => setFiltro("semdda")}>Exibir pendentes</button>}
+          {filtro === "semdda" && <button type="button" className="btn-sec" onClick={() => setFiltro("aberto")}>Exibir todos em aberto</button>}
         </div>
       )}
       <div className="bol-todos">
@@ -177,13 +177,7 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
                 <tr className="bol-sub"><td colSpan={2}>{diaSem(b.pagarEm)} {ddmm(b.pagarEm)} · {td.qtd} {td.qtd > 1 ? "boletos" : "boleto"}{td.np > 0 && <span className="np-dia"> · programado {brl(td.valor - td.np)} · não previsto {brl(td.np)}</span>}</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(td.valor)}</td></tr>
               )}
               <tr className={(aberto === b.id ? "bol-aberto" : "") + (sel.includes(b.id) ? " bol-sel" : "")}>
-                <td><label className="bol-chk"><input type="checkbox" checked={sel.includes(b.id)} onChange={() => marcarSel(b.id)} aria-label={"Selecionar " + b.fornecedor + " " + brl(b.valor)} /><b>{ddmm(b.pagarEm)}</b></label>
-                  {vaiNoDda(b) && (!b.pago || temDda(b)) && (
-                    <button type="button" className={"dda-btn" + (temDda(b) ? " on" : "")} onClick={() => gravarDda([b.id], !temDda(b))} aria-pressed={temDda(b)} title={temDda(b) ? "Achado no DDA (toque para desfazer)" : "Toque quando achar este boleto no DDA do banco"}>
-                      {temDda(b) ? "✓ DDA" : "DDA"}
-                    </button>
-                  )}
-                </td>
+                <td><label className="bol-chk"><input type="checkbox" checked={sel.includes(b.id)} onChange={() => marcarSel(b.id)} aria-label={"Selecionar " + b.fornecedor + " " + brl(b.valor)} /><b>{ddmm(b.pagarEm)}</b></label></td>
                 <td>
                   <b>{b.fornecedor}</b>
                   {b.naoPrevisto && <span className="pill p-warn np-pill" title="Pago na hora, sem estar programado">Não previsto</span>}
@@ -193,6 +187,11 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
                   <button type="button" className={"bol-clipe" + (b.anexos ? " tem" : "")} onClick={() => setAberto(aberto === b.id ? null : b.id)} aria-expanded={aberto === b.id}>
                     📎 {b.anexos ? b.anexos + (b.anexos > 1 ? " arquivos" : " arquivo") : "anexar"}
                   </button>
+                  {vaiNoDda(b) && (!b.pago || temDda(b)) && (
+                    <button type="button" className={"dda-btn" + (temDda(b) ? " on" : "")} onClick={() => gravarDda([b.id], !temDda(b))} aria-pressed={temDda(b)} title={temDda(b) ? "Consta no DDA (toque para desfazer)" : "Marque quando localizar este boleto no DDA do banco"}>
+                      {temDda(b) ? "✓ Consta no DDA" : "DDA pendente"}
+                    </button>
+                  )}
                 </td>
                 <td className="hide-s">{b.forma}</td>
                 <td className="hide-s"><span className={"pill " + COR[b.status]}>{b.status}</span></td>
@@ -206,7 +205,7 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
               {aberto === b.id && <tr className="bol-anx"><td colSpan={5}><AnexosBoleto b={b} /></td></tr>}
               </Fragment>
             );
-          }) : <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--mute)", padding: 30 }}>{filtro === "semdda" && boletos.length ? "Todos os boletos em aberto foram achados no DDA. ✓" : boletos.length ? "Nenhum boleto encontrado." : "Nenhum boleto lançado neste mês."}</td></tr>}
+          }) : <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--mute)", padding: 30 }}>{filtro === "semdda" && boletos.length ? "Todos os boletos em aberto estão conciliados com o DDA. ✓" : boletos.length ? "Nenhum boleto encontrado." : "Nenhum boleto lançado neste mês."}</td></tr>}
         </tbody>
         <tfoot><tr><td colSpan={2}>{l.length} boletos{marcados.length ? " nos dias marcados" : ""}</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(soma(l.map((b) => b.valor)))}</td></tr></tfoot>
       </table></div>
@@ -219,8 +218,8 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
           <div className="bol-lote-btns">
             <button type="button" className="btn" disabled={salvando && emUso === "lote"} onClick={() => emLote(true)}>{salvando && emUso === "lote" ? "Salvando…" : "Marcar como pago"}</button>
             <button type="button" className="btn-sec" disabled={salvando && emUso === "lote"} onClick={() => emLote(false)}>Marcar como não pago</button>
-            <button type="button" className="btn-sec" disabled={salvando} onClick={() => ddaLote(true)}>✓ Achei no DDA</button>
-            <button type="button" className="btn-sec" disabled={salvando} onClick={() => ddaLote(false)}>Tirar do DDA</button>
+            <button type="button" className="btn-sec" disabled={salvando} onClick={() => ddaLote(true)}>✓ Conciliar com DDA</button>
+            <button type="button" className="btn-sec" disabled={salvando} onClick={() => ddaLote(false)}>Desfazer conciliação</button>
             <button type="button" className="bol-lote-x" onClick={() => setSel([])} aria-label="Limpar seleção">Limpar</button>
           </div>
         </div>
