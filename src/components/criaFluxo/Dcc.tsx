@@ -81,6 +81,7 @@ function Mes({ m }: { m: Dcc }) {
             <tbody>
               {!m.temBanco && <tr><th colSpan={2} className="hf-mute">Pagamentos pelo banco: sem a conciliação do Itaú deste mês.</th></tr>}
               {m.temBanco && <tr><th>Fornecedores: boletos<small>Saíram do Itaú</small></th><td className="n">{r$(neg(p.boletos))}</td></tr>}
+              {m.juros.valor >= 0.01 && <tr className="dcc-juros"><th>dos quais: juros e multa por atraso<small>{m.juros.qtd} {m.juros.qtd > 1 ? "boletos pagos" : "boleto pago"} depois do dia · despesa financeira, não mercadoria</small></th><td className="n ruim">{r$(-m.juros.valor)}</td></tr>}
               {m.temBanco && <tr><th>Fornecedores: compras no Pix<small>Lançadas na planilha de Compras</small></th><td className="n">{r$(neg(p.comprasPix))}</td></tr>}
               {!!p.comprasNaoLancadas && <tr><th>Fornecedores: Pix sem lançamento<small>Pagos, mas fora da planilha de Compras</small></th><td className="n ruim">{r$(neg(p.comprasNaoLancadas))}</td></tr>}
               <tr><th>Fornecedores: pagos em dinheiro<small>Da gaveta</small></th><td className="n">{r$(-p.fornDinheiro)}</td></tr>

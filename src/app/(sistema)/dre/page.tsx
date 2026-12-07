@@ -4,6 +4,11 @@ import { Kpi, Pill } from "@/components/ui";
 import { brl, pc, pct } from "@/lib/formato";
 import { carregarDre } from "@/lib/planilhas/drePagina";
 import type { LinhaDre, Valor } from "@/lib/planilhas/lerDre";
+import { JurosAtraso } from "@/components/JurosAtraso";
+import { atrasosDaLoja } from "@/lib/jurosAtraso";
+import { mesDaDre } from "@/lib/criaFluxoDcc";
+import { lojaAtual } from "@/lib/dados";
+import { hojeISO } from "@/lib/datas";
 
 const mostra = (v: Valor) => (v.n == null ? v.txt || "–" : v.pct ? pc(v.n) : brl(v.n));
 const acha = (ls: LinhaDre[], comeco: string) => ls.find((l) => l.conta.toUpperCase().startsWith(comeco));
@@ -12,6 +17,10 @@ export default async function Dre() {
   const { dados, quadro } = await carregarDre();
   if (!dados) return <div className="grid">{quadro}</div>;
   const { dre } = dados;
+  // Juros e multa de boleto pago com atraso (extrato do Itaú), desde o primeiro mês da DRE
+  const sessao = await lojaAtual();
+  const primeiro = dre.meses.map(mesDaDre).filter(Boolean).sort()[0] ?? hojeISO().slice(0, 7);
+  const atrasos = sessao?.loja ? await atrasosDaLoja(sessao.loja.id, primeiro + "-01", hojeISO()).catch(() => null) : null;
   const fechados = dre.situacao.map((s, i) => (/fechado/i.test(s) ? i : -1)).filter((i) => i >= 0);
   const i = fechados[fechados.length - 1] ?? dre.meses.length - 1;
   const ant = fechados[fechados.length - 2];
@@ -54,6 +63,8 @@ export default async function Dre() {
           </tbody>
         </table></div>
       </div>
+
+      {atrasos && <JurosAtraso dre={dre} lista={atrasos.lista} meses={atrasos.meses} />}
 
       {dre.foraDaDre.length > 0 && (
         <div className="card c6">

@@ -7,6 +7,7 @@ import type { Boleto } from "./dados";
 import type { Fechamento } from "./fluxo";
 import type { Conciliacao } from "./planilhas/lerConciliacao";
 import type { Dre, LinhaDre } from "./planilhas/lerDre";
+import type { Atraso } from "./jurosAtraso";
 import { normal } from "./planilhas/lerCompras";
 import { proximoDiaUtil, somarDias } from "./datas";
 
@@ -42,6 +43,8 @@ export type Dcc = {
   banco: { inicial: number; final: number; entradas: number; saidas: number; formou: number } | null;
   /** 5. A diferença e onde ela está. */
   escapou: number | null;
+  /** Juros e multa de boletos pagos com atraso no período (regime de caixa: pela data do pagamento). Já estão dentro dos boletos pagos. */
+  juros: { valor: number; qtd: number; atrasados: number; maiores: { fornecedor: string; juros: number; dias: number }[] };
   /** Crédito que ficou na Cielo (não veio para o Itaú): fora do "escapou". */
   naCielo: number;
   rastreio: LinhaRastreio[];
@@ -81,7 +84,7 @@ function saidasDoBanco(c: Conciliacao) {
 /** A DCC de um mês. */
 export function dccDoMes(p: {
   mes: string; dre: { venda: number; lucro: number; retiradas: number; taxas: number; financeiro: number };
-  fechamentos: Fechamento[]; boletos: Boleto[]; conciliacao?: Conciliacao; cfg: ConfigFluxo; ate?: string;
+  fechamentos: Fechamento[]; boletos: Boleto[]; conciliacao?: Conciliacao; cfg: ConfigFluxo; ate?: string; atrasos?: Atraso[];
 }): Dcc {
   const { mes, dre, cfg } = p;
   const ate = p.ate ?? null;
@@ -223,6 +226,11 @@ export function dccDoMes(p: {
   for (const o of obs) if (/folha/i.test(o)) veredito.push({ tipo: "atencao", texto: `A folha de fim de mês ainda não está no extrato (${o}). Quando entrar, o caixa formado diminui.` });
   if (cartaoEmpresa > 0) veredito.push({ tipo: "atencao", texto: `${moeda(cartaoEmpresa)} de compras pagas no cartão de crédito da empresa: não saíram do caixa neste mês, saem na fatura.` });
   if (Math.abs(quebraCaixa) >= 50) veredito.push({ tipo: quebraCaixa < 0 ? "ruim" : "atencao", texto: `Conferência dos caixas no mês: ${quebraCaixa < 0 ? "faltaram" : "sobraram"} ${moeda(Math.abs(quebraCaixa))} em relação à venda do sistema.` });
+  // Juros e multa por atraso: já saíram dentro dos boletos, mas não compraram mercadoria
+  const atr = (p.atrasos ?? []).filter((a) => dentro(a.pagoEm));
+  const comJuros = atr.filter((a) => a.juros > 0);
+  const juros = { valor: comJuros.reduce((a, x) => a + x.juros, 0), qtd: comJuros.length, atrasados: atr.length, maiores: [...comJuros].sort((a, b) => b.juros - a.juros).slice(0, 3).map((a) => ({ fornecedor: a.fornecedor, juros: a.juros, dias: a.dias })) };
+  if (juros.valor >= 1) veredito.push({ tipo: juros.valor >= 100 ? "ruim" : "atencao", texto: `${moeda(juros.valor)} de juros e multa em ${juros.qtd} ${juros.qtd > 1 ? "boletos pagos" : "boleto pago"} com atraso${juros.maiores.length ? ` (maior: ${juros.maiores[0].fornecedor}, ${moeda(juros.maiores[0].juros)} por ${juros.maiores[0].dias} dias)` : ""}. É dinheiro que saiu sem virar mercadoria: na DRE entra como despesa financeira.` });
   const pendencias = (c?.pendencias ?? []).filter((x) => !/resolvid/i.test(x.status) && x.valor).map((x) => ({ item: x.item, valor: x.valor! }));
   if (pendencias.length) veredito.push({ tipo: "atencao", texto: `${pendencias.length} ${pendencias.length > 1 ? "pendências" : "pendência"} da conciliação em aberto (${moeda(pendencias.reduce((a, x) => a + x.valor, 0))}).` });
 
@@ -234,7 +242,7 @@ export function dccDoMes(p: {
       boletos: sb?.boletos ?? null, comprasPix: sb?.comprasPix ?? null, comprasNaoLancadas: sb?.comprasNaoLancadas ?? null, fornDinheiro, fornSangria,
       despesas: sb?.despesas ?? null, naoIdentificado: sb?.naoIdentificado ?? null, operacao, retiradas: sb?.retiradas ?? null, total,
     },
-    devia, banco, escapou, naCielo, rastreio, dre,
+    devia, banco, escapou, naCielo, juros, rastreio, dre,
     conversao: banco && dre.lucro > 0 && !ate ? banco.formou / dre.lucro : null,
     taxaEfetiva: taxas / baseTaxa,
     retiradas: { banco: sb?.retiradas ?? null, dre: dre.retiradas, limite },
@@ -243,7 +251,7 @@ export function dccDoMes(p: {
 }
 
 /** A DCC de cada mês fechado da DRE que tem fechamentos de caixa (mais recente primeiro). */
-export function dccDosMeses(p: { dre: Dre; fechamentos: Fechamento[]; boletos: Boleto[]; conciliacoes: Conciliacao[]; cfg: ConfigFluxo }): Dcc[] {
+export function dccDosMeses(p: { dre: Dre; fechamentos: Fechamento[]; boletos: Boleto[]; conciliacoes: Conciliacao[]; cfg: ConfigFluxo; atrasos?: Atraso[] }): Dcc[] {
   const L = p.dre.linhas;
   const out: Dcc[] = [];
   p.dre.meses.forEach((rotulo, i) => {
@@ -261,7 +269,7 @@ export function dccDosMeses(p: { dre: Dre; fechamentos: Fechamento[]; boletos: B
       taxas: -val(linhaQue(L, "Taxas de cartão"), i),
       financeiro: -val(linhaQue(L, "10."), i),
     };
-    out.push(dccDoMes({ mes, dre, fechamentos: p.fechamentos, boletos: p.boletos, conciliacao: conc, cfg: p.cfg, ate }));
+    out.push(dccDoMes({ mes, dre, fechamentos: p.fechamentos, boletos: p.boletos, conciliacao: conc, cfg: p.cfg, ate, atrasos: p.atrasos }));
   });
   return out.sort((a, b) => (a.mes < b.mes ? 1 : -1));
 }

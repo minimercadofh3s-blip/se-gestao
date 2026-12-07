@@ -814,3 +814,9 @@ tr.bol-sel td{background:var(--brandSoft)}
 .bol-lote-btns .btn,.bol-lote-btns .btn-sec{min-height:40px;padding:8px 14px;font-size:13.5px}
 .bol-lote-x{border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:13px;padding:8px}
 @media (max-width:640px){.bol-lote{margin:10px 8px}.bol-lote-btns{width:100%}.bol-lote-btns .btn,.bol-lote-btns .btn-sec{flex:1}}
+/* DRE: juros e multa por atraso */
+.ja-tese{margin:0 20px 12px;padding:12px 14px;background:var(--soft);border-radius:12px;font-size:13px;line-height:1.5;color:var(--ink2)}
+.ja-sub{padding:16px 20px 8px;display:flex;flex-direction:column;gap:2px}
+.ja-sub h3{margin:0;font-size:14px}
+.ja-nota{margin:10px 20px 16px;font-size:12px;color:var(--mute);line-height:1.5}
+.dcc-juros th{padding-left:22px;font-weight:500}.dcc-juros th::first-letter{text-transform:none}
