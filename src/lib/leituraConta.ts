@@ -202,3 +202,36 @@ export function linhaFormatada(linha: string): string {
   if (l.length === 48) return [0, 12, 24, 36].map((i) => `${l.slice(i, i + 11)}-${l[i + 11]}`).join(" ");
   return l;
 }
+
+/** Dígito geral do código de barras (posição 5 no bancário, 4 na conta de consumo) confere? */
+function dvGeralOk(c: string): boolean {
+  if (c[0] === "8") {
+    const resto = c.slice(0, 3) + c.slice(4);
+    const dv = c[2] === "8" || c[2] === "9" ? mod11Arrec(resto) : mod10(resto);
+    return dv === Number(c[3]);
+  }
+  const resto = c.slice(0, 4) + c.slice(5);
+  let t = 0; [...resto].reverse().forEach((d, i) => { t += Number(d) * (2 + (i % 8)); });
+  const dv = 11 - (t % 11);
+  return (dv === 0 || dv === 10 || dv === 11 ? 1 : dv) === Number(c[4]);
+}
+
+/** A linha digitável (47 ou 48 números) é válida? Confere todos os dígitos verificadores, para não aceitar leitura errada. */
+export function linhaValida(numeros: string): boolean {
+  const l = so(numeros);
+  if (l.length !== 47 && !(l.length === 48 && l[0] === "8")) return false;
+  const c = codigoDeBarras(l);
+  return !!c && linhaDigitavel(c) === l && dvGeralOk(c);
+}
+
+/** Acha a linha digitável num texto lido da foto (com pontos, espaços e quebras no meio). Só devolve se os dígitos conferem. */
+export function linhaDoTextoLido(texto: string): string | null {
+  const blocos = [...texto.split(/\n/).map(so), so(texto)];
+  for (const d of blocos)
+    for (const n of [47, 48])
+      for (let i = 0; i + n <= d.length; i++) {
+        const cand = d.slice(i, i + n);
+        if (linhaValida(cand)) return cand;
+      }
+  return null;
+}

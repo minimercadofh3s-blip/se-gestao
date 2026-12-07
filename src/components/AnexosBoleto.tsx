@@ -2,7 +2,8 @@
 // Arquivos de um boleto (fatura, comprovante): ver, anexar (foto pelo celular ou arquivo do computador) e apagar.
 // Também deixa mudar a categoria da conta (ex.: a Enel que veio da planilha como mercadoria).
 import { useEffect, useRef, useState } from "react";
-import { anexosDoBoleto, apagarAnexo, classificarBoleto, enviarAnexo, type Anexo } from "@/app/(sistema)/boletos/acoes";
+import { anexosDoBoleto, apagarAnexo, classificarBoleto, enviarAnexo, salvarCodigoBarras, type Anexo } from "@/app/(sistema)/boletos/acoes";
+import { lerArquivoConta } from "@/lib/lerArquivoConta";
 import { CATEGORIAS, ehMercadoria } from "@/lib/categorias";
 import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import type { Boleto } from "@/lib/dados";
@@ -14,6 +15,8 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
   const [tipo, setTipo] = useState(b.pago ? "comprovante" : "fatura");
   const [ocupado, setOcupado] = useState("");
   const [erro, setErro] = useState("");
+  const [lidoMsg, setLidoMsg] = useState("");
+  const [temCodigo, setTemCodigo] = useState(!!b.codigoBarras);
   const [cat, setCat] = useState({ categoria: b.categoria, conta: b.conta, competencia: b.competencia });
   const [catMsg, setCatMsg] = useState("");
   const camera = useRef<HTMLInputElement>(null);
@@ -36,8 +39,19 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
 
   async function enviar(lista: FileList | null) {
     if (!lista?.length) return;
-    setErro("");
+    setErro(""); setLidoMsg("");
+    let achou = temCodigo;
     for (const f of Array.from(lista)) {
+      // Boleto ainda sem código de barras: lê o código do arquivo (foto ou PDF) e guarda sozinho
+      if (!achou && tipo === "fatura") {
+        setOcupado("Lendo o código de barras de " + f.name + "…");
+        const l = await lerArquivoConta(f, setOcupado);
+        if (l.codigo) {
+          const r = await salvarCodigoBarras(b.id, l.codigo).catch(() => ({ ok: false, erro: "Não consegui guardar o código." }));
+          if (r.ok) { achou = true; setTemCodigo(true); setLidoMsg("✓ Código de barras lido do arquivo e guardado. Use “Copiar código” para pagar pelo app do banco."); }
+          else setErro(r.erro ?? "Não consegui guardar o código.");
+        }
+      }
       setOcupado("Enviando " + f.name + "…");
       const fd = new FormData();
       const leve = await prepararEnvio(f);
@@ -91,6 +105,7 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
           <input ref={arquivo} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { enviar(e.target.files); e.target.value = ""; }} />
         </div>
         {ocupado && <p className="anx-mute">{ocupado}</p>}
+        {lidoMsg && <p className="entrada-msg ok">{lidoMsg}</p>}
         {erro && <p className="entrada-msg erro">{erro}</p>}
       </div>
       <div className="anx-bloco">

@@ -114,6 +114,7 @@ export function conciliarDda(titulos: TituloDda[], boletos: BoletoSite[]): Conci
 export function categoriaDoDda(t: TituloDda): { categoria: string; conta: string } {
   const n = sem(t.beneficiario);
   if (/ALARME|SEGURANCA|MONITORAMENTO|CAMERA/.test(n)) return { categoria: "Serviços e sistemas", conta: "Monitoramento / alarme / câmeras" };
+  if (/\bPONTO\b|MAM LABS/.test(n)) return { categoria: "Serviços e sistemas", conta: "Sistema de ponto" };
   if (/SOFTWARE|SISTEMA|TECNOLOGIA|INFORMATICA/.test(n)) return { categoria: "Serviços e sistemas", conta: "" };
   if (/CONSULTORIA|ASSESSORIA/.test(n)) return { categoria: "Serviços e sistemas", conta: "" };
   if (/DEDETIZ/.test(n)) return { categoria: "Serviços e sistemas", conta: "Dedetização" };
@@ -135,4 +136,4 @@ export const RESOLVIDAS = ["cancelado", "fraude", "nao_reconhecido", "pago_fora"
 /** Chave do boleto do DDA: o código de barras; sem ele, CNPJ | vencimento | valor. */
 export const chaveDda = (t: Pick<TituloDda, "codigo" | "cnpj" | "vencimento" | "valor">) =>
   t.codigo && t.codigo.length >= 40 ? t.codigo : `${t.cnpj}|${t.vencimento}|${Number(t.valor).toFixed(2)}`;
-export type TituloGuardado = TituloDda & { chave: string; situacao: string; comentario: string; comentadoEm: string; primeiroEm: string; vistoEm: string };
+export type TituloGuardado = TituloDda & { sugestao?: { categoria: string; conta: string }; chave: string; situacao: string; comentario: string; comentadoEm: string; primeiroEm: string; vistoEm: string };

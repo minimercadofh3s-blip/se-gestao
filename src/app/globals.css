@@ -821,7 +821,7 @@ tr.bol-sel td{background:var(--brandSoft)}
 .cb-painel{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);display:flex;flex-direction:column;gap:8px;max-width:520px}
 .cb-linha{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;letter-spacing:.2px;word-break:break-all;user-select:all;cursor:pointer;color:var(--ink)}
 .cb-form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cb-form input{flex:1 1 140px;min-width:0;width:100%;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card);color:var(--ink)}
-.cb-form .btn-sec{min-height:32px;padding:4px 12px;font-size:12.5px}.cb-erro{display:block;font-size:12px;color:var(--bad);margin-top:4px}
+.cb-form .btn-sec{min-height:32px;padding:4px 12px;font-size:12.5px}.cb-lendo{display:block;font-size:12px;color:var(--mute);margin-top:4px}.cb-erro{display:block;font-size:12px;color:var(--bad);margin-top:4px}
 @media (max-width:640px){.cb-painel{max-width:calc(100vw - 235px)}.cb-linha{font-size:12px}}
 /* Boletos: conferência do DDA */
 .dda-btn{display:inline-flex;align-items:center;vertical-align:top;margin:4px 0 0 6px;border:1px dashed var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;white-space:nowrap}
@@ -844,7 +844,7 @@ tr.bol-sel td{background:var(--brandSoft)}
 .dda-it-l{display:flex;flex-direction:column;gap:2px;min-width:0}.dda-it-l b{font-size:13.5px}.dda-it-l small{font-size:12px;color:var(--mute)}
 .dda-alerta{color:var(--warn)!important;font-weight:600}.dda-erro{color:var(--bad)!important}
 .dda-it-r{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.dda-it-r b{font-variant-numeric:tabular-nums;white-space:nowrap}
-.dda-lancar{display:flex;gap:6px}.dda-lancar select{font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--card);color:var(--ink);max-width:150px}
+.dda-lancar{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.dda-lancar select{font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--card);color:var(--ink);max-width:150px}
 .dda-lancar .btn,.dda-lancar .btn-sec,.dda-it-r .btn-sec{min-height:32px;padding:4px 12px;font-size:12.5px}
 .dda-guardados{margin:0;padding:10px 12px;border-radius:10px;background:var(--badSoft);font-size:13px;color:var(--ink2)}.dda-guardados a{color:var(--brand2);font-weight:600}
 .dda-fs{flex-direction:column;gap:10px}.dda-fs-top{display:flex;justify-content:space-between;gap:12px}

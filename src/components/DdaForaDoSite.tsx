@@ -3,7 +3,7 @@
 // Cada boleto tem situação e comentário de quem analisou, e pode ser lançado no site.
 import { useState, useTransition } from "react";
 import { comentarDda, lancarDoDda } from "@/app/(sistema)/boletos/acoes";
-import { CATEGORIAS } from "@/lib/categorias";
+import { EscolherCategoria } from "./EscolherCategoria";
 import { categoriaDoDda, RESOLVIDAS, SITUACOES_DDA, type TituloGuardado } from "@/lib/dda";
 import { brl } from "@/lib/formato";
 
@@ -13,10 +13,10 @@ const COR: Record<string, string> = { pendente: "p-bad", analise: "p-warn", canc
 const nomeSit = (s: string) => SITUACOES_DDA.find(([k]) => k === s)?.[1] ?? s;
 
 function Item({ t }: { t: TituloGuardado }) {
-  const sug = categoriaDoDda(t);
+  const sug = t.sugestao ?? categoriaDoDda(t);
   const [sit, setSit] = useState(t.situacao);
   const [obs, setObs] = useState(t.comentario);
-  const [cat, setCat] = useState(sug.categoria);
+  const [cat, setCat] = useState(sug);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [lancado, setLancado] = useState(false);
   const [salvando, iniciar] = useTransition();
@@ -26,7 +26,7 @@ function Item({ t }: { t: TituloGuardado }) {
     setMsg(r.ok ? { ok: true, t: "Salvo." } : { ok: false, t: r.erro ?? "Não foi possível salvar." });
   });
   const lancar = () => iniciar(async () => {
-    const r = await lancarDoDda(t, cat, cat === sug.categoria ? sug.conta : "");
+    const r = await lancarDoDda(t, cat.categoria, cat.conta);
     if (!r.ok) setMsg({ ok: false, t: r.erro ?? "Não foi possível lançar." });
     else { setLancado(true); setMsg({ ok: true, t: r.aviso ? "Lançado no site, mas a " + r.aviso : "Lançado no site e conciliado com o DDA." }); }
   });
@@ -53,7 +53,7 @@ function Item({ t }: { t: TituloGuardado }) {
         <div className="dda-fs-btns">
           <button type="button" className="btn-sec" disabled={salvando || !mudou} onClick={salvar}>Salvar comentário</button>
           <span className="dda-fs-sep" />
-          <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Categoria para lançar">{CATEGORIAS.map(([c]) => <option key={c} value={c}>{c}</option>)}</select>
+          <EscolherCategoria categoria={cat.categoria} conta={cat.conta} onChange={(categoria, conta) => setCat({ categoria, conta })} />
           <button type="button" className={t.proposta ? "btn-sec" : "btn"} disabled={salvando} onClick={lancar}>Lançar no site</button>
         </div>
         {t.comentadoEm && !msg && <small className="dda-fs-quando">Última análise em {br(t.comentadoEm.slice(0, 10))}</small>}

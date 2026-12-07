@@ -3,7 +3,7 @@
 // o site casa cada boleto do DDA com os lançados e mostra o que bateu, o que conferir e o que falta lançar.
 import { useActionState, useState, useTransition } from "react";
 import { importarDda, lancarDoDda, marcarDda, type ResultadoDda } from "@/app/(sistema)/boletos/acoes";
-import { CATEGORIAS } from "@/lib/categorias";
+import { EscolherCategoria } from "./EscolherCategoria";
 import { categoriaDoDda, type TituloDda } from "@/lib/dda";
 import { brl } from "@/lib/formato";
 import { ddmm } from "@/lib/datas";
@@ -13,12 +13,12 @@ const soma = (l: { valor: number }[]) => l.reduce((s, x) => s + x.valor, 0);
 
 function LancarItem({ t }: { t: TituloDda }) {
   const sug = categoriaDoDda(t);
-  const [cat, setCat] = useState(sug.categoria);
+  const [cat, setCat] = useState(sug);
   const [feito, setFeito] = useState(false);
   const [erro, setErro] = useState("");
   const [salvando, iniciar] = useTransition();
   const lancar = () => iniciar(async () => {
-    const r = await lancarDoDda(t, cat, cat === sug.categoria ? sug.conta : "");
+    const r = await lancarDoDda(t, cat.categoria, cat.conta);
     if (!r.ok) setErro(r.erro ?? "Não foi possível lançar."); else { setFeito(true); setErro(r.aviso ? "Lançado no site, mas a " + r.aviso : ""); }
   });
   return (
@@ -33,9 +33,7 @@ function LancarItem({ t }: { t: TituloDda }) {
         <b>{brl(t.valor)}</b>
         {feito ? <span className="pill p-ok">Lançado</span> : (
           <div className="dda-lancar">
-            <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label={"Categoria de " + t.beneficiario}>
-              {CATEGORIAS.map(([c]) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <EscolherCategoria categoria={cat.categoria} conta={cat.conta} onChange={(categoria, conta) => setCat({ categoria, conta })} />
             <button type="button" className={t.proposta ? "btn-sec" : "btn"} disabled={salvando} onClick={lancar}>{salvando ? "Lançando…" : "Lançar"}</button>
           </div>
         )}

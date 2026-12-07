@@ -1,6 +1,7 @@
 "use client";
 // Código de barras do boleto: copia a linha digitável para pagar pelo app do banco sem o papel em mãos.
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { lerArquivoConta } from "@/lib/lerArquivoConta";
 import { salvarCodigoBarras } from "@/app/(sistema)/boletos/acoes";
 import { linhaDigitavel, linhaFormatada } from "@/lib/leituraConta";
 
@@ -19,6 +20,16 @@ export function CodigoBoleto({ id, codigo, podeIncluir }: { id: string; codigo?:
   const [copiado, setCopiado] = useState(false);
   const [erro, setErro] = useState("");
   const [salvando, iniciar] = useTransition();
+  const [lendo, setLendo] = useState("");
+  const arq = useRef<HTMLInputElement>(null);
+  const lerArquivo = async (f?: File) => {
+    if (!f) return;
+    setErro(""); setLendo("Lendo o arquivo…");
+    const l = await lerArquivoConta(f, setLendo);
+    setLendo("");
+    if (l.codigo) salvar(l.codigo);
+    else setErro("Não encontrei o código de barras neste arquivo. Tente uma foto mais de perto, com o código inteiro e sem reflexo, ou cole os números.");
+  };
   const linha = atual ? linhaDigitavel(atual) ?? atual : "";
   if (!atual && !podeIncluir) return null;
   const copiarLinha = async () => { if (await copiar(linha)) { setCopiado(true); setTimeout(() => setCopiado(false), 2500); } else setErro("Não foi possível copiar. Toque e segure a linha para copiar."); };
@@ -45,11 +56,14 @@ export function CodigoBoleto({ id, codigo, podeIncluir }: { id: string; codigo?:
           {atual && <div className="cb-linha" onClick={copiarLinha}>{linhaFormatada(linha)}</div>}
           <div className="cb-form">
             <input value={texto} onChange={(e) => setTexto(e.target.value)} inputMode="numeric" placeholder={atual ? "Trocar: cole o novo código ou a linha digitável" : "Cole o código de barras ou a linha digitável"} aria-label="Código de barras" />
-            <button type="button" className="btn-sec" disabled={salvando || !texto.trim()} onClick={() => salvar(texto)}>{salvando ? "Salvando…" : "Salvar"}</button>
+            <button type="button" className="btn-sec" disabled={salvando || !!lendo || !texto.trim()} onClick={() => salvar(texto)}>{salvando ? "Salvando…" : "Salvar"}</button>
+            <button type="button" className="btn-sec" disabled={salvando || !!lendo} onClick={() => arq.current?.click()}>📷 Ler de foto ou PDF</button>
+            <input ref={arq} type="file" accept="image/*,application/pdf" hidden onChange={(e) => { lerArquivo(e.target.files?.[0]); e.target.value = ""; }} />
             {atual && <button type="button" className="cb-ver" disabled={salvando} onClick={() => salvar("")}>apagar código</button>}
           </div>
         </div>
       )}
+      {lendo && <span className="cb-lendo">{lendo}</span>}
       {erro && <span className="cb-erro">{erro}</span>}
     </>
   );
