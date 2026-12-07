@@ -11,7 +11,7 @@ import { avaliarMetas, FOCOS } from "@/lib/metas";
 import { guardarPrevisaoSemana, metasDoMes } from "@/lib/metasDados";
 import { paraGuardar, segundaDa, semanaDaPrevisao } from "@/lib/capacidade";
 import { brl } from "@/lib/formato";
-import { ddmm, somarDias } from "@/lib/datas";
+import { ddmm, proximoDiaUtil, somarDias } from "@/lib/datas";
 import { boletosDaLoja, fechamentosDaLoja, resumoDoDia, type Loja } from "@/lib/dados";
 import { somarMes } from "@/lib/meses";
 import { previsaoDaLoja } from "@/lib/previsaoLoja";
@@ -81,6 +81,18 @@ export async function dadosDoPainel(loja: Loja) {
     cookies(),
     seguro(boletosDaLoja(loja.id, mes + "-01", hoje), []),
   ]);
+  // ── Conta da empresa agora: último saldo do Itaú − boletos pagos depois + Pix e cartões que já caíram (pelo fechamento) ──
+  const contaAgora = saldo ? await (async () => {
+    const D = saldo.data;
+    const bols = await seguro(boletosDaLoja(loja.id, somarDias(D, -20), hoje), []);
+    const pagos = bols.filter((b) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && (b.saiu?.data ?? b.pagarEm) > D && (b.saiu?.data ?? b.pagarEm) <= hoje);
+    const depois = (x: string) => x > D && x <= hoje;
+    const pix = fech.filter((f) => depois(f.data)).reduce((s, f) => s + f.pix, 0);
+    const cartoes = fech.reduce((s, f) => s + (depois(proximoDiaUtil(somarDias(f.data, 1))) ? f.debito : 0) + (depois(proximoDiaUtil(somarDias(f.data, 30))) ? f.credito + f.alimentacao : 0), 0);
+    const boletos = pagos.reduce((s, b) => s + (b.saiu?.valor ?? b.valor), 0);
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return { data: D, saldo: saldo.saldo, boletos: r2(boletos), qtd: pagos.length, pix: r2(pix), cartoes: r2(cartoes), agora: r2(saldo.saldo - boletos + pix + cartoes) };
+  })() : null;
   // Cartão do Itaú: quantos lançamentos do extrato ainda esperam resposta na Conciliação
   const conciliar = ext && !ext.falta && ext.lancamentos.length
     ? { pendentes: ext.lancamentos.filter((l) => l.origem === "pergunta").length, ate: ext.lancamentos.at(-1)!.data }
@@ -201,6 +213,7 @@ export async function dadosDoPainel(loja: Loja) {
       nome: loja.nome, hoje, hora: horaAgora(), saudacao: saudacao(), p, itens, conta: LOJA.banco.conta,
       hh, semanas, dados, operacao, conciliar, ocultos, naoPrevistos, whats, foto: codificar(resumo),
       metas: { nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null },
+      contaAgora,
       saldo: saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null,
     },
     whats, resumo,

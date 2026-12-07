@@ -1065,3 +1065,9 @@ tr.bol-sel td{background:var(--brandSoft)}
 .rs-tab th{font-size:11px;color:var(--mute);font-weight:600;text-transform:uppercase}
 .rs-tab tfoot td{font-weight:700;border-bottom:0}.rs-tab .rs-abre{cursor:pointer}.rs-tab .rs-alerta td{background:var(--warnSoft);font-weight:700}
 .rs-tab .rs-linhas td{background:var(--soft);white-space:normal;text-align:left}.rs-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.rs-chips span{font-size:11.5px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+
+.conta-agora .ca-linhas{display:flex;flex-direction:column;padding:0 14px}
+.conta-agora .ca-linhas>div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.conta-agora .ca-linhas b{white-space:nowrap}.conta-agora .ca-sai{color:var(--bad)}.conta-agora .ca-entra{color:var(--ok)}
+.conta-agora .ca-tot{border-bottom:0!important;font-weight:700;font-size:15px!important}.conta-agora .ca-tot b{color:var(--brand,#ea580c)}
+.conta-agora .ca-nota{font-size:12px;margin:6px 14px 12px}

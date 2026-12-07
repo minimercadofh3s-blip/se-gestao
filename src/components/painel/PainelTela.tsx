@@ -47,10 +47,12 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [], naoPrevistos, whats, foto }: {
+export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, contaAgora, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [], naoPrevistos, whats, foto }: {
   nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
+  /** Último saldo do Itaú − boletos pagos depois + Pix e cartões que já caíram. */
+  contaAgora?: { data: string; saldo: number; boletos: number; qtd: number; pix: number; cartoes: number; agora: number } | null;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
   operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
   conciliar?: { pendentes: number; ate: string } | null;
@@ -166,6 +168,19 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       {ver("dinheiro") && <>
         <h2 className="painel-sec c12">Dinheiro e contas {naoPrevistos && <Link className="sec-link" href={`/boletos?mes=${naoPrevistos.mes}&busca=${encodeURIComponent("Não previsto")}`}>não previstos no mês: {brl(naoPrevistos.valor)} ›</Link>}</h2>
         <SaldoBanco rotulo={saldo?.rotulo ?? "Saldo Itaú"} valor={saldo?.valor ?? "Não informado"} conta={conta} hoje={hoje} velho={saldo?.velho} conciliar={conciliar} />
+        {contaAgora && (
+          <div className="card c4 conta-agora">
+            <div className="ch"><h2>Deve ter na conta agora</h2></div>
+            <div className="ca-linhas">
+              <div><span>Saldo do Itaú em {ddmm(contaAgora.data)}</span><b>{brl(contaAgora.saldo)}</b></div>
+              <div><span>− Boletos pagos depois{contaAgora.qtd ? ` (${contaAgora.qtd})` : ""}</span><b className="ca-sai">{brl(contaAgora.boletos)}</b></div>
+              <div><span>+ Pix das vendas depois</span><b className="ca-entra">{brl(contaAgora.pix)}</b></div>
+              <div><span>+ Cartões que já caíram</span><b className="ca-entra">{brl(contaAgora.cartoes)}</b></div>
+              <div className="ca-tot"><span>= Deve ter agora</span><b>{brl(contaAgora.agora)}</b></div>
+            </div>
+            <p className="sub2 ca-nota">O Pix de hoje entra na conta quando você lançar o fechamento do dia. Se o Itaú mostrar outro valor, anexe o extrato para conferir.</p>
+          </div>
+        )}
         {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
       </>}
 
