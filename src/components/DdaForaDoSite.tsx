@@ -22,6 +22,8 @@ function Item({ t }: { t: TituloGuardado }) {
   const [salvando, iniciar] = useTransition();
   const base = cat.categoria === MERCADORIA ? [] : CATEGORIAS.find(([c]) => c === cat.categoria)?.[1] ?? [];
   const contas = cat.conta && !base.includes(cat.conta) ? [cat.conta, ...base] : base;
+  // Cancelado, fraude, não reconhecido ou pago por outro meio: não é conta a pagar, então não se lança (nem vira custo)
+  const naoLancar = RESOLVIDAS.includes(sit);
   const mudou = sit !== t.situacao || obs.trim() !== t.comentario;
   const salvar = () => iniciar(async () => {
     const r = await comentarDda(t.chave, sit, obs);
@@ -50,10 +52,10 @@ function Item({ t }: { t: TituloGuardado }) {
           <label><span>Situação</span>
             <select value={sit} onChange={(e) => setSit(e.target.value)}>{SITUACOES_DDA.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
           </label>
-          <label><span>Categoria</span>
+          {!naoLancar && <label><span>Categoria</span>
             <select value={cat.categoria} onChange={(e) => setCat({ categoria: e.target.value, conta: "" })}>{CATEGORIAS.map(([c]) => <option key={c} value={c}>{c}</option>)}</select>
-          </label>
-          {contas.length > 0 && (
+          </label>}
+          {!naoLancar && contas.length > 0 && (
             <label><span>Conta</span>
               <select value={cat.conta} onChange={(e) => setCat({ ...cat, conta: e.target.value })}>
                 <option value="">Escolha (opcional)</option>
@@ -66,10 +68,11 @@ function Item({ t }: { t: TituloGuardado }) {
           <textarea rows={2} maxLength={1000} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: liguei para o fornecedor, a nota chega amanhã" />
         </label>
         <div className="dda-fs-btns">
-          <button type="button" className="btn-sec" disabled={salvando || !mudou} onClick={salvar}>Salvar comentário</button>
+          <button type="button" className={naoLancar ? "btn" : "btn-sec"} disabled={salvando || !mudou} onClick={salvar}>Salvar análise</button>
           <span className="dda-fs-sep" />
-          <button type="button" className={t.proposta ? "btn-sec" : "btn"} disabled={salvando} onClick={lancar}>Lançar no site como {cat.categoria}{cat.conta ? " › " + cat.conta : ""}</button>
+          {!naoLancar && <button type="button" className={t.proposta ? "btn-sec" : "btn"} disabled={salvando} onClick={lancar}>Lançar no site como {cat.categoria}{cat.conta ? " › " + cat.conta : ""}</button>}
         </div>
+        {naoLancar && <small className="dda-fs-quando">Com esta situação o boleto não é lançado e não entra como custo da loja. Salve a análise: ele vai para Resolvidos, com o comentário guardado.</small>}
         {t.comentadoEm && !msg && <small className="dda-fs-quando">Última análise em {br(t.comentadoEm.slice(0, 10))}</small>}
         {msg && <small className={msg.ok ? "dda-ok" : "dda-erro"}>{msg.t}</small>}
       </div>

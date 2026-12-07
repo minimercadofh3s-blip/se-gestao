@@ -10,7 +10,7 @@ import { codigoDeBarras } from "@/lib/leituraConta";
 import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 import { itensDoPdf } from "@/lib/pdf";
-import { chaveDda, conciliarDda, lerDda, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
+import { chaveDda, conciliarDda, lerDda, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
 
 export type Resultado = { ok: boolean; erro?: string; aviso?: string };
 
@@ -216,6 +216,14 @@ export async function importarDda(_antes: ResultadoDda | null, form: FormData): 
 /** Lança no site um boleto que estava no DDA e não tinha sido lançado (já fica como "Consta no DDA"). */
 export async function lancarDoDda(t: TituloDda, categoria: string, conta: string): Promise<Resultado> {
   if (!t || typeof t.beneficiario !== "string" || !(Number(t.valor) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.vencimento))) return { ok: false, erro: "Boleto do DDA inválido." };
+  // Boleto analisado como cancelado, fraude, não reconhecido ou pago por outro meio não vira conta a pagar
+  {
+    const s0 = await lojaAtual();
+    if (!s0?.loja) return { ok: false, erro: "Faça login novamente." };
+    const { data: ja } = await (await supabaseServidor()).from("dda_titulos").select("situacao").eq("loja_id", s0.loja.id).eq("codigo", chaveDda(t)).maybeSingle();
+    const sit = (ja as { situacao?: string } | null)?.situacao;
+    if (sit && RESOLVIDAS.includes(sit)) return { ok: false, erro: `Este boleto está marcado como “${SITUACOES_DDA.find(([k]) => k === sit)?.[1] ?? sit}”. Para lançar, mude a situação para Pendente ou Em análise e salve.` };
+  }
   const f = new FormData();
   f.set("fornecedor", t.beneficiario.slice(0, 120));
   f.set("documento", String(t.documento ?? "").slice(0, 60));
