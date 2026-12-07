@@ -28,6 +28,7 @@ import { montarChecklist, situacao } from "@/lib/checklist";
 import { extratoDaLoja } from "@/lib/extrato/dados";
 import { cookies } from "next/headers";
 import { COOKIE_QUADROS, lerOcultos } from "@/lib/quadrosPainel";
+import { codificar, type ResumoFoto, type Tom } from "@/lib/resumoFoto";
 
 /** Notas fiscais emitidas contra a loja que ainda não aparecem lançadas (nem em Boletos, nem na aba SEMANA). */
 async function notasDoPainel(lojaId: string, hoje: string) {
@@ -176,10 +177,33 @@ export default async function Painel() {
     p.difOntem !== null && Math.abs(p.difOntem) >= 1 ? `🧾 Caixa de ontem: ${p.difOntem >= 0 ? "sobrou" : "faltou"} ${brl(Math.abs(p.difOntem))}` : "",
     itens.length ? `✅ Pendências (${itens.length}):\n${itens.slice(0, 5).map((x) => "• " + x.titulo).join("\n")}` : "✅ Sem pendências",
   ].filter(Boolean).join("\n");
+  // O mesmo resumo em forma de imagem (dashboard)
+  const tomDe = (d: (typeof p.vendas)[number]): Tom => (d.delta?.bom == null ? "" : d.delta.bom ? "bom" : "ruim");
+  const kpi = (d: (typeof p.vendas)[number], rot: string) => ({ rot, v: d.falta ? "—" : d.valor, delta: d.delta ? `${d.delta.sobe ? "▲" : "▼"} ${d.delta.texto}` : undefined, tom: tomDe(d) });
+  const resumo: ResumoFoto = {
+    loja: loja.nome, data: diaCurto(hoje) + "/" + hoje.slice(0, 4), hora: horaAgora(),
+    kpis: [
+      hh?.temHoje
+        ? { rot: `Hoje até ${hh.hora}h`, v: brl(hh.vendido), delta: hh.variacaoTxt ? `${(hh.variacao ?? 0) >= 0 ? "▲" : "▼"} ${hh.variacaoTxt} vs ${hh.nomeAnt}` : undefined, tom: (hh.variacao ?? 0) >= 0 ? "bom" as Tom : "ruim" as Tom }
+        : { rot: "Hoje", v: "—", sub: "venda ainda não chegou" },
+      kpi(p.vendas[0], "Ontem · " + diaCurto(ontem)),
+      kpi(p.vendas[1], "Mês até agora"),
+    ],
+    barras: p.colunas.filter((c) => c.valor).slice(-7).map((c) => ({ rot: c.dica[0] ?? c.rotulo, v: c.valor!, ref: c.ref ?? null, ontem: !!c.destaque })),
+    linhas: [
+      { rot: "Boletos de hoje", v: deHoje.length ? `${brl(somaV(deHoje))} (${deHoje.length})` : "nenhum" },
+      { rot: "Atrasados", v: atrasados.length ? `${brl(somaV(atrasados))} (${atrasados.length})` : "nenhum", tom: atrasados.length ? "ruim" : "bom" },
+      { rot: saldo ? `Saldo Itaú · ${ddmm(saldo.data)}` : "Saldo Itaú", v: saldo ? brl(saldo.saldo) : "não informado" },
+      ...(p.pior ? [{ rot: `Menor saldo · ${diaCurto(p.pior.data)}`, v: brl(p.pior.saldo), tom: (p.pior.saldo < 0 ? "ruim" : "") as Tom }] : []),
+      ...(p.difOntem !== null ? [{ rot: "Caixa de ontem", v: Math.abs(p.difOntem) < 1 ? "bateu" : `${p.difOntem > 0 ? "sobrou" : "faltou"} ${brl(Math.abs(p.difOntem))}`, tom: (p.difOntem < -10 ? "ruim" : "") as Tom }] : []),
+      ...(naoPrevistos ? [{ rot: "Não previstos no mês", v: brl(naoPrevistos.valor) }] : []),
+    ],
+    pend: itens.slice(0, 5).map((x) => x.titulo),
+  };
   return (
     <PainelTela
       nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} apelido={apelido} p={p} itens={itens} conta={LOJA.banco.conta}
-      hh={hh} semanas={semanas} dados={dados} operacao={operacao} conciliar={conciliar} ocultos={ocultos} naoPrevistos={naoPrevistos} whats={whats}
+      hh={hh} semanas={semanas} dados={dados} operacao={operacao} conciliar={conciliar} ocultos={ocultos} naoPrevistos={naoPrevistos} whats={whats} foto={codificar(resumo)}
       metas={{ nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null }}
       saldo={saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null}
     />

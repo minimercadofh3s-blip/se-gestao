@@ -972,3 +972,9 @@ tr.bol-sel td{background:var(--brandSoft)}
 .btn-whats:hover{background:#f0fdf4}
 @media (max-width:640px){.btn-whats{width:100%;justify-content:center;margin-bottom:6px}}
 @media print{.btn-whats{display:none!important}}
+.whats-acoes{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.btn-whats{border:0;cursor:pointer;font:inherit;font-weight:700}
+.whats-texto{font-size:12.5px;color:#fff;opacity:.9}
+.whats-msg{font-size:12.5px;color:#fff}
+@media (max-width:640px){.whats-acoes{width:100%;align-items:center}}
+@media print{.whats-acoes{display:none!important}}
