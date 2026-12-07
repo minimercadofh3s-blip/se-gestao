@@ -25,6 +25,9 @@ import { pagos13 } from "@/lib/folhaHistorico";
 import { prazosTrabalhistas, type Prazo } from "@/lib/trabalhista";
 import { carregarNotas, diasDesde, precisaAtencao } from "@/lib/notas";
 import { montarChecklist, situacao } from "@/lib/checklist";
+import { extratoDaLoja } from "@/lib/extrato/dados";
+import { cookies } from "next/headers";
+import { COOKIE_QUADROS, lerOcultos } from "@/lib/quadrosPainel";
 
 /** Notas fiscais emitidas contra a loja que ainda não aparecem lançadas (nem em Boletos, nem na aba SEMANA). */
 async function notasDoPainel(lojaId: string, hoje: string) {
@@ -68,7 +71,7 @@ export default async function Painel() {
   const mes = hoje.slice(0, 7);
   const ontem = somarDias(hoje, -1);
 
-  const [fech, prev, pl, comp, prazos, notas, chk, mt] = await Promise.all([
+  const [fech, prev, pl, comp, prazos, notas, chk, mt, ext, ck] = await Promise.all([
     seguro(fechamentosDaLoja(loja.id, somarMes(mes, -1) + "-01", hoje), []),
     seguro(previsaoDaLoja(loja, hoje, 14), null),
     seguro(painelDaLoja(loja.cnpj), null),
@@ -77,7 +80,14 @@ export default async function Painel() {
     notasDoPainel(loja.id, hoje),
     montarChecklist(loja, hoje).catch(() => null),
     seguro(metasDoMes(loja.id, mes), { metas: null, falta: false }),
+    seguro(extratoDaLoja(loja, somarDias(hoje, -35), hoje), null),
+    cookies(),
   ]);
+  // Cartão do Itaú: quantos lançamentos do extrato ainda esperam resposta na Conciliação
+  const conciliar = ext && !ext.falta && ext.lancamentos.length
+    ? { pendentes: ext.lancamentos.filter((l) => l.origem === "pergunta").length, ate: ext.lancamentos.at(-1)!.data }
+    : null;
+  const ocultos = lerOcultos(ck.get(COOKIE_QUADROS)?.value);
 
   const comparativo = comp?.dados?.base.map((b) => ({ data: b.data, fat: b.fat, cli: b.cli })) ?? null;
 
@@ -151,7 +161,7 @@ export default async function Painel() {
   return (
     <PainelTela
       nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} apelido={apelido} p={p} itens={itens} conta={LOJA.banco.conta}
-      hh={hh} semanas={semanas} dados={dados} operacao={operacao}
+      hh={hh} semanas={semanas} dados={dados} operacao={operacao} conciliar={conciliar} ocultos={ocultos}
       metas={{ nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null }}
       saldo={saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null}
     />

@@ -1,5 +1,6 @@
 // Cria Fluxo › DCC (Demonstração de Construção do Caixa): a tela. Recebe os meses já calculados.
 import type { Dcc, LinhaRastreio } from "@/lib/criaFluxoDcc";
+import { BotaoPdf } from "@/components/BotaoPdf";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nomeDoMes = (m: string) => { const n = MESES[Number(m.slice(5, 7)) - 1]; return n[0].toUpperCase() + n.slice(1) + " de " + m.slice(0, 4); };
@@ -14,7 +15,7 @@ export function TelaDcc({ meses }: { meses: Dcc[] }) {
   return (
     <div className="grid">
       <div className="card c12">
-        <div className="ch"><h2>DCC · Demonstração de Construção do Caixa</h2></div>
+        <div className="ch"><h2>DCC · Demonstração de Construção do Caixa</h2><BotaoPdf /></div>
         <p className="hf-lead">
           A DFC mostra para onde foi o dinheiro que <b>entrou</b>. A DCC parte do que a venda <b>gerou</b>: tira o que foi pago de fato,
           chega no caixa que <b>devia</b> ter se formado e compara com o que se formou. A diferença é rastreada forma por forma de pagamento.

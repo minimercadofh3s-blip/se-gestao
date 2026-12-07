@@ -6,6 +6,8 @@ import { AssistFH } from "@/components/AssistFH";
 import { MenuUsuario } from "@/components/MenuUsuario";
 import { BotaoAtualizar } from "@/components/BotaoAtualizar";
 import { BuscaAutomatica } from "@/components/BuscaReceita";
+import { BuscaGeral } from "@/components/BuscaGeral";
+import { BarraInferior } from "@/components/BarraInferior";
 import { lojaAtual, resumoDoDia } from "@/lib/dados";
 import { apelidoAtual } from "@/lib/apelido";
 import { agoraTexto } from "@/lib/datas";
@@ -30,6 +32,7 @@ export default async function SistemaLayout({ children }: { children: React.Reac
           </Link>
           <div className="hr">
             {loja && <span className="chipx st">{loja.razao_social} · CNPJ {loja.cnpj}</span>}
+            {loja && <BuscaGeral />}
             <BotaoAtualizar hora={agoraTexto()} />
             <MenuUsuario iniciais={iniciais} email={email} loja={loja?.nome ?? null} />
           </div>
@@ -41,6 +44,7 @@ export default async function SistemaLayout({ children }: { children: React.Reac
           <main>{children}</main>
           <AssistFH apelido={await apelidoAtual()} />
           <BuscaAutomatica />
+          <BarraInferior pendencias={pendencias} />
         </>
       ) : (
         <main>

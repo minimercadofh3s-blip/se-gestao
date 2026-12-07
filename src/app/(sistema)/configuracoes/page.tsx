@@ -7,11 +7,14 @@ import { TrocarSenha } from "@/components/TrocarSenha";
 import { lojaAtual } from "@/lib/dados";
 import { apelidoAtual } from "@/lib/apelido";
 import { preferencias } from "@/lib/preferenciasServidor";
+import { cookies } from "next/headers";
+import { QuadrosPainel } from "@/components/QuadrosPainel";
+import { COOKIE_QUADROS, lerOcultos } from "@/lib/quadrosPainel";
 
 export default async function Configuracoes() {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
-  const [pref, apelido] = await Promise.all([preferencias(), apelidoAtual()]);
+  const [pref, apelido, ck] = await Promise.all([preferencias(), apelidoAtual(), cookies()]);
   return (
     <div className="grid">
       <div className="card c6">
@@ -21,6 +24,10 @@ export default async function Configuracoes() {
       <div className="card c6">
         <div className="ch"><h2>Como o site chama você</h2><span className="sub2">Aparece no Painel, no Plano de ação e na Assist FH</span></div>
         <div className="cb"><p style={{ margin: 0, fontSize: 15 }}>Oi, <TrocarApelido atual={apelido} />, tudo bem?</p><p className="sub2" style={{ margin: "8px 0 0" }}>Toque no nome sublinhado para trocar.</p></div>
+      </div>
+      <div className="card c12" id="quadros">
+        <div className="ch"><h2>Quadros do Painel</h2><span className="sub2">Vale só para este aparelho</span></div>
+        <QuadrosPainel ocultos={lerOcultos(ck.get(COOKIE_QUADROS)?.value)} />
       </div>
       <div className="card c6" id="senha">
         <div className="ch"><h2>Mudar senha</h2><span className="sub2">{sessao.email}</span></div>

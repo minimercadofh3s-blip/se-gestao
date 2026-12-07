@@ -899,3 +899,61 @@ tr.bol-sel td{background:var(--brandSoft)}
 .dx-op-pq{margin:10px 0 0;font-size:12.5px;color:var(--ink2);line-height:1.45}
 @media (max-width:520px){.dx-op{padding:12px}.dx-op-g{gap:6px}.dx-op-g div{padding:8px}.dx-op-g b{font-size:15px}.dx-op-g span{font-size:11px}}
 .dx-op-painel{background:var(--card);border:1px solid var(--line)}
+/* Busca geral (lupa do cabeçalho) */
+.busca-btn{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--mute);font:inherit;font-size:13px;cursor:pointer}
+.busca-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.busca-btn kbd{font:inherit;font-size:11px;border:1px solid var(--line);border-radius:5px;padding:1px 5px;background:var(--card)}
+.busca-btn:hover{border-color:var(--brandLine);color:var(--ink)}
+@media (max-width:900px){.busca-btn kbd{display:none}}
+@media (max-width:640px){.busca-btn .busca-txt{display:none}.busca-btn{width:40px;justify-content:center;padding:0}}
+.busca-fundo{position:fixed;inset:0;z-index:60;background:rgba(28,25,23,.45);display:flex;justify-content:center;align-items:flex-start;padding:8vh 12px 12px}
+.busca-caixa{width:min(620px,100%);max-height:80vh;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(28,25,23,.28);overflow:hidden}
+.busca-campo{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.busca-campo svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--brand);stroke-width:2;stroke-linecap:round}
+.busca-campo input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:16px;color:var(--ink);padding:6px 0}
+.busca-lista{overflow:auto;padding:6px 8px 10px}
+.busca-lista h3{margin:10px 8px 4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.busca-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;border:0;background:none;font:inherit;color:var(--ink);padding:9px 10px;border-radius:10px;cursor:pointer}
+.busca-item b{font-size:14px;font-weight:600}.busca-item small{font-size:12.5px;color:var(--mute)}
+.busca-item.on{background:var(--brandSoft)}
+.busca-dica{margin:12px 10px;font-size:13.5px;color:var(--mute);line-height:1.5}
+@media (max-width:640px){.busca-fundo{padding:0}.busca-caixa{max-height:100vh;height:100%;border-radius:0}}
+/* Barra de atalhos embaixo (só celular) */
+.barra-inf{display:none}
+@media (max-width:760px){
+  .barra-inf{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:39;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(28,25,23,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .barra-inf a{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;min-height:52px;justify-content:center;color:var(--mute);text-decoration:none;font-size:11.5px;font-weight:600;border-radius:10px}
+  .barra-inf svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .barra-inf a.on{color:var(--brand);background:var(--brandSoft)}
+  .barra-inf em{position:absolute;top:3px;left:calc(50% + 6px);font-style:normal;font-size:10px;font-weight:700;background:var(--bad);color:#fff;border-radius:99px;padding:0 5px;min-width:16px;text-align:center}
+  body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  .fab{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .bol-lote{bottom:calc(72px + env(safe-area-inset-bottom))}
+}
+/* Baixar PDF */
+.btn-pdf{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;margin-left:auto}
+.btn-pdf svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn-pdf.claro{margin:10px 0 0;background:transparent;color:#fafaf9;border-color:#57534e}
+.btn-pdf:hover{border-color:var(--brand)}
+@media print{
+  :root{color-scheme:light}
+  @page{margin:12mm}
+  body{background:#fff!important;padding:0!important;zoom:1!important}
+  .hdr,.mods,.subnav,.fab,.chat,.barra-inf,.busca-btn,.busca-fundo,.no-print,button,.titulo-acoes{display:none!important}
+  main{padding:0!important;max-width:none!important}
+  .card{box-shadow:none!important;break-inside:avoid}
+  tr,.dx-q{break-inside:avoid}
+  .dx-cab{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .scroll{overflow:visible!important}
+  details.dq-tabela:not([open]){display:none}
+}
+/* Painel: escolher quadros */
+.painel-quadros{grid-column:span 12;text-align:right;font-size:12.5px;margin-top:-4px}
+.painel-quadros a{color:var(--mute)}
+.qd-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:4px 20px 18px}
+.qd-lista label{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:14px}
+.qd-lista input{flex:none;width:18px;height:18px;accent-color:var(--brand)}
+@media (max-width:640px){.qd-lista{padding:4px 14px 16px}}
+/* Cartão do Itaú: conciliação pendente */
+.tile-conc{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:700;color:var(--brand);text-decoration:none}
+.tile-conc.ok{color:var(--ok)}

@@ -1,6 +1,7 @@
 "use client";
 // DRE no padrão dos relatórios de resultado das grandes redes: destaques do mês (4 quadros) e a demonstração
 // comparando o mês com o anterior, em R$ mil. Os grupos abrem com um toque para mostrar o detalhe.
+import { BotaoPdf } from "./BotaoPdf";
 import { Fragment, useState } from "react";
 import { normal } from "@/lib/planilhas/lerCompras";
 import type { Dre, LinhaDre } from "@/lib/planilhas/lerDre";
@@ -75,6 +76,7 @@ export function DreQuadros({ dre, metas = {}, operacao = {} }: { dre: Dre; metas
           <span className="dx-sobre">Demonstração do Resultado do Exercício</span>
           <h2>DRE · {dre.meses[i]}</h2>
           <span className="dx-sit">{parcial ? dre.situacao[i] || "Mês em andamento" : "Mês fechado"} · Regime de competência</span>
+          <BotaoPdf claro />
         </div>
         <div className="dx-meses" role="tablist" aria-label="Mês">
           {dre.meses.map((m, k) => (

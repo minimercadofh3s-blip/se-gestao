@@ -46,13 +46,17 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados, operacao }: {
+export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [] }: {
   nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
   operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
+  conciliar?: { pendentes: number; ate: string } | null;
+  /** Quadros escondidos em Configurações › Quadros do Painel. */
+  ocultos?: string[];
 }) {
+  const ver = (id: string) => !ocultos.includes(id);
   const [vOntem, vMes, ...vendas] = p.vendas;
   const totFormas = p.formas.reduce((s, f) => s + f.valor, 0);
   const destaque = (d: typeof vOntem) => (
@@ -119,19 +123,23 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
         </details>
       )}
 
-      {operacao && (
+      {operacao && ver("clientes") && (
         <IndicadoresOperacao op={operacao.op} base={operacao.base} rotulo={operacao.rotulo} nomeBase={operacao.nomeBase} className="card c12 dx-op dx-op-painel" />
       )}
 
-      <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
-      <MetasPainel {...metas} />
+      {ver("metas") && <>
+        <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
+        <MetasPainel {...metas} />
+      </>}
 
-      <h2 className="painel-sec c12">Capacidade de pagamento <Link className="sec-link" href="/vendas/fechamentos">fechamento da semana ›</Link></h2>
-      {semanas[0] && <Capacidade s={semanas[0]} titulo="Esta semana" />}
-      {semanas[1] && <Capacidade s={semanas[1]} titulo="Semana que vem" />}
-      {!semanas.length && <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Informe o saldo do Itaú para calcular a capacidade de pagamento.</p></div>}
+      {ver("capacidade") && <>
+        <h2 className="painel-sec c12">Capacidade de pagamento <Link className="sec-link" href="/vendas/fechamentos">fechamento da semana ›</Link></h2>
+        {semanas[0] && <Capacidade s={semanas[0]} titulo="Esta semana" />}
+        {semanas[1] && <Capacidade s={semanas[1]} titulo="Semana que vem" />}
+        {!semanas.length && <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Informe o saldo do Itaú para calcular a capacidade de pagamento.</p></div>}
+      </>}
 
-      {hh && (
+      {hh && ver("hora") && (
         <div className="card c12" id="hora">
           <div className="ch">
             <h2>Venda de hoje, hora a hora</h2>
@@ -143,13 +151,18 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
         </div>
       )}
 
-      <h2 className="painel-sec c12">Vendas e margem</h2>
-      {vendas.map((d) => <Indicador key={d.rotulo} {...d} largura="c3" />)}
+      {ver("vendas") && <>
+        <h2 className="painel-sec c12">Vendas e margem</h2>
+        {vendas.map((d) => <Indicador key={d.rotulo} {...d} largura="c3" />)}
+      </>}
 
-      <h2 className="painel-sec c12">Dinheiro e contas</h2>
-      <SaldoBanco rotulo={saldo?.rotulo ?? "Saldo Itaú"} valor={saldo?.valor ?? "Não informado"} conta={conta} hoje={hoje} velho={saldo?.velho} />
-      {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
+      {ver("dinheiro") && <>
+        <h2 className="painel-sec c12">Dinheiro e contas</h2>
+        <SaldoBanco rotulo={saldo?.rotulo ?? "Saldo Itaú"} valor={saldo?.valor ?? "Não informado"} conta={conta} hoje={hoje} velho={saldo?.velho} conciliar={conciliar} />
+        {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
+      </>}
 
+      {ver("graficos") && <>
       <div className="card c8">
         <div className="ch"><h2>Venda dos últimos 14 dias</h2><span className="sub2">Média {brl(p.mediaDia)}/dia</span></div>
         <div className="legenda"><span><i className="lg-col" />venda do dia</span><span><i className="lg-ref" />mesmo dia da semana anterior</span></div>
@@ -175,10 +188,12 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
         <div className="ch"><h2>Pagamentos da semana</h2><span className="sub2">{brl(p.totalPag)}</span></div>
         <Colunas colunas={p.pagamentos} titulo="Boletos a pagar por dia" altura={190} rotularTodas />
       </div>
-      <div className="card c4">
+      </>}
+      {ver("pendencias") && <div className="card c4">
         <div className="ch"><h2>Pendências</h2><span className="sub2">{itens.length ? (itens.length === 1 ? "1 item" : itens.length + " itens") : "tudo em dia"}</span></div>
         <Atencao itens={itens} max={5} />
-      </div>
+      </div>}
+      <p className="painel-quadros"><Link href="/configuracoes#quadros">{ocultos.length ? `${ocultos.length} ${ocultos.length === 1 ? "quadro escondido" : "quadros escondidos"} · ` : ""}Escolher quadros ›</Link></p>
     </div>
   );
 }

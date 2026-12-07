@@ -13,9 +13,10 @@ const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const diaSem = (iso: string) => SEMANA[new Date(iso + "T12:00:00Z").getUTCDay()];
 const COR: Record<Boleto["status"], string> = { "Pago": "p-ok", "Atrasado": "p-bad", "Vence hoje": "p-warn", "A vencer": "p-mute" };
 
-export function ListaBoletos({ boletos, hoje, em7dias }: { boletos: Boleto[]; hoje: string; em7dias: string }) {
-  const [filtro, setFiltro] = useState("aberto");
-  const [busca, setBusca] = useState("");
+export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { boletos: Boleto[]; hoje: string; em7dias: string; buscaInicial?: string }) {
+  // Vindo da busca geral (lupa do cabeçalho): já abre em "Todos" com o nome buscado
+  const [filtro, setFiltro] = useState(buscaInicial ? "todos" : "aberto");
+  const [busca, setBusca] = useState(buscaInicial);
   const [salvando, iniciar] = useTransition();
   const [emUso, setEmUso] = useState<string | null>(null);
   const [erro, setErro] = useState("");

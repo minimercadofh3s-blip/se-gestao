@@ -17,6 +17,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
   const hoje = hojeISO();
   const sp = await searchParams;
   const mesAtual = hoje.slice(0, 7);
+  const buscaUrl = typeof sp.busca === "string" ? sp.busca.slice(0, 60) : "";
   // Mês escolhido (padrão: o mês de hoje). A lista vai de 12 meses atrás até 3 meses à frente.
   const mes = typeof sp.mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes) ? sp.mes : mesAtual;
   const opcoes = [...new Set([mes, ...Array.from({ length: 16 }, (_, i) => somarMes(mesAtual, 3 - i))])].sort().reverse().map((m) => {
@@ -49,7 +50,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
         <Kpi icone="alert" rotulo="Em aberto" valor={brl(total - pago)} detalhe={atrasados.length ? <Pill tipo="p-bad">{atrasados.length} {atrasados.length > 1 ? "atrasados" : "atrasado"}</Pill> : <Pill tipo="p-ok">nenhum atrasado</Pill>} cor="y" />
         <Kpi icone="cal" rotulo="Vence hoje" valor={brl(soma(hojeL.map((b) => b.valor)))} detalhe={`${hojeL.length} boletos · próximos 7 dias ${brl(soma(prox.map((b) => b.valor)))} (até ${ddmm(em7)})`} />
         <NovoBoleto />
-        <ListaBoletos boletos={boletos} hoje={hoje} em7dias={em7} />
+        <ListaBoletos key={buscaUrl} boletos={boletos} hoje={hoje} em7dias={em7} buscaInicial={buscaUrl} />
         {ligadas.length > 0 && <PlanilhasCompras ligadas={compras} mesesParaLigar={mesesParaLigar} />}
       </div>
     </>
