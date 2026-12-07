@@ -2,8 +2,9 @@
 // Arquivos de um boleto (fatura, comprovante): ver, anexar (foto pelo celular ou arquivo do computador) e apagar.
 // Também deixa mudar a categoria da conta (ex.: a Enel que veio da planilha como mercadoria).
 import { useEffect, useRef, useState } from "react";
-import { anexosDoBoleto, apagarAnexo, classificarBoleto, enviarAnexo, salvarCodigoBarras, type Anexo } from "@/app/(sistema)/boletos/acoes";
+import { anexosDoBoleto, apagarAnexo, classificarBoleto, enviarAnexo, excluirBoleto, salvarCodigoBarras, type Anexo } from "@/app/(sistema)/boletos/acoes";
 import { lerArquivoConta } from "@/lib/lerArquivoConta";
+import { MOTIVOS_EXCLUIR } from "@/lib/dda";
 import { CATEGORIAS, ehMercadoria } from "@/lib/categorias";
 import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import type { Boleto } from "@/lib/dados";
@@ -19,6 +20,15 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
   const [temCodigo, setTemCodigo] = useState(!!b.codigoBarras);
   const [cat, setCat] = useState({ categoria: b.categoria, conta: b.conta, competencia: b.competencia });
   const [catMsg, setCatMsg] = useState("");
+  const [exc, setExc] = useState({ aberto: false, motivo: "cancelado", obs: "", msg: "", ok: false, fazendo: false });
+  async function excluir() {
+    if (!confirm(`Excluir do site o boleto de ${b.fornecedor}, ${b.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}?`)) return;
+    setExc((x) => ({ ...x, fazendo: true, msg: "" }));
+    const r = await excluirBoleto(b.id, exc.motivo, exc.obs).catch(() => ({ ok: false, erro: "Não consegui excluir. Confira a internet.", aviso: undefined }));
+    // A linha some da lista logo depois; o aviso da planilha precisa ser visto
+    if (r.ok) alert("Boleto excluído do site." + (r.aviso ? "\n\nAtenção: " + r.aviso : ""));
+    setExc((x) => ({ ...x, fazendo: false, ok: r.ok, msg: r.ok ? "Boleto excluído do site." + (r.aviso ? " Atenção: " + r.aviso : "") : r.erro ?? "Erro." }));
+  }
   const camera = useRef<HTMLInputElement>(null);
   const arquivo = useRef<HTMLInputElement>(null);
 
@@ -125,6 +135,24 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
         </div>
         {catMsg && <p className="anx-mute">{catMsg}</p>}
       </div>
+      {!b.pago && (
+        <div className="anx-bloco">
+          <b>Excluir boleto</b>
+          {!exc.aberto ? (
+            <div><button type="button" className="anx-excluir" onClick={() => setExc((x) => ({ ...x, aberto: true }))}>Excluir este boleto do site…</button></div>
+          ) : exc.ok ? <p className="entrada-msg ok">{exc.msg}</p> : (
+            <div className="anx-cat">
+              <select value={exc.motivo} onChange={(e) => setExc((x) => ({ ...x, motivo: e.target.value }))} aria-label="Motivo">
+                {MOTIVOS_EXCLUIR.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+              </select>
+              <input placeholder="Comentário (opcional)" value={exc.obs} onChange={(e) => setExc((x) => ({ ...x, obs: e.target.value }))} aria-label="Comentário" />
+              <button type="button" className="btn-sec anx-excluir-btn" disabled={exc.fazendo} onClick={excluir}>{exc.fazendo ? "Excluindo…" : "Excluir"}</button>
+              <button type="button" className="anx-excluir" onClick={() => setExc((x) => ({ ...x, aberto: false }))}>cancelar</button>
+            </div>
+          )}
+          {exc.msg && !exc.ok && <p className="entrada-msg erro">{exc.msg}</p>}
+        </div>
+      )}
     </div>
   );
 }

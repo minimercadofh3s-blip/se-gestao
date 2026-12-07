@@ -814,6 +814,8 @@ tr.bol-sel td{background:var(--brandSoft)}
 .bol-lote-btns .btn,.bol-lote-btns .btn-sec{min-height:40px;padding:8px 14px;font-size:13.5px}
 .bol-lote-x{border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:13px;padding:8px}
 @media (max-width:640px){.bol-lote{margin:10px 8px}.bol-lote-btns{width:100%}.bol-lote-btns .btn,.bol-lote-btns .btn-sec{flex:1 1 calc(50% - 4px);white-space:nowrap}.bol-lote-x{flex:1 1 100%;padding:4px}}
+.anx-excluir{border:0;background:none;color:var(--bad);text-decoration:underline;cursor:pointer;font-size:13px;padding:6px 0}
+.anx-excluir-btn{border-color:var(--bad)!important;color:var(--bad)!important}
 /* Boletos: código de barras para copiar */
 .cb-btn{display:inline-flex;align-items:center;vertical-align:top;margin:4px 0 0 6px;border:1px solid var(--brandLine);background:var(--brandSoft);color:var(--brand2);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;white-space:nowrap}
 .cb-btn.ok{border-color:var(--ok);background:var(--okSoft);color:var(--ok)}.cb-btn.vazio{border-style:dashed;border-color:var(--line);background:transparent;color:var(--mute)}

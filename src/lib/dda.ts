@@ -132,6 +132,13 @@ export const SITUACOES_DDA: [string, string][] = [
   ["nao_reconhecido", "Não reconhecido · não pagar"],
   ["pago_fora", "Pago por outro meio"],
 ];
+/** Motivos para excluir do site um boleto em aberto (Boletos › 📎 › Excluir boleto). */
+export const MOTIVOS_EXCLUIR: [string, string][] = [
+  ["cancelado", "Cancelado pelo beneficiário"],
+  ["fraude", "Suspeita de fraude"],
+  ["nao_reconhecido", "Não reconhecido"],
+  ["engano", "Lançado por engano ou em duplicidade"],
+];
 export const RESOLVIDAS = ["cancelado", "fraude", "nao_reconhecido", "pago_fora"];
 /** Chave do boleto do DDA: o código de barras; sem ele, CNPJ | vencimento | valor. */
 export const chaveDda = (t: Pick<TituloDda, "codigo" | "cnpj" | "vencimento" | "valor">) =>

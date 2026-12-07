@@ -10,7 +10,7 @@ import { codigoDeBarras } from "@/lib/leituraConta";
 import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 import { itensDoPdf } from "@/lib/pdf";
-import { chaveDda, conciliarDda, lerDda, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
+import { chaveDda, conciliarDda, lerDda, MOTIVOS_EXCLUIR, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
 
 export type Resultado = { ok: boolean; erro?: string; aviso?: string };
 
@@ -258,6 +258,40 @@ export async function comentarDda(codigo: string, situacao: string, comentario: 
   if (!data?.length) return { ok: false, erro: "Boleto do DDA não encontrado." };
   revalidatePath("/boletos");
   return { ok: true };
+}
+
+// ───────────────────────── Excluir ─────────────────────────
+
+/**
+ * Tira do site um boleto em aberto (ex.: cancelado pelo fornecedor depois de lançado).
+ * Se veio do DDA, volta para "Boletos no banco e fora do site" com a situação e o comentário.
+ */
+export async function excluirBoleto(id: string, motivo: string, comentario: string): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  if (!MOTIVOS_EXCLUIR.some(([k]) => k === motivo)) return { ok: false, erro: "Escolha o motivo." };
+  const supabase = await supabaseServidor();
+  const { data: b, error: e1 } = await supabase.from("boletos").select("*").eq("id", id).eq("loja_id", sessao.loja.id).maybeSingle();
+  if (e1 || !b) return { ok: false, erro: "Boleto não encontrado." };
+  if (b.pago) return { ok: false, erro: "Este boleto está marcado como pago. Para excluir, toque antes em “Desfazer” (não pago)." };
+  const { error } = await supabase.from("boletos").delete().eq("id", id).eq("loja_id", sessao.loja.id);
+  if (error) return { ok: false, erro: "Não foi possível excluir: " + error.message };
+  const nomeMotivo = MOTIVOS_EXCLUIR.find(([k]) => k === motivo)![1];
+  const obs = String(b.observacao ?? "");
+  if (/Lançado pelo DDA/.test(obs)) {
+    const cnpj = obs.match(/CNPJ ([\d./-]+)/)?.[1] ?? "";
+    const chaves = [b.codigo_barras, `${cnpj}|${b.vencimento}|${Number(b.valor).toFixed(2)}`].filter(Boolean) as string[];
+    await supabase.from("dda_titulos").update({
+      situacao: motivo === "engano" ? "pendente" : motivo,
+      comentario: [`Boleto excluído do site: ${nomeMotivo.toLowerCase()}.`, comentario.trim()].filter(Boolean).join(" ").slice(0, 1000),
+      comentado_por: sessao.email, comentado_em: new Date().toISOString(),
+    }).eq("loja_id", sessao.loja.id).in("codigo", chaves);
+  }
+  revalidatePath("/boletos");
+  revalidatePath("/");
+  // A planilha de Compras não é alterada pelo site: se o boleto está lá, a próxima leitura traria ele de volta.
+  const naPlanilha = !!b.chave_planilha || ehMercadoria(b.categoria);
+  return { ok: true, aviso: naPlanilha ? `apague também a linha deste boleto na BASE DE NOTAS da planilha de Compras (${b.fornecedor}, ${Number(b.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}). Se ficar lá, ele volta para o site na próxima leitura da planilha.` : undefined };
 }
 
 // ───────────────────────── Categoria ─────────────────────────
