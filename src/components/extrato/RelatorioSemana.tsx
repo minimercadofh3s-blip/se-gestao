@@ -1,10 +1,11 @@
 "use client";
 // Banco › Conciliação › relatório da semana: checklist. O que confere sozinho já vem marcado;
 // o resto tem ✓ / ✗ e um comentário opcional. A resposta fica guardada (quem respondeu e quando).
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { responderCheck } from "@/app/(sistema)/banco/conciliacao/acoes";
 import type { ItemRelatorio, Resposta } from "@/lib/extrato/relatorioSemana";
 
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const ICONE = { ok: "✓", info: "i", atencao: "!", problema: "!" } as const;
 
 function Item({ it, semana, r, podeResponder }: { it: ItemRelatorio; semana: string; r?: Resposta; podeResponder: boolean }) {
@@ -13,9 +14,10 @@ function Item({ it, semana, r, podeResponder }: { it: ItemRelatorio; semana: str
   const [abrirComent, setAbrirComent] = useState(false);
   const [msg, setMsg] = useState("");
   const [salvando, iniciar] = useTransition();
-  const responder = (x: "ok" | "nao" | null, escolha?: { rotulo: string; descricao: string; grupo: string }) => iniciar(async () => {
+  const [aberto, setAberto] = useState<number | null>(null);
+  const responder = (x: "ok" | "nao" | null, escolha?: { rotulo: string; descricao: string; grupo: string }, opcao?: string) => iniciar(async () => {
     setMsg("");
-    const texto = escolha ? [escolha.rotulo, coment].filter(Boolean).join(" · ") : coment;
+    const texto = escolha || opcao ? [escolha?.rotulo ?? opcao, coment].filter(Boolean).join(" · ") : coment;
     const acao = escolha ? { tipo: "responderNome" as const, descricao: escolha.descricao, grupo: escolha.grupo } : x === "ok" ? it.pergunta?.acaoSim : undefined;
     const res = await responderCheck(semana, it.chave, x, texto, acao)
       .catch(() => ({ ok: false, erro: "Não consegui salvar. Confira a internet.", msg: undefined }));
@@ -30,17 +32,50 @@ function Item({ it, semana, r, podeResponder }: { it: ItemRelatorio; semana: str
       <span className="rs-ic" aria-hidden>{resp ? (resp.resposta === "ok" ? "✓" : "✗") : ICONE[it.nivel]}</span>
       <div className="rs-tx">
         <b>{it.titulo}</b>
+        {it.conta && (
+          <div className="rs-conta">
+            {it.conta.map((l, k) => (
+              <div key={k} className={l.total ? "rs-ct-tot" : ""}>
+                <span>{l.rotulo}{l.nota && <em>{l.nota}</em>}</span>
+                <b>{brl(Math.abs(l.valor))}</b>
+              </div>
+            ))}
+          </div>
+        )}
         {it.detalhe && <small>{it.detalhe}</small>}
+        {it.tabela && (
+          <table className="rs-tab">
+            <thead><tr>{it.tabela.cab.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+            <tbody>
+              {it.tabela.linhas.map((l, k) => (
+                <Fragment key={k}>
+                  <tr className={(l.alerta ? "rs-alerta " : "") + (l.abre?.length ? "rs-abre" : "")} onClick={() => l.abre?.length && setAberto(aberto === k ? null : k)}>
+                    {l.c.map((c, j) => <td key={j}>{j === 0 && l.abre?.length ? (aberto === k ? "▾ " : "▸ ") : ""}{c}</td>)}
+                  </tr>
+                  {aberto === k && l.abre && (
+                    <tr className="rs-linhas"><td colSpan={l.c.length}>
+                      <small>{l.abre.length} Pix recebidos no banco neste dia</small>
+                      <div className="rs-chips">{l.abre.map((a, j) => <span key={j} title={a.texto}>{a.valor}</span>)}</div>
+                    </td></tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+            {it.tabela.total && <tfoot><tr>{it.tabela.total.map((c, j) => <td key={j}>{c}</td>)}</tr></tfoot>}
+          </table>
+        )}
         {resp && it.pergunta && (
           <small className="rs-resp">
-            {resp.resposta === "ok" ? "✓ " + (it.pergunta.escolhas ? resp.comentario ?? "" : it.pergunta.sim + (resp.comentario ? ` · “${resp.comentario}”` : "")) : "✗ " + it.pergunta.nao + (resp.comentario ? ` · “${resp.comentario}”` : "")}
+            {resp.resposta === "ok" ? "✓ " + (it.pergunta.escolhas || it.pergunta.opcoes ? resp.comentario ?? "" : it.pergunta.sim + (resp.comentario ? ` · “${resp.comentario}”` : "")) : "✗ " + it.pergunta.nao + (resp.comentario ? ` · “${resp.comentario}”` : "")}
             {podeResponder && <button type="button" className="rs-link" disabled={salvando} onClick={() => responder(null)}>desfazer</button>}
           </small>
         )}
         {msg && <small className="rs-msg">{msg}</small>}
         {it.pergunta && !resp && podeResponder && (
           <div className="rs-bt">
-            {it.pergunta.escolhas
+            {it.pergunta.opcoes
+              ? it.pergunta.opcoes.map((o, k) => <button key={o} type="button" className={k === 0 ? "btn rs-sim" : "btn-sec rs-esc"} disabled={salvando} onClick={() => responder("ok", undefined, o)}>{k === 0 ? "✓ " : ""}{o}</button>)
+              : it.pergunta.escolhas
               ? it.pergunta.escolhas.map((e, k) => <button key={e.grupo} type="button" className={k === 0 ? "btn rs-sim" : "btn-sec rs-esc"} disabled={salvando} onClick={() => responder("ok", e)}>{k === 0 ? "✓ " : ""}{e.rotulo}</button>)
               : <button type="button" className="btn rs-sim" disabled={salvando} onClick={() => responder("ok")}>✓ {it.pergunta.sim}</button>}
             <button type="button" className="btn-sec rs-nao" disabled={salvando} onClick={() => responder("nao")}>✗ {it.pergunta.nao}</button>

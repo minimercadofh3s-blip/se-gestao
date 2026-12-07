@@ -16,7 +16,13 @@ export type ItemRelatorio = {
   /** Item que pede resposta (✓ / ✗). Os outros só informam. */
   pergunta?: { sim: string; nao: string; acaoSim?: AcaoCheck;
     /** Respostas rápidas no lugar do ✓: cada botão responde o que é o nome (e o site lembra nas próximas semanas). */
-    escolhas?: { rotulo: string; descricao: string; grupo: string }[] };
+    escolhas?: { rotulo: string; descricao: string; grupo: string }[];
+    /** Respostas rápidas que só guardam o texto (não mudam nada no extrato). */
+    opcoes?: string[] };
+  /** Conta passo a passo (entrou, saiu, sobrou). */
+  conta?: { rotulo: string; valor: number; nota?: string; total?: boolean }[];
+  /** Tabela dia a dia; cada linha pode abrir as linhas do extrato que entraram na soma. */
+  tabela?: { cab: string[]; linhas: { c: string[]; alerta?: boolean; abre?: { texto: string; valor: string }[] }[]; total?: string[] };
 };
 export type Resposta = { resposta: "ok" | "nao"; comentario: string | null; por: string | null; em: string };
 
@@ -27,6 +33,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 const somaV = (l: { valor: number }[]) => r2(l.reduce((s, x) => s + x.valor, 0));
+const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const CPF = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/;
 
 export function relatorioDaSemana(p: {
@@ -53,6 +60,7 @@ export function relatorioDaSemana(p: {
 
   // 2. Débito: cai no dia útil seguinte à venda
   const cx = new Map(caixa.map((c) => [c.data, c]));
+  const cx_ = (d: string) => cx.get(d)?.pix ?? 0;
   const debEsperado = r2(caixa.filter((c) => naSemana(proximoDiaUtil(somarDias(c.data, 1)))).reduce((s, c) => s + c.debito, 0));
   const debReal = somaV(doGrupo("Cartão débito (Cielo)").filter((l) => !/PIX RECEBIDO/i.test(l.descricao)));
   if (debEsperado > 0) {
@@ -63,15 +71,38 @@ export function relatorioDaSemana(p: {
           detalhe: "Venda no débito cai no dia útil seguinte. Confira se a venda no débito do fechamento de caixa está certa ou se a Cielo segurou algum valor.", pergunta: { sim: "Confere", nao: "Não confere" } });
   }
 
-  // 3. Pix das vendas: cai na hora
+  // 3. Pix das vendas: cai na hora. Compara dia a dia o Pix do QR do caixa ("PIX RECEBIDO …" com o dia da venda no texto)
+  // com a coluna Pix do fechamento. O Itaú lança na segunda o Pix do fim de semana, mas o site já põe cada um no dia da venda.
+  const pixDoGrupo = doGrupo("Pix das vendas");
+  const pixQr = pixDoGrupo.filter((l) => /^PIX RECEBIDO/i.test(l.descricao));
+  const pixOutros = pixDoGrupo.filter((l) => !/^PIX RECEBIDO/i.test(l.descricao));
+  const diasPix = [...new Set([...caixa.filter((c) => naSemana(c.data)).map((c) => c.data), ...pixQr.map((l) => l.data)])].sort();
   const pixCaixa = r2(caixa.filter((c) => naSemana(c.data)).reduce((s, c) => s + c.pix, 0));
-  const pixBanco = somaV(doGrupo("Pix das vendas"));
+  const pixBanco = somaV(pixQr);
+  const confere = (cx: number, bc: number) => Math.abs(bc - cx) <= Math.max(2, cx * 0.015);
   if (pixCaixa > 0 || pixBanco > 0) {
-    const dif = r2(pixBanco - pixCaixa);
-    itens.push(Math.abs(dif) <= Math.max(20, pixCaixa * 0.02)
-      ? { chave: "pix", nivel: "ok", titulo: `Pix das vendas confere: ${brl(pixCaixa)} no caixa, ${brl(pixBanco)} no banco` }
-      : { chave: "pix", nivel: "atencao", titulo: `Pix das vendas: ${brl(pixCaixa)} no fechamento de caixa e ${brl(pixBanco)} no banco (${dif > 0 ? "sobrou" : "faltou"} ${brl(Math.abs(dif))})`,
-          detalhe: "Pix cai na hora. Diferença assim costuma ser Pix lançado na forma errada no fechamento (ex.: como débito).", pergunta: { sim: "Confere", nao: "Não confere" } });
+    const dif = r2(pixBanco - pixCaixa), ok = Math.abs(dif) <= Math.max(20, pixCaixa * 0.015);
+    const linhas = diasPix.map((d) => {
+      const cx = r2(cx_(d)), ls = pixQr.filter((l) => l.data === d), bc = somaV(ls);
+      return { c: [`${SEMANA[new Date(d + "T12:00:00Z").getUTCDay()]} ${dm(d)}`, brl(cx), brl(bc), brl(r2(bc - cx))], alerta: !confere(cx, bc),
+        abre: ls.map((l) => ({ texto: l.descricao.replace(/\s+\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}.*$/, ""), valor: brl(l.valor) })) };
+    });
+    const tabela = { cab: ["Dia", "Caixa", "Banco", "Dif."], linhas, total: ["Total", brl(pixCaixa), brl(pixBanco), brl(dif)] };
+    const taxa = dif < 0 && ok ? ` A diferença de ${brl(-dif)} (${((-dif / pixCaixa) * 100).toFixed(1).replace(".", ",")}%) é a taxa que o banco desconta de cada Pix.` : "";
+    const explica = "Banco = Pix pago no QR do caixa. O Pix de sábado e domingo cai na segunda, mas vem com o dia da venda no texto: o site põe cada um no dia certo. Toque no dia para ver cada Pix que caiu.";
+    itens.push(ok
+      ? { chave: "pix", nivel: "ok", titulo: `Pix das vendas confere dia a dia: ${brl(pixCaixa)} no fechamento, ${brl(pixBanco)} no banco`, detalhe: explica + taxa, tabela }
+      : { chave: "pix", nivel: "atencao", titulo: `Pix das vendas: ${brl(pixCaixa)} no fechamento e ${brl(pixBanco)} no banco (${dif > 0 ? "sobrou" : "faltou"} ${brl(Math.abs(dif))})`,
+          detalhe: explica + " O dia marcado em laranja é onde está a diferença. Costuma ser Pix lançado na forma errada no fechamento (ex.: como débito).", tabela, pergunta: { sim: "Confere", nao: "Não confere" } });
+  }
+  // Pix que entrou como venda, mas não pelo QR do caixa (não está no fechamento)
+  for (const l of pixOutros) {
+    itens.push({ chave: "pixfora|" + l.chave, nivel: "atencao", titulo: `Pix de ${brl(l.valor)} em ${dm(l.data)} fora do caixa: ${l.nome || l.descricao}`,
+      detalhe: `No extrato: "${l.descricao}". Ele não veio do QR do caixa e não está no fechamento, por isso fica fora da conta do Pix das vendas. O que foi?`,
+      pergunta: { sim: "Venda fora do caixa", nao: "Não sei", escolhas: [
+        { rotulo: "Venda fora do caixa", descricao: l.descricao, grupo: "Pix das vendas" },
+        { rotulo: "Aporte ou transferência", descricao: l.descricao, grupo: "Aporte ou transferência" },
+        { rotulo: "Outra entrada", descricao: l.descricao, grupo: "Outra entrada" }] } });
   }
 
   // 4. Antecipação de cartão (a Cielo manda por Pix): é crédito das próximas semanas
@@ -81,16 +112,27 @@ export function relatorioDaSemana(p: {
       pergunta: { sim: "Fui eu que pedi", nao: "Não pedi" } });
   }
 
-  // 5. Dinheiro das vendas: não passa pelo banco
+  // 5. Dinheiro das vendas: não passa pelo banco. Conta passo a passo: o que entrou, o que saiu anotado e o que ficou sem destino.
   const dias = caixa.filter((c) => naSemana(c.data));
   const din = r2(dias.reduce((s, c) => s + c.dinheiro, 0)), sangria = r2(dias.reduce((s, c) => s + c.sangria, 0));
-  const deposito = somaV(doGrupo("Depósito de dinheiro"));
+  const depositos = doGrupo("Depósito de dinheiro"), deposito = somaV(depositos);
+  const comprasDin = p.boletos.filter((b) => b.forma === "Dinheiro" && naSemana(b.pagarEm)), compraDin = somaV(comprasDin);
   if (din > 0) {
-    const resta = r2(din - sangria - deposito);
-    itens.push({ chave: "dinheiro", nivel: resta > 500 ? "atencao" : "info",
-      titulo: `Dinheiro das vendas: ${brl(din)}`,
-      detalhe: `Sangria registrada ${brl(sangria)}${deposito ? `, depositado no banco ${brl(deposito)}` : ", nada depositado no banco"}. Ficam ${brl(resta)} sem destino anotado (cofre, troco, pagamento em dinheiro).`,
-      pergunta: { sim: "Está no cofre / sei onde está", nao: "Não sei onde está" } });
+    const resta = r2(din - sangria - compraDin - deposito);
+    const conta: NonNullable<ItemRelatorio["conta"]> = [
+      { rotulo: "Entrou no caixa em dinheiro", valor: din, nota: "coluna Dinheiro do fechamento" },
+      { rotulo: "− Sangria anotada", valor: -sangria, nota: "coluna Sangria do fechamento" },
+      ...(compraDin ? [{ rotulo: "− Compras pagas em dinheiro", valor: -compraDin, nota: comprasDin.map((b) => b.fornecedor).join(", ") }] : []),
+      { rotulo: "− Foi para o banco", valor: -deposito, nota: deposito ? depositos.map((l) => `${dm(l.data)} ${l.nome || l.descricao}`).join(" · ") : "nenhum depósito na semana" },
+      { rotulo: resta >= 0 ? "= Ficou sem destino anotado" : "= Saiu mais do que entrou", valor: resta, total: true },
+    ];
+    const titulo = resta > 50 ? `Dinheiro: ${brl(resta)} entraram e não sabemos para onde foram` : resta < -50 ? `Dinheiro: saiu ${brl(-resta)} a mais do que entrou` : `Dinheiro da semana confere`;
+    const detalhe = resta > 50
+      ? "Esse dinheiro entrou nas vendas, mas não foi anotado como sangria, nem lançado como compra paga em dinheiro, nem depositado. Não quer dizer que falta: o site só não sabe onde está. Se pagou compra em dinheiro, lance em Compras com a forma Dinheiro e ele sai daqui sozinho."
+      : resta < -50 ? "Sangria, compras em dinheiro e depósito somam mais do que o dinheiro das vendas. Pode ser depósito de dinheiro de outra semana ou sangria anotada duas vezes." : undefined;
+    itens.push({ chave: "dinheiro", nivel: Math.abs(resta) > 500 ? "atencao" : Math.abs(resta) > 50 ? "info" : "ok", titulo, detalhe, conta,
+      pergunta: resta > 50 ? { sim: "Sei onde está", nao: "Não sei onde está", opcoes: ["Está no cofre / troco", "Paguei compra em dinheiro (vou lançar)"] }
+        : resta < -50 ? { sim: "Ciente", nao: "Vou conferir" } : undefined });
   }
 
   // 6. Diferença de caixa da semana
