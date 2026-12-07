@@ -1,6 +1,10 @@
 // Categorias das contas a pagar (plano de contas), iguais às da planilha Custos Fixos.
 // "Mercadoria" = compra para revender (fornecedor): só ela entra no teto de compras e no CMV.
 
+/** Pagamento não previsto (pago na hora, sem estar programado): marcado no começo da observação. */
+export const NAO_PREVISTO = "Não previsto";
+export const ehNaoPrevisto = (obs: string | null | undefined) => /^n[ãa]o previsto\b/i.test((obs ?? "").trim());
+
 export const MERCADORIA = "Mercadoria";
 
 /** Grupo → contas sugeridas (o campo "conta" aceita outras). */

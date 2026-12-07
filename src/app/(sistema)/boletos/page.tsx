@@ -35,6 +35,7 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
   const pago = soma(boletos.filter((b) => b.pago).map((b) => b.valor));
   const atrasados = boletos.filter((b) => b.status === "Atrasado");
   const hojeL = boletos.filter((b) => b.status === "Vence hoje");
+  const naoPrev = boletos.filter((b) => b.naoPrevisto).sort((a, b) => b.valor - a.valor);
   const prox = boletos.filter((b) => !b.pago && b.pagarEm > hoje && b.pagarEm <= em7);
 
   return (
@@ -50,6 +51,13 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
         <Kpi icone="alert" rotulo="Em aberto" valor={brl(total - pago)} detalhe={atrasados.length ? <Pill tipo="p-bad">{atrasados.length} {atrasados.length > 1 ? "atrasados" : "atrasado"}</Pill> : <Pill tipo="p-ok">nenhum atrasado</Pill>} cor="y" />
         <Kpi icone="cal" rotulo="Vence hoje" valor={brl(soma(hojeL.map((b) => b.valor)))} detalhe={`${hojeL.length} boletos · próximos 7 dias ${brl(soma(prox.map((b) => b.valor)))} (até ${ddmm(em7)})`} />
         <NovoBoleto />
+        {naoPrev.length > 0 && (
+          <div className="card c12 np-resumo">
+            <div><b>Pagamentos não previstos em {nomeMes(inicio)}: {brl(soma(naoPrev.map((b) => b.valor)))}</b> em {naoPrev.length} {naoPrev.length > 1 ? "lançamentos" : "lançamento"} ({total ? Math.round((soma(naoPrev.map((b) => b.valor)) / total) * 100) : 0}% do total do mês)</div>
+            <small>{naoPrev.slice(0, 6).map((b) => `${b.fornecedor} ${brl(b.valor)} (${ddmm(b.pagarEm)})`).join(" · ")}{naoPrev.length > 6 ? " · …" : ""}</small>
+            <small>São gastos que não estavam programados. Se esse valor aparece todo mês, vale guardar uma reserva para imprevistos.</small>
+          </div>
+        )}
         <ListaBoletos key={buscaUrl} boletos={boletos} hoje={hoje} em7dias={em7} buscaInicial={buscaUrl} />
         {ligadas.length > 0 && <PlanilhasCompras ligadas={compras} mesesParaLigar={mesesParaLigar} />}
       </div>

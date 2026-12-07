@@ -46,10 +46,10 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
   if (categoria === "contas") l = l.filter((b) => b.categoria !== MERCADORIA);
   else if (categoria) l = l.filter((b) => b.categoria === categoria);
   const q = busca.trim().toLowerCase();
-  if (q) l = l.filter((b) => (b.fornecedor + " " + b.documento + " " + b.conta + " " + b.categoria).toLowerCase().includes(q));
+  if (q) l = l.filter((b) => (b.fornecedor + " " + b.documento + " " + b.conta + " " + b.categoria + " " + b.observacao).toLowerCase().includes(q));
   // Subtotal por dia de pagamento (com os filtros acima). Marcar dias filtra a lista e soma só eles.
-  const porDia = new Map<string, { qtd: number; valor: number }>();
-  for (const b of l) { const t = porDia.get(b.pagarEm) ?? { qtd: 0, valor: 0 }; t.qtd++; t.valor += b.valor; porDia.set(b.pagarEm, t); }
+  const porDia = new Map<string, { qtd: number; valor: number; np: number }>();
+  for (const b of l) { const t = porDia.get(b.pagarEm) ?? { qtd: 0, valor: 0, np: 0 }; t.qtd++; t.valor += b.valor; if (b.naoPrevisto) t.np += b.valor; porDia.set(b.pagarEm, t); }
   const listaDias = [...porDia.keys()].sort();
   const marcados = dias.filter((d) => porDia.has(d));
   if (marcados.length) l = l.filter((b) => marcados.includes(b.pagarEm));
@@ -134,17 +134,18 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
           {l.length ? l.map((b, i) => {
             const novoDia = listaDias.length > 1 && (i === 0 || l[i - 1].pagarEm !== b.pagarEm);
             const td = porDia.get(b.pagarEm);
-            const obs = [b.documento, b.vencimento !== b.pagarEm ? "vence " + ddmm(b.vencimento) : "", b.observacao].filter(Boolean).join(" · ");
+            const obs = [b.documento, b.vencimento !== b.pagarEm ? "vence " + ddmm(b.vencimento) : "", b.observacao.replace(/^n[ãa]o previsto( · )?/i, "")].filter(Boolean).join(" · ");
             const cat = b.categoria !== MERCADORIA ? [b.categoria, b.conta, b.competencia ? "consumo " + mesCurto(b.competencia) : ""].filter(Boolean).join(" · ") : "";
             return (
               <Fragment key={b.id}>
               {novoDia && td && (
-                <tr className="bol-sub"><td colSpan={2}>{diaSem(b.pagarEm)} {ddmm(b.pagarEm)} · {td.qtd} {td.qtd > 1 ? "boletos" : "boleto"}</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(td.valor)}</td></tr>
+                <tr className="bol-sub"><td colSpan={2}>{diaSem(b.pagarEm)} {ddmm(b.pagarEm)} · {td.qtd} {td.qtd > 1 ? "boletos" : "boleto"}{td.np > 0 && <span className="np-dia"> · programado {brl(td.valor - td.np)} · não previsto {brl(td.np)}</span>}</td><td className="hide-s" /><td className="hide-s" /><td className="n">{brl(td.valor)}</td></tr>
               )}
               <tr className={(aberto === b.id ? "bol-aberto" : "") + (sel.includes(b.id) ? " bol-sel" : "")}>
                 <td><label className="bol-chk"><input type="checkbox" checked={sel.includes(b.id)} onChange={() => marcarSel(b.id)} aria-label={"Selecionar " + b.fornecedor + " " + brl(b.valor)} /><b>{ddmm(b.pagarEm)}</b></label></td>
                 <td>
                   <b>{b.fornecedor}</b>
+                  {b.naoPrevisto && <span className="pill p-warn np-pill" title="Pago na hora, sem estar programado">Não previsto</span>}
                   {cat && <span className="s bol-cat">{cat}</span>}
                   <span className="s">{obs}</span>
                   <span className={"pill so-s " + COR[b.status]}>{b.status}</span>

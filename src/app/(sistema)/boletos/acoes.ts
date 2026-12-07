@@ -7,7 +7,7 @@ import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
 import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
-import { ehCategoria, ehMercadoria, mesCurto } from "@/lib/categorias";
+import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 
 export type Resultado = { ok: boolean; erro?: string; aviso?: string };
 
@@ -22,7 +22,10 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   const vencimento = String(form.get("vencimento") ?? "");
   const valor = lerValor(String(form.get("valor") ?? ""));
   const forma = String(form.get("forma") ?? "Boleto");
-  const observacao = String(form.get("observacao") ?? "").trim();
+  // Pagamento não previsto: já foi pago na data informada e fica marcado para os relatórios separarem do programado
+  const naoPrevisto = form.get("nao_previsto") === "1";
+  const obsDigitada = String(form.get("observacao") ?? "").trim();
+  const observacao = naoPrevisto ? [NAO_PREVISTO, obsDigitada].filter(Boolean).join(" · ") : obsDigitada;
   const categoria = String(form.get("categoria") ?? "Mercadoria");
   const conta = String(form.get("conta") ?? "").trim();
   const competencia = String(form.get("competencia") ?? "");
@@ -37,7 +40,7 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   const mercadoria = ehMercadoria(categoria);
 
   const supabase = await supabaseServidor();
-  const base = { loja_id: sessao.loja.id, fornecedor, documento: documento || null, vencimento, valor, forma, observacao: observacao || null };
+  const base = { loja_id: sessao.loja.id, fornecedor, documento: documento || null, vencimento, valor, forma, observacao: observacao || null, ...(naoPrevisto ? { pago: true, pago_em: vencimento } : {}) };
   const extra = { categoria, conta: mercadoria ? null : conta || null, competencia: !mercadoria && competencia ? competencia + "-01" : null };
   const { data, error } = await supabase.from("boletos").insert({ ...base, ...extra }).select("id").single();
   if (error) return { ok: false, erro: /categoria|conta|competencia/.test(error.message) ? "Falta rodar a etapa 14 do banco de dados no Supabase." : "Não foi possível salvar: " + error.message };
@@ -46,12 +49,17 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   if (mercadoria) {
     const a = await acrescentarBoletoNaPlanilha(sessao.loja.id, { fornecedor, documento: documento || null, valor, vencimento, forma, observacao, hoje: hojeISO() });
     if (a) avisos.push(a);
+    if (naoPrevisto) {
+      const p = await marcarPagoNaPlanilha(sessao.loja.id, { fornecedor, documento: documento || null, valor, vencimento }, true);
+      if (p) avisos.push(p);
+    }
   }
   if (arquivo instanceof File && arquivo.size > 0) {
     const r = await guardarAnexo(sessao.loja.id, sessao.email, data.id, "fatura", arquivo, descricaoDe({ fornecedor, conta, competencia, vencimento }));
     if (!r.ok) avisos.push("o arquivo não foi anexado: " + r.erro);
   }
   revalidatePath("/boletos");
+  if (naoPrevisto) revalidatePath("/");
   return { ok: true, aviso: avisos.join("; ") || undefined };
 }
 

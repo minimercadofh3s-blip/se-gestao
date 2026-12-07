@@ -13,7 +13,7 @@ import { guardarPrevisaoSemana, metasDoMes } from "@/lib/metasDados";
 import { paraGuardar, segundaDa, semanaDaPrevisao } from "@/lib/capacidade";
 import { brl } from "@/lib/formato";
 import { ddmm, somarDias } from "@/lib/datas";
-import { fechamentosDaLoja, lojaAtual, resumoDoDia } from "@/lib/dados";
+import { boletosDaLoja, fechamentosDaLoja, lojaAtual, resumoDoDia } from "@/lib/dados";
 import { somarMes } from "@/lib/meses";
 import { previsaoDaLoja } from "@/lib/previsaoLoja";
 import { painelDaLoja } from "@/lib/planilhas/painel";
@@ -71,7 +71,7 @@ export default async function Painel() {
   const mes = hoje.slice(0, 7);
   const ontem = somarDias(hoje, -1);
 
-  const [fech, prev, pl, comp, prazos, notas, chk, mt, ext, ck] = await Promise.all([
+  const [fech, prev, pl, comp, prazos, notas, chk, mt, ext, ck, bolMes] = await Promise.all([
     seguro(fechamentosDaLoja(loja.id, somarMes(mes, -1) + "-01", hoje), []),
     seguro(previsaoDaLoja(loja, hoje, 14), null),
     seguro(painelDaLoja(loja.cnpj), null),
@@ -82,12 +82,16 @@ export default async function Painel() {
     seguro(metasDoMes(loja.id, mes), { metas: null, falta: false }),
     seguro(extratoDaLoja(loja, somarDias(hoje, -35), hoje), null),
     cookies(),
+    seguro(boletosDaLoja(loja.id, mes + "-01", hoje), []),
   ]);
   // Cartão do Itaú: quantos lançamentos do extrato ainda esperam resposta na Conciliação
   const conciliar = ext && !ext.falta && ext.lancamentos.length
     ? { pendentes: ext.lancamentos.filter((l) => l.origem === "pergunta").length, ate: ext.lancamentos.at(-1)!.data }
     : null;
   const ocultos = lerOcultos(ck.get(COOKIE_QUADROS)?.value);
+  // Pagamentos não previstos do mês (lançados como "Pagamento não previsto" em Boletos)
+  const np = bolMes.filter((b) => b.naoPrevisto);
+  const naoPrevistos = np.length ? { valor: np.reduce((s, b) => s + b.valor, 0), qtd: np.length, mes } : null;
 
   const comparativo = comp?.dados?.base.map((b) => ({ data: b.data, fat: b.fat, cli: b.cli })) ?? null;
 
@@ -161,7 +165,7 @@ export default async function Painel() {
   return (
     <PainelTela
       nome={loja.nome} hoje={hoje} hora={horaAgora()} saudacao={saudacao()} apelido={apelido} p={p} itens={itens} conta={LOJA.banco.conta}
-      hh={hh} semanas={semanas} dados={dados} operacao={operacao} conciliar={conciliar} ocultos={ocultos}
+      hh={hh} semanas={semanas} dados={dados} operacao={operacao} conciliar={conciliar} ocultos={ocultos} naoPrevistos={naoPrevistos}
       metas={{ nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null }}
       saldo={saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null}
     />

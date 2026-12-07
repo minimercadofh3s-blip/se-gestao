@@ -46,7 +46,7 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [] }: {
+export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [], naoPrevistos }: {
   nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
@@ -55,6 +55,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   conciliar?: { pendentes: number; ate: string } | null;
   /** Quadros escondidos em Configurações › Quadros do Painel. */
   ocultos?: string[];
+  naoPrevistos?: { valor: number; qtd: number; mes: string } | null;
 }) {
   const ver = (id: string) => !ocultos.includes(id);
   const [vOntem, vMes, ...vendas] = p.vendas;
@@ -157,7 +158,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       </>}
 
       {ver("dinheiro") && <>
-        <h2 className="painel-sec c12">Dinheiro e contas</h2>
+        <h2 className="painel-sec c12">Dinheiro e contas {naoPrevistos && <Link className="sec-link" href={`/boletos?mes=${naoPrevistos.mes}&busca=${encodeURIComponent("Não previsto")}`}>não previstos no mês: {brl(naoPrevistos.valor)} ›</Link>}</h2>
         <SaldoBanco rotulo={saldo?.rotulo ?? "Saldo Itaú"} valor={saldo?.valor ?? "Não informado"} conta={conta} hoje={hoje} velho={saldo?.velho} conciliar={conciliar} />
         {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
       </>}

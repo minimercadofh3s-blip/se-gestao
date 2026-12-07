@@ -5,6 +5,7 @@ import { cache } from "react";
 import { supabaseServidor } from "./supabase/servidor";
 import { ddmm, diaUtilAnterior, hojeISO, proximoDiaUtil, somarDias } from "./datas";
 import { brl } from "./formato";
+import { ehNaoPrevisto } from "./categorias";
 import type { Fechamento } from "./fluxo";
 import { nomeDo } from "./extrato/classificar";
 import { casarComExtrato, type Casamento } from "./jurosAtraso";
@@ -37,6 +38,8 @@ export type Boleto = {
   forma: string;
   pago: boolean;
   observacao: string;
+  /** Pago na hora, sem estar programado (Boletos: Pagamento não previsto). */
+  naoPrevisto?: boolean;
   status: "Pago" | "Atrasado" | "Vence hoje" | "A vencer";
   /** Mercadoria (fornecedor) ou o grupo da despesa (Contas de consumo, Imóvel…). */
   categoria: string;
@@ -102,7 +105,7 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
       return {
         id: b.id, vencimento: b.vencimento, pagarEm, fornecedor: b.fornecedor, documento: b.documento ?? "",
         valor: Number(b.valor), forma: b.forma, pago, observacao: [b.observacao ?? "", notaBaixa].filter(Boolean).join(" · "), status,
-        baixaExtrato: pagoExtrato, juros: cas?.juros || undefined,
+        baixaExtrato: pagoExtrato, juros: cas?.juros || undefined, naoPrevisto: ehNaoPrevisto(b.observacao),
         categoria: b.categoria || "Mercadoria", conta: b.conta ?? "", competencia: b.competencia ? b.competencia.slice(0, 7) : "", anexos: anexos.get(b.id) ?? 0,
       };
     })

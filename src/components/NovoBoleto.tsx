@@ -29,6 +29,8 @@ export function NovoBoleto() {
   const [aviso, setAviso] = useState("");
   const [categoria, setCategoria] = useState("Contas de consumo");
   const [preparando, setPreparando] = useState(false);
+  const [np, setNp] = useState(false); // pagamento não previsto (já pago)
+  const hojeSP = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
   const [leitura, setLeitura] = useState("");
   const conta = modo === "conta";
 
@@ -85,7 +87,7 @@ export function NovoBoleto() {
     if (estado?.ok) {
       form.current?.reset();
       form.current?.querySelectorAll(".auto").forEach((el) => el.classList.remove("auto"));
-      setTimeout(() => setLeitura(""), 0);
+      setTimeout(() => { setLeitura(""); setNp(false); }, 0);
       const nome = form.current?.dataset.modo === "conta" ? "Conta lançada" : "Boleto lançado";
       const msg = estado.aviso ? `${nome} (${estado.aviso}).` : nome + ".";
       const t0 = setTimeout(() => setAviso(msg), 0);
@@ -107,7 +109,7 @@ export function NovoBoleto() {
     <div className="card c12">
       <div className="ch">
         <h2>{conta ? "Lançar conta de consumo" : "Lançar boleto (fornecedor)"}</h2>
-        <button className="btn-sec" type="button" onClick={() => { setModo(null); setLeitura(""); }}>Fechar</button>
+        <button className="btn-sec" type="button" onClick={() => { setModo(null); setLeitura(""); setNp(false); }}>Fechar</button>
       </div>
       <form key={modo} ref={form} action={acao} className="form-grade" data-modo={modo} onInput={tirarMarca}>
         <label className="c-12 arquivo-ler">{conta ? "Fatura (foto ou PDF)" : "Boleto (foto ou PDF)"}
@@ -137,10 +139,14 @@ export function NovoBoleto() {
             <label className="c-6">Documento<input name="documento" autoComplete="off" placeholder="Ex.: NF 146512 · 1/3" /></label>
           </>
         )}
-        <label className="c-4">Vencimento<input name="vencimento" type="date" required /></label>
+        <label className="c-12 np-marca">
+          <input type="checkbox" name="nao_previsto" value="1" checked={np} onChange={(e) => setNp(e.target.checked)} />
+          <span><b>Pagamento não previsto (já pago)</b><small>Ex.: serralheiro, conserto, compra de emergência. Entra como pago na data abaixo e aparece separado do que estava programado.</small></span>
+        </label>
+        <label className="c-4">{np ? "Data do pagamento" : "Vencimento"}<input key={np ? "np" : "v"} name="vencimento" type="date" required defaultValue={np ? hojeSP : undefined} max={np ? hojeSP : undefined} /></label>
         <label className="c-4">Valor (R$)<input name="valor" required inputMode="decimal" autoComplete="off" placeholder="1.234,56" /></label>
         <label className="c-4">Forma
-          <select name="forma" defaultValue="Boleto"><option>Boleto</option><option>Pix</option><option>Sangria</option><option>Dinheiro</option></select>
+          <select key={np ? "np" : "v"} name="forma" defaultValue={np ? "Pix" : "Boleto"}><option>Boleto</option><option>Pix</option><option>Sangria</option><option>Dinheiro</option></select>
         </label>
         <label className="c-12">Observação<input name="observacao" autoComplete="off" placeholder="Opcional" /></label>
         <div className="c-12" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>

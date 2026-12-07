@@ -46,6 +46,21 @@ export async function extratoDaLoja(loja: Loja, de: string, ate: string): Promis
     const c = classificar({ descricao: l.descricao, valor, grupo: l.grupo }, [...regras, ...equipe], planilha, loja.cnpj);
     return { chave: l.chave, data: l.data, valor, descricao: l.descricao, nome: c.nome, grupo: c.grupo, origem: c.origem };
   });
+  // Pix, dinheiro e outros pagamentos já lançados em Boletos (ex.: "Pagamento não previsto"): a saída do extrato
+  // com o mesmo valor, no dia do pagamento ou até 3 dias depois, já fica respondida com o nome e a categoria lançados.
+  const perguntas = lancamentos.filter((l) => l.origem === "pergunta" && l.valor < 0);
+  if (perguntas.length) {
+    const { data: bol } = await supabase.from("boletos").select("id, fornecedor, valor, vencimento, pago_em, forma, categoria")
+      .eq("loja_id", loja.id).eq("pago", true).neq("forma", "Boleto").gte("vencimento", somarDias(de, -5)).lte("vencimento", ate);
+    const livres = (bol ?? []).map((b) => ({ ...b, dia: String(b.pago_em ?? b.vencimento), valor: Number(b.valor) }));
+    for (const l of perguntas) {
+      const k = livres.findIndex((b) => Math.abs(b.valor + l.valor) < 0.011 && l.data >= b.dia && l.data <= somarDias(b.dia, 3));
+      if (k < 0) continue;
+      const b = livres.splice(k, 1)[0];
+      const grupo: Grupo = b.categoria === "Mercadoria" ? "Compra de mercadoria" : /Pessoal|Encargos|Benefícios/.test(String(b.categoria)) ? "Folha e encargos" : b.categoria === "Impostos" ? "Impostos" : "Despesa da loja";
+      Object.assign(l, { grupo, nome: String(b.fornecedor), origem: "auto" });
+    }
+  }
   return { lancamentos, saldos: (sb ?? []).map((s) => ({ data: s.data, saldo: Number(s.saldo) })), regras, falta: false };
 }
 
