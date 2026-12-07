@@ -9,6 +9,8 @@ import { atrasosDaLoja } from "@/lib/jurosAtraso";
 import { mesDaDre } from "@/lib/criaFluxoDcc";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
+import { metasDoMes } from "@/lib/metasDados";
+import type { MetaDre } from "@/lib/dreOrcado";
 
 const mostra = (v: Valor) => (v.n == null ? v.txt || "–" : v.pct ? pc(v.n) : brl(v.n));
 
@@ -20,11 +22,21 @@ export default async function Dre() {
   const sessao = await lojaAtual();
   const primeiro = dre.meses.map(mesDaDre).filter(Boolean).sort()[0] ?? hojeISO().slice(0, 7);
   const atrasos = sessao?.loja ? await atrasosDaLoja(sessao.loja.id, primeiro + "-01", hojeISO()).catch(() => null) : null;
+  // Metas de cada mês da DRE (venda e CMV) para o orçado × realizado
+  const metas: Record<string, MetaDre> = {};
+  if (sessao?.loja) {
+    const lojaId = sessao.loja.id;
+    await Promise.all(dre.meses.map(mesDaDre).filter((m): m is string => !!m).map(async (m) => {
+      const r = await metasDoMes(lojaId, m).catch(() => null);
+      const v = r?.metas?.valores;
+      if (v && (v.venda || v.cmv)) metas[m] = { venda: v.venda, cmv: v.cmv };
+    }));
+  }
 
   return (
     <div className="grid">
       {quadro}
-      <DreQuadros dre={dre} />
+      <DreQuadros dre={dre} metas={metas} />
 
       <details className="card c12 dq-tabela">
         <summary>Ver todos os meses e o acumulado do ano</summary>

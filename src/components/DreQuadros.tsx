@@ -4,6 +4,8 @@
 import { Fragment, useState } from "react";
 import { normal } from "@/lib/planilhas/lerCompras";
 import type { Dre, LinhaDre } from "@/lib/planilhas/lerDre";
+import { codigo, orcadoDoMes, porqueDoMes, type MetaDre } from "@/lib/dreOrcado";
+import { mesDaDre } from "@/lib/criaFluxoDcc";
 
 const num = (v: number, casas: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 const mil = (v: number | null) => (v == null ? "–" : v === 0 ? "–" : Math.abs(v) < 50 ? (v < 0 ? "(0,0)" : "0,0") : v < 0 ? "(" + num(-v / 1000, 1) + ")" : num(v / 1000, 1));
@@ -19,17 +21,24 @@ function variacao(a: number | null, b: number | null): { txt: string; bom: boole
 }
 const pp = (a: number, b: number) => { const d = (a - b) * 100; return (d > 0 ? "+" : d < 0 ? "−" : "") + num(Math.abs(d), 1) + " p.p."; };
 
-export function DreQuadros({ dre }: { dre: Dre }) {
+export function DreQuadros({ dre, metas = {} }: { dre: Dre; metas?: Record<string, MetaDre> }) {
   const L = dre.linhas;
   const fechado = (k: number) => /fechado/i.test(dre.situacao[k] ?? "");
   const fechados = dre.meses.map((_, k) => k).filter(fechado);
   const [i, setI] = useState(fechados.at(-1) ?? dre.meses.length - 1);
   const [abertos, setAbertos] = useState<string[]>([]);
+  const [modo, setModo] = useState<"ant" | "orc">("ant");
   const ant = i > 0 ? i - 1 : null;
   const acha = (c: string) => L.find((l) => l.nivel === 0 && normal(l.conta).startsWith(c));
   const v = (l: LinhaDre | undefined, k: number | null) => (l && k != null ? l.valores[k]?.n ?? null : null);
   const liq = v(acha("3."), i) ?? 0, liqAnt = v(acha("3."), ant);
   const parcial = !fechado(i);
+  const meta = metas[mesDaDre(dre.meses[i]) ?? ""];
+  const orc = orcadoDoMes(dre, i, meta);
+  const porque = porqueDoMes(dre, i, orc, meta);
+  const vOrc = (l: LinhaDre) => orc.valores.get(codigo(l) ?? l.conta.trim()) ?? null;
+  const temOrc = orc.valores.get("13") != null || orc.valores.get("1") != null;
+  const vsOrc = modo === "orc";
 
   const destaques = [
     { nome: "Receita líquida", l: acha("3."), margem: false },
@@ -66,18 +75,19 @@ export function DreQuadros({ dre }: { dre: Dre }) {
 
       <section className="dx-dest" aria-label="Destaques do mês">
         {destaques.map((d) => {
-          const x = v(d.l, i), xa = v(d.l, ant);
-          const m = x != null && liq ? x / liq : null, ma = xa != null && liqAnt ? xa / liqAnt : null;
+          const x = v(d.l, i), xa = vsOrc ? (d.l ? vOrc(d.l) : null) : v(d.l, ant);
+          const liqB = vsOrc ? orc.valores.get("3") ?? null : liqAnt;
+          const m = x != null && liq ? x / liq : null, ma = xa != null && liqB ? xa / liqB : null;
           const vr = variacao(x, xa);
           return (
             <div key={d.nome} className="dx-q">
               <span className="dx-q-nome">{d.nome}</span>
               <b className={"dx-q-v" + (x != null && x < 0 ? " neg" : "")}>{x == null ? "–" : reais(x)}</b>
               <span className="dx-q-m">{d.margem ? <>Margem <b>{pcs(m)}</b></> : <>Bruta {reais(v(acha("1."), i) ?? 0)}</>}</span>
-              {ant != null && !parcial && (
+              {(vsOrc ? xa != null : ant != null && !parcial) && (
                 <span className="dx-q-var">
                   <span className={vr.bom == null ? "" : vr.bom ? "bom" : "ruim"}>{vr.txt}</span>
-                  {d.margem && m != null && ma != null ? <> · {pp(m, ma)}</> : null} <small>vs {dre.meses[ant]}</small>
+                  {d.margem && m != null && ma != null ? <> · {pp(m, ma)}</> : null} <small>{vsOrc ? "vs orçado" : "vs " + dre.meses[ant!]}</small>
                 </span>
               )}
             </div>
@@ -87,8 +97,17 @@ export function DreQuadros({ dre }: { dre: Dre }) {
 
       <section className="dx-dem">
         <div className="dx-dem-cab">
-          <h3>Demonstração do resultado</h3>
-          <span>Valores em R$ mil · Toque num grupo para ver o detalhe</span>
+          <div>
+            <h3>Demonstração do resultado</h3>
+            <span>Valores em R$ mil · Toque num grupo para ver o detalhe</span>
+          </div>
+          {temOrc && (
+            <div className="dx-modo" role="tablist" aria-label="Comparar com">
+              <span>Comparar com</span>
+              <button type="button" role="tab" aria-selected={!vsOrc} className={!vsOrc ? "on" : ""} onClick={() => setModo("ant")}>Mês anterior</button>
+              <button type="button" role="tab" aria-selected={vsOrc} className={vsOrc ? "on" : ""} onClick={() => setModo("orc")}>Orçado</button>
+            </div>
+          )}
         </div>
         <div className="dx-scroll">
           <table className="dx-t">
@@ -96,16 +115,17 @@ export function DreQuadros({ dre }: { dre: Dre }) {
               <tr>
                 <th />
                 <th className="n">{dre.meses[i]}</th>
-                <th className="n">AV%</th>
-                {ant != null && <><th className="n dx-ant">{dre.meses[ant]}</th><th className="n">Var.</th></>}
+                <th className="n dx-av">AV%</th>
+                {vsOrc ? <><th className="n dx-ant">Orçado</th><th className="n">Dif.</th></> : ant != null && <><th className="n dx-ant">{dre.meses[ant]}</th><th className="n">Var.</th></>}
               </tr>
             </thead>
             <tbody>
               {itens.map((it) => {
                 const { l } = it;
                 if (it.pai && !abertos.includes(it.pai)) return null;
-                const x = v(l, i), xa = v(l, ant);
+                const x = v(l, i), xa = vsOrc ? vOrc(l) : v(l, ant);
                 const vr = variacao(x, xa);
+                const dif = x != null && xa != null ? x - xa : null;
                 const classe = "dx-n" + l.nivel + (ehTotal(l) ? " dx-tot" : "") + (/^13\./.test(l.conta.trim()) ? " dx-final" : "") + (it.temFilhas ? " dx-abre" : "");
                 const aberto = abertos.includes(it.chave);
                 return (
@@ -117,7 +137,9 @@ export function DreQuadros({ dre }: { dre: Dre }) {
                       </th>
                       <td className="n">{mil(x)}</td>
                       <td className="n dx-av">{x && liq ? pcs(x / liq) : "–"}</td>
-                      {ant != null && <><td className="n dx-ant">{mil(xa)}</td><td className={"n dx-var" + (parcial || vr.bom == null ? "" : vr.bom ? " bom" : " ruim")}>{parcial ? "–" : vr.txt}</td></>}
+                      {vsOrc
+                        ? <><td className="n dx-ant">{mil(xa)}</td><td className={"n dx-var" + (dif == null || Math.abs(dif) < 50 ? "" : dif > 0 ? " bom" : " ruim")}>{dif == null || x == null ? "–" : (dif > 0 ? "+" : "") + mil(dif)}</td></>
+                        : ant != null && <><td className="n dx-ant">{mil(xa)}</td><td className={"n dx-var" + (parcial || vr.bom == null ? "" : vr.bom ? " bom" : " ruim")}>{parcial ? "–" : vr.txt}</td></>}
                     </tr>
                   </Fragment>
                 );
@@ -125,8 +147,33 @@ export function DreQuadros({ dre }: { dre: Dre }) {
             </tbody>
           </table>
         </div>
-        <p className="dx-nota">Valores entre parênteses são negativos. AV% sobre a receita líquida. Var. em verde melhorou o resultado, em vermelho piorou.{parcial ? " Mês em andamento: a variação só aparece com o mês fechado." : ""}</p>
+        <p className="dx-nota">
+          Valores entre parênteses são negativos. AV% sobre a receita líquida. Em verde melhorou o resultado, em vermelho piorou.
+          {vsOrc ? ` Orçado: ${orc.base}${orc.fator < 1 ? ` · proporcional a ${Math.round(orc.fator * 100)}% do mês (dias já lançados)` : ""}.` : parcial ? " Mês em andamento: a variação só aparece com o mês fechado." : ""}
+        </p>
       </section>
+
+      {temOrc && (
+        <section className="dx-pq">
+          <div className="dx-dem-cab">
+            <div>
+              <h3>Orçado × realizado: por que mudou</h3>
+              <span>As diferenças que mais pesaram no lucro de {dre.meses[i]}</span>
+            </div>
+          </div>
+          {porque.length ? (
+            <ol className="dx-pq-l">
+              {porque.map((p) => (
+                <li key={p.conta}>
+                  <div className="dx-pq-t"><b>{p.nome}</b><span className={p.dif > 0 ? "bom" : "ruim"}>{p.dif > 0 ? "+" : "−"}R$ {Math.round(Math.abs(p.dif)).toLocaleString("pt-BR")} {p.dif > 0 ? "a favor" : "contra"}</span></div>
+                  <p>{p.texto}</p>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="dx-nota">Nenhuma diferença relevante: o mês andou como o orçado.</p>}
+          {!orc.temMeta && <p className="dx-nota">Dica: defina a meta de venda do mês em Metas para o orçado ficar mais certo.</p>}
+        </section>
+      )}
     </div>
   );
 }
