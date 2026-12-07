@@ -1071,3 +1071,6 @@ tr.bol-sel td{background:var(--brandSoft)}
 .conta-agora .ca-linhas b{white-space:nowrap}.conta-agora .ca-sai{color:var(--bad)}.conta-agora .ca-entra{color:var(--ok)}
 .conta-agora .ca-tot{border-bottom:0!important;font-weight:700;font-size:15px!important}.conta-agora .ca-tot b{color:var(--brand,#ea580c)}
 .conta-agora .ca-nota{font-size:12px;margin:6px 14px 12px}
+.conta-agora .ca-linhas span small{display:block;font-size:11.5px;color:var(--mute)}
+.conta-agora .ca-lista{border-bottom:1px solid var(--line);padding:4px 0 6px;font-size:12px}.conta-agora .ca-lista summary{cursor:pointer;color:var(--brand,#ea580c);font-size:12.5px}
+.conta-agora .ca-lista>div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}.conta-agora .ca-lista small{color:var(--mute)}

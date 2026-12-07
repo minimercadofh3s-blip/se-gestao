@@ -52,7 +52,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
   /** Último saldo do Itaú − boletos pagos depois. */
-  contaAgora?: { data: string; saldo: number; boletos: number; qtd: number; agora: number } | null;
+  contaAgora?: { data: string; saldo: number; boletos: number; qtd: number; lista: { dia: string; nome: string; forma: string; valor: number }[]; agora: number } | null;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
   operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
   conciliar?: { pendentes: number; ate: string } | null;
@@ -173,10 +173,15 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
             <div className="ch"><h2>Deve ter na conta agora</h2></div>
             <div className="ca-linhas">
               <div><span>Saldo do Itaú em {ddmm(contaAgora.data)}</span><b>{brl(contaAgora.saldo)}</b></div>
-              <div><span>− Boletos pagos depois{contaAgora.qtd ? ` (${contaAgora.qtd})` : ""}</span><b className="ca-sai">{brl(contaAgora.boletos)}</b></div>
+              <div><span>− Pagamentos depois do saldo{contaAgora.qtd ? ` (${contaAgora.qtd})` : ""}<small>boletos e Pix lançados como pagos</small></span><b className="ca-sai">{brl(contaAgora.boletos)}</b></div>
+              {contaAgora.lista.length > 0 && (
+                <details className="ca-lista"><summary>ver os pagamentos</summary>
+                  {contaAgora.lista.map((x, k) => <div key={k}><span>{ddmm(x.dia)} · {x.nome} <small>{x.forma}</small></span><b>{brl(x.valor)}</b></div>)}
+                </details>
+              )}
               <div className="ca-tot"><span>= Deve ter agora</span><b>{brl(contaAgora.agora)}</b></div>
             </div>
-            <p className="sub2 ca-nota">Não conta o Pix e os cartões que caíram depois do saldo: por isso o Itaú pode mostrar a mais. Atualize o saldo ou anexe o extrato para recomeçar a conta.</p>
+            <p className="sub2 ca-nota">Pagou algo no Pix (ex.: conserto)? Lance em Boletos › Pagamento não previsto e ele sai daqui. As vendas em Pix e cartão não entram: o Itaú vai mostrar a mais por elas, e a conciliação da semana confere dia a dia.</p>
           </div>
         )}
         {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}

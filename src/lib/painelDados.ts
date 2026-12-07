@@ -25,6 +25,7 @@ import { prazosTrabalhistas, type Prazo } from "@/lib/trabalhista";
 import { carregarNotas, diasDesde, precisaAtencao } from "@/lib/notas";
 import { montarChecklist, situacao } from "@/lib/checklist";
 import { extratoDaLoja } from "@/lib/extrato/dados";
+import { MARCA_CONCILIACAO } from "@/lib/extrato/marcas";
 import { cookies } from "next/headers";
 import { COOKIE_QUADROS, lerOcultos } from "@/lib/quadrosPainel";
 import { codificar, type ResumoFoto, type Tom } from "@/lib/resumoFoto";
@@ -87,9 +88,12 @@ export async function dadosDoPainel(loja: Loja) {
     const D = saldo.data;
     const bols = await seguro(boletosDaLoja(loja.id, somarDias(D, -20), hoje), []);
     const dia = (b: (typeof bols)[number]) => b.saiu?.data ?? b.pagarEm;
-    const pagos = bols.filter((b) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && (dia(b) > D || (dia(b) === D && !b.saiu?.extrato)) && dia(b) <= hoje);
+    // Fora: o que foi pago em dinheiro do caixa e o que a conciliação lançou a partir do próprio extrato (já está no saldo).
+    const pagos = bols.filter((b) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && !b.observacao.includes(MARCA_CONCILIACAO)
+      && (dia(b) > D || (dia(b) === D && !b.saiu?.extrato)) && dia(b) <= hoje);
     const boletos = Math.round(pagos.reduce((s, b) => s + (b.saiu?.valor ?? b.valor), 0) * 100) / 100;
-    return { data: D, saldo: saldo.saldo, boletos, qtd: pagos.length, agora: Math.round((saldo.saldo - boletos) * 100) / 100 };
+    return { data: D, saldo: saldo.saldo, boletos, qtd: pagos.length,
+      lista: pagos.map((b) => ({ dia: dia(b), nome: b.fornecedor, forma: b.forma, valor: b.saiu?.valor ?? b.valor })).sort((a, b) => (a.dia < b.dia ? -1 : 1)), agora: Math.round((saldo.saldo - boletos) * 100) / 100 };
   })() : null;
   // Cartão do Itaú: quantos lançamentos do extrato ainda esperam resposta na Conciliação
   const conciliar = ext && !ext.falta && ext.lancamentos.length
