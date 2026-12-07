@@ -135,42 +135,21 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
         </details>
       )}
 
+      {construcao ? <ConstrucaoCaixa c={construcao} /> : <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Construção do caixa: defina a abertura em <Link href="/cria-fluxo/parametros">Cria Fluxo › Parâmetros</Link> para o quadro aparecer.</p></div>}
+      {ver("pendencias") && <div className="card c12 precisa">
+        <div className="ch"><h2>O que precisa de você</h2><span className="sub2">{itens.length ? (itens.length === 1 ? "1 item" : itens.length + " itens") : "tudo em dia"}</span></div>
+        <Atencao itens={itens} max={5} />
+      </div>}
       {operacao && ver("clientes") && (
         <IndicadoresOperacao op={operacao.op} base={operacao.base} rotulo={operacao.rotulo} nomeBase={operacao.nomeBase} className="card c12 dx-op dx-op-painel" />
       )}
 
-      {ver("metas") && <>
-        <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
-        <MetasPainel {...metas} />
-      </>}
 
-      {ver("capacidade") && <>
-        <h2 className="painel-sec c12">Capacidade de pagamento <Link className="sec-link" href="/vendas/fechamentos">fechamento da semana ›</Link></h2>
-        {semanas[0] && <Capacidade s={semanas[0]} titulo="Esta semana" />}
-        {semanas[1] && <Capacidade s={semanas[1]} titulo="Semana que vem" />}
-        {!semanas.length && <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Informe o saldo do Itaú para calcular a capacidade de pagamento.</p></div>}
-      </>}
 
-      {hh && ver("hora") && (
-        <div className="card c12" id="hora">
-          <div className="ch">
-            <h2>Venda de hoje, hora a hora</h2>
-            <span className="sub2">{hh.pico != null ? `pico: ${hh.pico}h · mais fraca: ${hh.fraca}h (últimos 28 dias)` : ""}</span>
-          </div>
-          <div className="legenda"><span><i className="lg-col" />hoje</span><span><i className="lg-ref" />{hh.nomeAnt}</span></div>
-          {hh.parou && <p className="entrada-msg erro" style={{ margin: "0 0 8px" }}>A venda parou de chegar desde as {hh.ultimaHora ?? "?"}h. <b>Como resolver:</b> confira se o computador da loja está ligado, com o Chrome e o Claude abertos, e se o retaguarda não saiu do login.</p>}
-          <Colunas colunas={hh.colunas} titulo="Venda de hoje por hora, com o mesmo dia da semana passada" altura={200} />
-        </div>
-      )}
 
-      {ver("vendas") && <>
-        <h2 className="painel-sec c12">Vendas e margem</h2>
-        {vendas.map((d) => <Indicador key={d.rotulo} {...d} largura="c3" />)}
-      </>}
 
       {ver("dinheiro") && <>
         <h2 className="painel-sec c12">Dinheiro e contas {naoPrevistos && <Link className="sec-link" href={`/boletos?mes=${naoPrevistos.mes}&busca=${encodeURIComponent("Não previsto")}`}>não previstos no mês: {brl(naoPrevistos.valor)} ›</Link>}</h2>
-        {construcao && <ConstrucaoCaixa c={construcao} />}
         <SaldoBanco rotulo={saldo?.rotulo ?? "Saldo Itaú"} valor={saldo?.valor ?? "Não informado"} conta={conta} hoje={hoje} velho={saldo?.velho} conciliar={conciliar} />
         {contaAgora && (
           <div className="card c4 conta-agora">
@@ -191,6 +170,37 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
         {p.financeiro.map((d) => <Indicador key={d.rotulo} {...d} />)}
       </>}
 
+      {ver("graficos") && <>
+      <div className="card c12">
+        <div className="ch"><h2>Pagamentos da semana</h2><span className="sub2">{brl(p.totalPag)}</span></div>
+        <Colunas colunas={p.pagamentos} titulo="Boletos a pagar por dia" altura={190} rotularTodas />
+      </div>
+      </>}
+      {ver("metas") && <>
+        <h2 className="painel-sec c12">Metas do mês <Link className="sec-link" href="/vendas/fechamentos?v=mes">fechamento do mês ›</Link></h2>
+        <MetasPainel {...metas} />
+      </>}
+      {ver("vendas") && <>
+        <h2 className="painel-sec c12">Vendas e margem</h2>
+        {vendas.map((d) => <Indicador key={d.rotulo} {...d} largura="c3" />)}
+      </>}
+      {ver("capacidade") && <>
+        <h2 className="painel-sec c12">Capacidade de pagamento <Link className="sec-link" href="/vendas/fechamentos">fechamento da semana ›</Link></h2>
+        {semanas[0] && <Capacidade s={semanas[0]} titulo="Esta semana" />}
+        {semanas[1] && <Capacidade s={semanas[1]} titulo="Semana que vem" />}
+        {!semanas.length && <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Informe o saldo do Itaú para calcular a capacidade de pagamento.</p></div>}
+      </>}
+      {hh && ver("hora") && (
+        <div className="card c12" id="hora">
+          <div className="ch">
+            <h2>Venda de hoje, hora a hora</h2>
+            <span className="sub2">{hh.pico != null ? `pico: ${hh.pico}h · mais fraca: ${hh.fraca}h (últimos 28 dias)` : ""}</span>
+          </div>
+          <div className="legenda"><span><i className="lg-col" />hoje</span><span><i className="lg-ref" />{hh.nomeAnt}</span></div>
+          {hh.parou && <p className="entrada-msg erro" style={{ margin: "0 0 8px" }}>A venda parou de chegar desde as {hh.ultimaHora ?? "?"}h. <b>Como resolver:</b> confira se o computador da loja está ligado, com o Chrome e o Claude abertos, e se o retaguarda não saiu do login.</p>}
+          <Colunas colunas={hh.colunas} titulo="Venda de hoje por hora, com o mesmo dia da semana passada" altura={200} />
+        </div>
+      )}
       {ver("graficos") && <>
       <div className="card c8">
         <div className="ch"><h2>Venda dos últimos 14 dias</h2><span className="sub2">Média {brl(p.mediaDia)}/dia</span></div>
@@ -213,15 +223,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
         <div className="ch"><h2>Saldo previsto (banco + dinheiro)</h2><Link className="sub2" href="/cria-fluxo">Dia a dia ›</Link></div>
         <LinhaSaldo pontos={p.pontos} titulo="Saldo previsto (banco + dinheiro) nos próximos dias" altura={190} />
       </div>
-      <div className="card c4">
-        <div className="ch"><h2>Pagamentos da semana</h2><span className="sub2">{brl(p.totalPag)}</span></div>
-        <Colunas colunas={p.pagamentos} titulo="Boletos a pagar por dia" altura={190} rotularTodas />
-      </div>
       </>}
-      {ver("pendencias") && <div className="card c4">
-        <div className="ch"><h2>Pendências</h2><span className="sub2">{itens.length ? (itens.length === 1 ? "1 item" : itens.length + " itens") : "tudo em dia"}</span></div>
-        <Atencao itens={itens} max={5} />
-      </div>}
       <p className="painel-quadros"><Link href="/configuracoes#quadros">{ocultos.length ? `${ocultos.length} ${ocultos.length === 1 ? "quadro escondido" : "quadros escondidos"} · ` : ""}Escolher quadros ›</Link></p>
     </div>
   );
