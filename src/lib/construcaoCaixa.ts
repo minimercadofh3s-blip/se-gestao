@@ -15,7 +15,7 @@ export type DiaConstrucao = {
 };
 export type Construcao = {
   abertura: string; ini: string; fim: string;
-  meta: number; planejado: number; construido: number; diferenca: number; vaiFechar: number;
+  meta: number; vendaSemana: number; planejado: number; construido: number; diferenca: number; vaiFechar: number;
   dias: DiaConstrucao[]; faltam: number; diasQueFaltam: number;
   mes: { meta: number; construido: number; planejado: number };
   /** Boletos em aberto que ainda vencem nesta semana (preenchido pelo Painel). */
@@ -65,7 +65,7 @@ export function construcaoDoCaixa(p: {
   const mf = mesDias.filter((d) => d.caixa != null);
   return {
     abertura: p.abertura, ini: sem.ini, fim: sem.fim,
-    meta: sem.meta, planejado, construido, diferenca, vaiFechar: r2(sem.meta + diferenca),
+    meta: sem.meta, vendaSemana: r2(sem.venda), planejado, construido, diferenca, vaiFechar: r2(sem.meta + diferenca),
     dias, faltam: r2(Math.max(0, sem.meta - construido)), diasQueFaltam,
     mes: { meta: r2(p.semanas.reduce((s, w) => s + w.meta, 0)), construido: r2(mf.reduce((s, d) => s + d.caixa!, 0)), planejado: r2(mf.reduce((s, d) => s + d.caixaPlan, 0)) },
   };

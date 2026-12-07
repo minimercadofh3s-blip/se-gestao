@@ -10,8 +10,8 @@ import { MetasPainel } from "./MetasPainel";
 import { brl } from "@/lib/formato";
 import { ddmm } from "@/lib/datas";
 import type { Construcao } from "@/lib/construcaoCaixa";
-import { ConstrucaoCaixa } from "./ConstrucaoCaixa";
-import { PainelLuz } from "./PainelLuz";
+import { PainelLinhas, type Linha, type Quadro } from "./PainelLinhas";
+type Acao = NonNullable<Quadro["acoes"]>[number];
 import type { montarPainel } from "@/lib/painelHome";
 import type { montarHoraHora } from "@/lib/horaHora";
 import type { LinhaMeta } from "@/lib/metas";
@@ -87,90 +87,89 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
     </div>
   );
 
+  // ── As histórias do Painel (cada linha: começo, meio e fim) ──
+  const mil = (v: number) => (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  const pill = (d?: { texto: string; sobe: boolean; bom: boolean | null } | null) => d ? { texto: `${d.sobe ? "▲" : "▼"} ${d.texto}`, bom: d.bom ?? d.sobe } : undefined;
+  const ind = (d: typeof vOntem, lado: string) => d.falta
+    ? { et: d.rotulo.split(" · ")[0], lado, vazio: d.falta.texto }
+    : { et: d.rotulo.split(" · ")[0], lado, valor: d.valor, pill: pill(d.delta), cmp: d.nota ? [d.nota.texto] : [] };
+  const metaVenda = metas.linhas.find((l) => l.chave === "venda" && l.meta && l.progresso != null);
+  const qMes = ind(vMes, vMes.rotulo.split(" · ")[1] ?? "");
+  const linhas: Linha[] = [{
+    n: "01", titulo: "Venda", sub: "de hoje, de ontem e do mês, sempre contra o mesmo período anterior", link: { href: "/vendas", texto: "ver vendas" },
+    quadros: [
+      hh?.temHoje
+        ? { et: `Hoje até ${hh.hora}h`, lado: "ao vivo", valor: brl(hh.vendido),
+            pill: hh.variacaoTxt ? { texto: `${(hh.variacao ?? 0) >= 0 ? "▲" : "▼"} ${hh.variacaoTxt} vs ${hh.nomeAnt}`, bom: (hh.variacao ?? 0) >= 0 } : undefined,
+            cmp: [...(hh.antMesmoHorario > 0 ? [<>{hh.nomeAnt[0].toUpperCase() + hh.nomeAnt.slice(1)} até {hh.hora}h: <b>{brl(hh.antMesmoHorario)}</b></>] : []),
+                  ...(hh.previsao ? [<>Deve fechar em ≈ <b>{brl(Math.round(hh.previsao / 10) * 10)}</b></>] : [])] }
+        : { et: "Hoje", lado: "ao vivo", vazio: hh ? "A venda de hoje ainda não chegou." : "Planilha de venda por hora não ligada." },
+      ind(vOntem, vOntem.rotulo.split(" · ")[1] ?? ""),
+      metaVenda ? { ...qMes, barra: { pct: metaVenda.progresso!, marca: metaVenda.marca }, cmp: [...(qMes.cmp ?? []), `${Math.round(metaVenda.progresso! * 100)}% da meta de ${metaVenda.meta}`] } : qMes,
+    ],
+  }];
+  if (construcao) linhas.push({
+    n: "02", titulo: "Construção do caixa", sub: `semana ${ddmm(construcao.ini)} a ${ddmm(construcao.fim)} · a meta, o que já se construiu e onde a semana vai fechar`, link: { href: "/cria-fluxo/mensal", texto: "plano do mês" },
+    quadros: [
+      { et: "Começo · a meta", lado: "da semana", valor: brl(construcao.meta), cmp: [<>Venda planejada na semana: <b>{brl(construcao.vendaSemana)}</b></>, <>Planejado até hoje: <b>{brl(construcao.planejado)}</b></>] },
+      { et: "Meio · construído até hoje", lado: "parcial", valor: (construcao.construido < 0 ? "− " : "") + brl(Math.abs(construcao.construido)), tom: construcao.construido >= 0 ? "ok" : "bad",
+        pill: { texto: `${construcao.diferenca >= 0 ? "▲" : "▼"} ${brl(Math.abs(construcao.diferenca))} ${construcao.diferenca >= 0 ? "acima" : "abaixo"} do planejado`, bom: construcao.diferenca >= 0 },
+        cmp: ["Quanto o saldo do Itaú mudou + o dinheiro que ficou na loja"] },
+      { et: "Fim · vai fechar em", lado: `domingo ${ddmm(construcao.fim)}`, valor: (construcao.vaiFechar < 0 ? "− " : "") + brl(Math.abs(construcao.vaiFechar)), tom: construcao.vaiFechar >= construcao.meta ? "ok" : "bad",
+        linhas: [...(construcao.aPagarSemana ? [{ a: "Boletos que ainda vencem", b: "− " + brl(construcao.aPagarSemana), tom: "bad" as const }] : []),
+                 { a: construcao.faltam > 0 ? "Para bater a meta, falta" : "Meta da semana", b: construcao.faltam > 0 ? brl(construcao.faltam) : "batida ✓" }] },
+    ],
+  });
+  if (contaAgora) linhas.push({
+    n: "03", titulo: "Conta da empresa", sub: "o saldo do Itaú, o que já foi pago depois e o que tem que ter agora", link: { href: "/banco", texto: "banco" },
+    quadros: [
+      { et: "Começo · saldo inicial", lado: `Itaú ${ddmm(contaAgora.data)}`, valor: brl(contaAgora.saldo), cmp: ["Último saldo do extrato ou informado no Painel"] },
+      { et: "Meio · pagamentos depois", lado: contaAgora.qtd === 1 ? "1 pagamento" : `${contaAgora.qtd} pagamentos`, valor: (contaAgora.boletos ? "− " : "") + brl(contaAgora.boletos), tom: contaAgora.boletos ? "bad" : "",
+        linhas: contaAgora.lista.slice(0, 3).map((x) => ({ a: `${ddmm(x.dia)} · ${x.nome} · ${x.forma}`, b: brl(x.valor) })), vazio: contaAgora.lista.length ? undefined : "Nenhum pagamento lançado depois do saldo." },
+      { et: "Fim · deve ter na conta agora", lado: "Itaú", valor: brl(contaAgora.agora), tom: "laranja", cmp: ["Confira no app do banco: se não bater, falta lançar algum pagamento."] },
+    ],
+  });
+  const maxPag = Math.max(...p.pagamentos.map((c) => c.valor ?? 0), 1);
+  const pHoje = p.pagamentos[0];
+  const maior = p.pagamentos.reduce((a, c) => ((c.valor ?? 0) > (a.valor ?? 0) ? c : a), p.pagamentos[0]);
+  const atras = p.financeiro.find((d) => d.rotulo.startsWith("Boletos atrasados"));
+  linhas.push({
+    n: "04", titulo: "Pagamentos", sub: "o que sai hoje, o resto da semana e o total", link: { href: "/boletos", texto: "boletos" },
+    quadros: [
+      { et: "Hoje", lado: pHoje?.dica[0].replace(" (hoje)", "") ?? "", valor: brl(pHoje?.valor ?? 0),
+        acoes: pHoje?.valor ? [{ tom: "bad", titulo: pHoje.dica[2] ?? "boletos de hoje", texto: "vencem hoje", href: "/boletos", botao: "Pagar" }] : [{ tom: "ok", titulo: "Nada para pagar hoje" }] },
+      { et: "Os próximos dias", lado: "em mil reais", barras: p.pagamentos.map((c, k) => ({ rot: c.dica[0].split(" ")[0], txt: c.valor ? mil(c.valor) : "—", pct: (c.valor ?? 0) / maxPag, hoje: k === 0 })) },
+      { et: "Total", lado: "7 dias", valor: brl(p.totalPag),
+        linhas: [{ a: "Atrasados", b: atras && atras.valor !== brl(0) ? atras.valor : "nenhum ✓", tom: atras && atras.valor !== brl(0) ? "bad" : "ok" },
+                 ...(maior?.valor ? [{ a: "Dia mais pesado", b: `${maior.dica[0].replace(" (hoje)", "")} · ${brl(maior.valor)}` }] : [])] },
+    ],
+  });
+  const ruins = itens.filter((x) => x.gravidade === "bad"), avisos = itens.filter((x) => x.gravidade === "warn");
+  const acao = (x: ItemAtencao, tom: "bad" | "warn"): Acao => ({ tom, titulo: x.titulo + (x.valor ? ` · ${x.valor}` : ""), texto: x.texto, href: x.acao.href, botao: x.acao.texto });
+  if (ver("pendencias")) linhas.push({
+    n: "05", titulo: "O que precisa de você", sub: "do mais urgente para o que já está em dia",
+    quadros: [
+      { et: "Urgente", lado: ruins.length ? `${ruins.length} ${ruins.length === 1 ? "item" : "itens"}` : "", acoes: ruins.length ? ruins.slice(0, 3).map((x) => acao(x, "bad")) : [{ tom: "ok", titulo: "Nada urgente ✓" }] },
+      { et: "Lançar", lado: "", acoes: ([] as Acao[]).concat([...avisos.slice(0, 3).map((x) => acao(x, "warn")), ...dados.filter((d) => !d.ok).slice(0, 2).map((d) => ({ tom: "warn" as const, titulo: d.texto, href: d.link?.href, botao: d.link?.texto }))].slice(0, 3), avisos.length || dados.some((d) => !d.ok) ? [] : [{ tom: "ok", titulo: "Nada para lançar ✓" }]) },
+      { et: "Em dia ✓", lado: "", acoes: dados.filter((d) => d.ok).slice(0, 3).map((d) => ({ tom: "ok" as const, titulo: d.texto })) },
+    ],
+  });
+
   return (
-    <div className="grid painel painel-vivo">
-      <PainelLuz />
-      <section className="card c12 hero luz" aria-label="Venda">
-        <div className="hero-topo">
-          <div>
-            <p className="hero-oi">Oi, <TrocarApelido atual={apelido} />, tudo bem? {saudacao} 👋</p>
-            <h1>Painel · {nome}</h1>
-            <p className="hero-data">{dataPorExtenso(hoje)} · atualizado às {hora}</p>
-          </div>
-          {whats && foto && <BotaoFoto d={foto} texto={whats} nome={`resumo-${hoje}.png`} />}
-        </div>
-        <div className="hero-ks tres">
-          <div className="hero-k">
-            <Link className="hero-rot" href="#hora">Hoje até {hh?.temHoje ? hh.hora + "h" : "agora"} ›</Link>
-            {hh?.temHoje ? (
-              <>
-                <div className="hero-v" data-conta>{brl(hh.vendido)}</div>
-                <div className="hero-d">
-                  {hh.variacaoTxt && <span className={"hero-delta " + ((hh.variacao ?? 0) < 0 ? "ruim" : "")}>{(hh.variacao ?? 0) >= 0 ? "▲" : "▼"} {hh.variacaoTxt} vs {hh.nomeAnt}</span>}
-                  <span>{hh.antMesmoHorario > 0 ? `${hh.nomeAnt} até ${hh.hora}h: ${brl(hh.antMesmoHorario)}` : "no mesmo horário"}</span>
-                </div>
-                {hh.previsao && <div className="hero-d hero-prev">Pelo seu jeito de vender, o dia deve fechar em ≈ {brl(Math.round(hh.previsao / 10) * 10)}</div>}
-              </>
-            ) : (
-              <div className="hero-falta">{hh ? "A venda de hoje ainda não chegou." : "Planilha de venda por hora não ligada."}</div>
-            )}
-          </div>
-          {destaque(vOntem)}
-          {destaque(vMes)}
-        </div>
-      </section>
-
-      {/* Faixa "Dados": só aparece cheia quando algo está atrasado ou faltando; com tudo em dia vira um selo discreto. */}
-      {dados.some((d) => !d.ok) ? (
-        <div className="card c12 dados-faixa" aria-label="Situação dos dados">
-          <b>Atenção aos dados:</b>
-          {dados.filter((d) => !d.ok).map((d) => (
-            <span key={d.texto} className="dz w"><i />{d.texto}{d.link && <Link href={d.link.href}> {d.link.texto} ›</Link>}</span>
-          ))}
-        </div>
-      ) : (
-        <details className="c12 dados-ok">
-          <summary><i />Dados em dia</summary>
-          <div className="dados-faixa">
-            {dados.map((d) => <span key={d.texto} className="dz"><i />{d.texto}</span>)}
-          </div>
-        </details>
-      )}
-
-      {construcao ? <ConstrucaoCaixa c={construcao} /> : <div className="card c12"><p className="sub2" style={{ padding: 4 }}>Construção do caixa: defina a abertura em <Link href="/cria-fluxo/parametros">Cria Fluxo › Parâmetros</Link> para o quadro aparecer.</p></div>}
-      {contaAgora && (
-        <div className="card c6 conta-agora conta-dest luz">
-          <div className="ch"><h2>Deve ter na conta agora</h2><span className="sub2">Itaú</span></div>
-          <div className="cd-v" data-conta>{brl(contaAgora.agora)}</div>
-          <div className="ca-linhas">
-            <div><span>Saldo inicial · Itaú em {ddmm(contaAgora.data)}</span><b>{brl(contaAgora.saldo)}</b></div>
-            <div><span>− Pagamentos depois do saldo{contaAgora.qtd ? ` (${contaAgora.qtd})` : ""}<small>boletos e Pix lançados como pagos</small></span><b className="ca-sai">{brl(contaAgora.boletos)}</b></div>
-            {contaAgora.lista.length > 0 && (
-              <details className="ca-lista"><summary>ver os pagamentos</summary>
-                {contaAgora.lista.map((x, k) => <div key={k}><span>{ddmm(x.dia)} · {x.nome} <small>{x.forma}</small></span><b>{brl(x.valor)}</b></div>)}
-              </details>
-            )}
-          </div>
-          <p className="sub2 ca-nota">Pagou algo no Pix (ex.: conserto)? Lance em Boletos › Pagamento não previsto e ele sai daqui. As vendas em Pix e cartão não entram: a conciliação da semana confere dia a dia.</p>
-        </div>
-      )}
-      {ver("pendencias") && <div className="card c6 precisa luz">
-        <div className="ch"><h2>O que precisa de você</h2><span className="sub2">{itens.length ? (itens.length === 1 ? "1 item" : itens.length + " itens") : "tudo em dia"}</span></div>
-        <Atencao itens={itens} max={5} />
-      </div>}
-      <div className="card c12 luz pag-sem">
-        <div className="ch"><h2>Pagamentos da semana</h2><b className="ps-tot" data-conta>{brl(p.totalPag)}</b></div>
-        <div className="ps-dias">
-          {p.pagamentos.map((c) => (
-            <div key={c.rotulo} className={"ps-dia" + (c.valor ? "" : " vazio") + (c.destaque ? " hoje" : "")} title={c.dica.join(" · ")}>
-              <b>{c.dica[0].replace(" (hoje)", "")}{c.destaque ? " · hoje" : ""}</b>
-              <div className="ps-bar"><i style={{ ["--w" as string]: (c.valor ? (c.valor / Math.max(...p.pagamentos.map((x) => x.valor ?? 0), 1)) * 100 : 0) + "%" }} /></div>
-              <span>{c.valor ? brl(c.valor) : "—"}</span>
+    <div className="grid painel">
+      <PainelLinhas linhas={linhas} topo={
+        <section className="card hero luz" aria-label="Painel">
+          <div className="hero-topo">
+            <div>
+              <p className="hero-oi">Oi, <TrocarApelido atual={apelido} />, tudo bem? {saudacao} 👋</p>
+              <h1>Painel · {nome}</h1>
+              <p className="hero-data">{dataPorExtenso(hoje)} · atualizado às {hora}</p>
             </div>
-          ))}
-        </div>
-        <Link className="sub2 ps-link" href="/boletos">ver todos os boletos ›</Link>
-      </div>
+            {whats && foto && <BotaoFoto d={foto} texto={whats} nome={`resumo-${hoje}.png`} />}
+          </div>
+        </section>
+      } />
+      <h2 className="painel-sec c12 pl-mais">Mais detalhes</h2>
       {operacao && ver("clientes") && (
         <IndicadoresOperacao op={operacao.op} base={operacao.base} rotulo={operacao.rotulo} nomeBase={operacao.nomeBase} className="card c12 dx-op dx-op-painel" />
       )}
