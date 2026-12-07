@@ -4,7 +4,7 @@
 import { Fragment, useState } from "react";
 import { normal } from "@/lib/planilhas/lerCompras";
 import type { Dre, LinhaDre } from "@/lib/planilhas/lerDre";
-import { codigo, orcadoDoMes, porqueDoMes, type MetaDre } from "@/lib/dreOrcado";
+import { codigo, orcadoDoMes, porqueDoMes, type MetaDre, type OperacaoMes } from "@/lib/dreOrcado";
 import { mesDaDre } from "@/lib/criaFluxoDcc";
 
 const num = (v: number, casas: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -21,7 +21,7 @@ function variacao(a: number | null, b: number | null): { txt: string; bom: boole
 }
 const pp = (a: number, b: number) => { const d = (a - b) * 100; return (d > 0 ? "+" : d < 0 ? "−" : "") + num(Math.abs(d), 1) + " p.p."; };
 
-export function DreQuadros({ dre, metas = {} }: { dre: Dre; metas?: Record<string, MetaDre> }) {
+export function DreQuadros({ dre, metas = {}, operacao = {} }: { dre: Dre; metas?: Record<string, MetaDre>; operacao?: Record<string, OperacaoMes> }) {
   const L = dre.linhas;
   const fechado = (k: number) => /fechado/i.test(dre.situacao[k] ?? "");
   const fechados = dre.meses.map((_, k) => k).filter(fechado);
@@ -103,6 +103,41 @@ export function DreQuadros({ dre, metas = {} }: { dre: Dre; metas?: Record<strin
           );
         })}
       </section>
+
+      {(() => {
+        const op = operacao[mesDaDre(dre.meses[i]) ?? ""];
+        if (!op) return null;
+        const opA = ant != null ? operacao[mesDaDre(dre.meses[ant]) ?? ""] : undefined;
+        const ticket = op.fat / op.cli, porDia = op.cli / op.dias;
+        // Base de comparação: mês anterior, ou a meta do mês no modo Orçado
+        const bTicket = vsOrc ? meta?.ticket ?? null : opA ? opA.fat / opA.cli : null;
+        const bDia = vsOrc ? meta?.clientes ?? null : opA ? opA.cli / opA.dias : null;
+        const bCli = vsOrc ? (meta?.clientes ? meta.clientes * op.dias : null) : opA && !parcial ? opA.cli : null;
+        const cmp = (a: number, b: number | null) => { const vr = variacao(a, b); return vr.txt === "–" ? null : <span className={vr.bom == null ? "" : vr.bom ? "bom" : "ruim"}>{vr.txt}</span>; };
+        const rot = vsOrc ? "vs meta" : ant != null ? "vs " + dre.meses[ant] : "";
+        const n0 = (x: number) => Math.round(x).toLocaleString("pt-BR");
+        return (
+          <section className="dx-op" aria-label="Indicadores da operação">
+            <div className="dx-op-tit">Indicadores da operação<small>{op.dias} dias com venda · Planilha de Vendas</small></div>
+            <div className="dx-op-g">
+              <div><span>Clientes no mês</span><b>{n0(op.cli)}</b><small>{cmp(op.cli, bCli) ?? "–"} {bCli != null && rot}</small></div>
+              <div><span>Clientes por dia</span><b>{n0(porDia)}</b><small>{cmp(porDia, bDia) ?? "–"} {bDia != null && rot}</small></div>
+              <div><span>Ticket médio</span><b>R$ {num(ticket, 2)}</b><small>{cmp(ticket, bTicket) ?? "–"} {bTicket != null && rot}</small></div>
+            </div>
+            {bTicket != null && bDia != null && opA && !vsOrc && (
+              <p className="dx-op-pq">
+                {(() => {
+                  // Quanto da variação da venda por dia veio de mais/menos clientes e quanto do ticket
+                  const vDia = op.fat / op.dias, vDiaA = opA.fat / opA.dias;
+                  const pelosClientes = (porDia - bDia) * bTicket, peloTicket = (ticket - bTicket) * porDia;
+                  const f = (x: number) => (x >= 0 ? "+" : "−") + "R$ " + n0(Math.abs(x));
+                  return `Venda por dia: R$ ${n0(vDia)} contra R$ ${n0(vDiaA)} em ${dre.meses[ant!]} (${f(vDia - vDiaA)}). Pelos clientes: ${f(pelosClientes)} por dia; pelo ticket: ${f(peloTicket)} por dia.`;
+                })()}
+              </p>
+            )}
+          </section>
+        );
+      })()}
 
       <section className="dx-dem">
         <div className="dx-dem-cab">

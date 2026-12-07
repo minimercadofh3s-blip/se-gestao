@@ -10,7 +10,8 @@ import { mesDaDre } from "@/lib/criaFluxoDcc";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 import { metasDoMes } from "@/lib/metasDados";
-import type { MetaDre } from "@/lib/dreOrcado";
+import type { MetaDre, OperacaoMes } from "@/lib/dreOrcado";
+import { comparativoDaLoja } from "@/lib/planilhas/comparativo";
 
 const mostra = (v: Valor) => (v.n == null ? v.txt || "–" : v.pct ? pc(v.n) : brl(v.n));
 
@@ -29,14 +30,24 @@ export default async function Dre() {
     await Promise.all(dre.meses.map(mesDaDre).filter((m): m is string => !!m).map(async (m) => {
       const r = await metasDoMes(lojaId, m).catch(() => null);
       const v = r?.metas?.valores;
-      if (v && (v.venda || v.cmv)) metas[m] = { venda: v.venda, cmv: v.cmv };
+      if (v && (v.venda || v.cmv || v.ticket || v.clientes)) metas[m] = { venda: v.venda, cmv: v.cmv, ticket: v.ticket, clientes: v.clientes };
     }));
+  }
+  // Ticket e clientes de cada mês (planilha de Vendas: um registro por dia, o do dia todo)
+  const operacao: Record<string, OperacaoMes> = {};
+  const comp = sessao?.loja ? await comparativoDaLoja(sessao.loja.cnpj).catch(() => null) : null;
+  const porDia = new Map<string, { fat: number; cli: number }>();
+  for (const b of comp?.dados?.base ?? []) if (b.diaTodo || !porDia.has(b.data)) porDia.set(b.data, { fat: b.fat, cli: b.cli });
+  for (const [d, x] of porDia) {
+    if (!(x.cli > 0)) continue;
+    const o = (operacao[d.slice(0, 7)] ??= { fat: 0, cli: 0, dias: 0 });
+    o.fat += x.fat; o.cli += x.cli; o.dias++;
   }
 
   return (
     <div className="grid">
       {quadro}
-      <DreQuadros dre={dre} metas={metas} />
+      <DreQuadros dre={dre} metas={metas} operacao={operacao} />
 
       <details className="card c12 dq-tabela">
         <summary>Ver todos os meses e o acumulado do ano</summary>

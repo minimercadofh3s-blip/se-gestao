@@ -7,7 +7,9 @@
 //   • mês em andamento: tudo proporcional aos dias já lançados ("parcial: 6 de 31 dias").
 import type { Dre, LinhaDre } from "./planilhas/lerDre";
 
-export type MetaDre = { venda?: number; cmv?: number };
+export type MetaDre = { venda?: number; cmv?: number; ticket?: number; clientes?: number };
+/** Operação do mês (planilha de Vendas): faturamento e cupons dos dias com venda. */
+export type OperacaoMes = { fat: number; cli: number; dias: number };
 export type Orcado = { valores: Map<string, number | null>; base: string; temMeta: boolean; fator: number };
 export type Porque = { conta: string; nome: string; real: number; orcado: number; dif: number; texto: string };
 
