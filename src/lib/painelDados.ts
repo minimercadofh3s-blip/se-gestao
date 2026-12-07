@@ -26,6 +26,9 @@ import { carregarNotas, diasDesde, precisaAtencao } from "@/lib/notas";
 import { montarChecklist, situacao } from "@/lib/checklist";
 import { extratoDaLoja } from "@/lib/extrato/dados";
 import { MARCA_CONCILIACAO } from "@/lib/extrato/marcas";
+import { configDaLoja } from "@/lib/criaFluxoDados";
+import { planoDoMes } from "@/lib/criaFluxo";
+import { construcaoDoCaixa } from "@/lib/construcaoCaixa";
 import { cookies } from "next/headers";
 import { COOKIE_QUADROS, lerOcultos } from "@/lib/quadrosPainel";
 import { codificar, type ResumoFoto, type Tom } from "@/lib/resumoFoto";
@@ -82,6 +85,25 @@ export async function dadosDoPainel(loja: Loja) {
     cookies(),
     seguro(boletosDaLoja(loja.id, mes + "-01", hoje), []),
   ]);
+  // ── Construção do caixa (DCC em números): desde a abertura do Cria Fluxo, semana atual × plano ──
+  const construcao = await (async () => {
+    const { cfg } = await seguro(configDaLoja(loja.id), { cfg: null as never, salvo: false, falta: true });
+    if (!cfg?.abertura) return null;
+    const inicio = cfg.abertura.startsWith(mes) ? somarDias(cfg.abertura, 1) : mes + "-01";
+    const semanas = planoDoMes({ mes, inicio, saldoAbertura: (cfg.saldoBanco ?? 0) + (cfg.caixaFisico ?? 0), pctMeta: cfg.pctMeta, prolaboreSemana: cfg.prolaboreSemana, fechamentos: fech, hoje, dias: [] });
+    return construcaoDoCaixa({
+      hoje, abertura: cfg.abertura < mes + "-01" ? somarDias(mes + "-01", -1) : cfg.abertura, pctMeta: cfg.pctMeta, semanas,
+      saldos: ext?.saldos ?? [], fechamentos: fech,
+      pagosEmDinheiro: bolMes.filter((b) => /^(dinheiro|sangria)/i.test(b.forma)).map((b) => ({ data: b.pagarEm, valor: b.valor })),
+    });
+  })();
+  // Boletos que ainda vão sair nesta semana (só para mostrar ao lado: o plano não conhece a agenda).
+  const aPagarSemana = construcao ? Math.round(bolMes.filter((b) => !b.pago && b.pagarEm >= hoje && b.pagarEm <= construcao.fim && !/^(dinheiro|sangria)/i.test(b.forma)).reduce((s, b) => s + b.valor, 0) * 100) / 100 : 0;
+  if (construcao && aPagarSemana) {
+    construcao.aPagarSemana = aPagarSemana;
+    construcao.vaiFechar = Math.round((construcao.vaiFechar - aPagarSemana) * 100) / 100;
+    construcao.faltam = Math.round(Math.max(0, construcao.meta - construcao.construido + aPagarSemana) * 100) / 100;
+  }
   // ── Conta da empresa agora: último saldo do Itaú − boletos pagos depois dele (Pix e cartões não entram: só se sabe no outro dia).
   // Boleto do mesmo dia do saldo entra, a não ser que já apareça no extrato (aí já está dentro do saldo). ──
   const contaAgora = saldo ? await (async () => {
@@ -215,7 +237,7 @@ export async function dadosDoPainel(loja: Loja) {
       nome: loja.nome, hoje, hora: horaAgora(), saudacao: saudacao(), p, itens, conta: LOJA.banco.conta,
       hh, semanas, dados, operacao, conciliar, ocultos, naoPrevistos, whats, foto: codificar(resumo),
       metas: { nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null },
-      contaAgora,
+      contaAgora, construcao,
       saldo: saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null,
     },
     whats, resumo,
