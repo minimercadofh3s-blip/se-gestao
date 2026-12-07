@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { NavModulos } from "@/components/Navegacao";
 import { AssistFH } from "@/components/AssistFH";
+import { MenuUsuario } from "@/components/MenuUsuario";
 import { BotaoAtualizar } from "@/components/BotaoAtualizar";
 import { BuscaAutomatica } from "@/components/BuscaReceita";
 import { lojaAtual, resumoDoDia } from "@/lib/dados";
@@ -30,9 +31,7 @@ export default async function SistemaLayout({ children }: { children: React.Reac
           <div className="hr">
             {loja && <span className="chipx st">{loja.razao_social} · CNPJ {loja.cnpj}</span>}
             <BotaoAtualizar hora={agoraTexto()} />
-            <form action="/auth/sair" method="post">
-              <button className="av" title={"Sair (" + email + ")"} aria-label="Sair do sistema">{iniciais || "SE"}</button>
-            </form>
+            <MenuUsuario iniciais={iniciais} email={email} loja={loja?.nome ?? null} />
           </div>
         </div>
       </header>
