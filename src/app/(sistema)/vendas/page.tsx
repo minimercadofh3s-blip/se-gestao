@@ -29,7 +29,7 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
   const [doMes, mesAnterior, boletos, totais, planilha] = await Promise.all([
     fechamentosDaLoja(lojaId, inicio, fim),
     fechamentosDaLoja(lojaId, anteriores[2] + "-01", somarDias(inicio, -1)),
-    boletosDaLoja(lojaId, inicio, somarDias(fim, 5)),
+    boletosDaLoja(lojaId, somarDias(inicio, -20), somarDias(fim, 5)),
     vendaTotalDosMeses(lojaId, anteriores),
     planilhaDoFluxo(lojaId).catch(() => null),
   ]);
@@ -41,11 +41,12 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
     const semana = domingo ? doMes.filter((f) => f.data >= somarDias(d, -6) && f.data <= d).reduce((s, f) => s + f.compras, 0) : null;
     return {
       data: d, previsao: previsoes[i], f: porDia.get(d) ?? null, comprasSemana: semana,
-      fluxoPagamento: boletos.filter((b) => b.pagarEm === d && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma)).reduce((s, b) => s + b.valor, 0),
+      // Boleto pago entra no dia em que saiu da conta (pelo extrato), com o valor que saiu; o que falta pagar fica no dia marcado.
+      fluxoPagamento: boletos.filter((b) => (b.saiu?.data ?? b.pagarEm) === d && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma)).reduce((s, b) => s + (b.saiu?.valor ?? b.valor), 0),
     };
   });
 
-  const boletosVencemNoMes = boletos.filter((b) => b.vencimento >= inicio && b.vencimento <= fim).reduce((s, b) => s + b.valor, 0);
+  const boletosVencemNoMes = boletos.filter((b) => b.pagarEm >= inicio).filter((b) => b.vencimento >= inicio && b.vencimento <= fim).reduce((s, b) => s + b.valor, 0);
   const diasRestantes = mes === atual ? dias.filter((d) => d >= hoje).length : null;
   const r = resumoCmv(mediaMeses(totais), doMes, boletosVencemNoMes, diasRestantes);
   const vendidos = doMes.filter((f) => f.vendaSistema > 0);

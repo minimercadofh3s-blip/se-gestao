@@ -56,6 +56,8 @@ export type Boleto = {
   baixaExtrato?: string;
   /** Juros e multa por atraso, quando o extrato mostra o boleto pago com valor maior. */
   juros?: number;
+  /** Dia e valor em que o boleto saiu de fato da conta (pelo extrato; ou o dia de pagamento anotado). */
+  saiu?: { data: string; valor: number };
   /** Dia em que o boleto foi achado no DDA do banco (Boletos › conferir DDA). Vazio = ainda não achado. */
   dda?: string;
   /** Código de barras (44 números), para copiar a linha digitável e pagar pelo app do banco. */
@@ -73,7 +75,7 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
     .lte("vencimento", ate)
     .order("vencimento")
     .order("valor", { ascending: false });
-  const COLUNAS = "id, vencimento, fornecedor, documento, valor, forma, pago, observacao";
+  const COLUNAS = "id, vencimento, fornecedor, documento, valor, forma, pago, pago_em, observacao";
   let { data, error } = await consulta(COLUNAS + ", pagar_em, categoria, conta, competencia, dda_em, codigo_barras");
   // Antes da etapa 19 não há codigo_barras; antes da 18, nem dda_em: lê sem elas.
   if (error && /codigo_barras/.test(error.message)) ({ data, error } = await consulta(COLUNAS + ", pagar_em, categoria, conta, competencia, dda_em"));
@@ -84,7 +86,7 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
   if (error) throw new Error("Não foi possível ler os boletos: " + error.message);
   const hoje = hojeISO();
   type Linha = {
-    id: string; vencimento: string; fornecedor: string; documento: string | null; valor: number; forma: string; pago: boolean; observacao: string | null;
+    id: string; vencimento: string; fornecedor: string; documento: string | null; valor: number; forma: string; pago: boolean; pago_em?: string | null; observacao: string | null;
     pagar_em?: string | null; categoria?: string | null; conta?: string | null; competencia?: string | null; dda_em?: string | null; codigo_barras?: string | null;
   };
   const linhas = (data ?? []) as unknown as Linha[];
@@ -95,14 +97,17 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
     for (const a of (an ?? []) as { boleto_id: string }[]) anexos.set(a.boleto_id, (anexos.get(a.boleto_id) ?? 0) + 1);
   }
   // Baixa automática pelo "BOLETO PAGO" do extrato: mesmo valor, ou pago com atraso com juros e multa (ver jurosAtraso.ts).
-  const baixa = new Map<string, Casamento>();
+  // Os já pagos também são procurados no extrato (com o que sobrar), só para saber o dia em que saíram da conta.
+  const baixa = new Map<string, Casamento>(), saida = new Map<string, Casamento>();
   const emAberto = linhas.filter((b) => !b.pago);
-  if (emAberto.length) {
+  if (linhas.length) {
     const { data: ext } = await supabase.from("extrato_lancamentos").select("chave, data, valor, descricao").eq("loja_id", lojaId)
       .lt("valor", 0).ilike("descricao", "%BOLETO%").gte("data", somarDias(de, -47)).lte("data", somarDias(ate, 60));
     const lanc = ((ext ?? []) as { chave: string; data: string; valor: number; descricao: string }[]).map((l) => ({ chave: l.chave, data: l.data, valor: -Number(l.valor), nome: nomeDo(l.descricao) }));
-    const base = emAberto.map((b) => ({ id: b.id, fornecedor: b.fornecedor, valor: Number(b.valor), vencimento: b.vencimento, pagarEm: b.pagar_em ?? proximoDiaUtil(b.vencimento) }));
-    for (const [id, c] of casarComExtrato(base, lanc)) baixa.set(id, c);
+    const base = (l: Linha[]) => l.map((b) => ({ id: b.id, fornecedor: b.fornecedor, valor: Number(b.valor), vencimento: b.vencimento, pagarEm: b.pagar_em ?? proximoDiaUtil(b.vencimento) }));
+    const usados = new Set<string>();
+    for (const [id, c] of casarComExtrato(base(emAberto), lanc, usados)) baixa.set(id, c);
+    for (const [id, c] of casarComExtrato(base(linhas.filter((b) => b.pago)), lanc, usados)) saida.set(id, c);
   }
   return linhas
     .map((b) => {
@@ -115,7 +120,8 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
       return {
         id: b.id, vencimento: b.vencimento, pagarEm, fornecedor: b.fornecedor, documento: b.documento ?? "",
         valor: Number(b.valor), forma: b.forma, pago, observacao: [b.observacao ?? "", notaBaixa].filter(Boolean).join(" · "), status,
-        baixaExtrato: pagoExtrato, juros: cas?.juros || undefined, naoPrevisto: ehNaoPrevisto(b.observacao),
+        baixaExtrato: pagoExtrato, juros: cas?.juros || undefined,
+        saiu: (() => { const c = cas ?? saida.get(b.id); return c ? { data: c.data, valor: c.pago } : b.pago && b.pago_em ? { data: b.pago_em, valor: Number(b.valor) } : undefined; })(), naoPrevisto: ehNaoPrevisto(b.observacao),
         categoria: b.categoria || "Mercadoria", conta: b.conta ?? "", competencia: b.competencia ? b.competencia.slice(0, 7) : "", anexos: anexos.get(b.id) ?? 0,
         dda: b.dda_em ?? undefined, codigoBarras: b.codigo_barras ?? undefined,
       };
