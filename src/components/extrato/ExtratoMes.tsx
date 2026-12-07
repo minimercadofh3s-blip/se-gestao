@@ -36,7 +36,8 @@ const MOTIVO: Record<string, string> = {
 };
 const ORIGEM: Record<string, string> = { manual: "corrigido", regra: "respondido", planilha: "da planilha", auto: "automático", pergunta: "a responder" };
 
-export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; podeResponder: boolean; semana?: boolean }) {
+/** `semPerguntas`: na semana, as perguntas já estão no relatório (checklist) acima. */
+export function ExtratoMes({ r, podeResponder, semana, semPerguntas }: { r: ResumoExtrato; podeResponder: boolean; semana?: boolean; semPerguntas?: boolean }) {
   const mes = semana ? "na semana" : "em " + nomeMes(r.mes + "-01");
   const comSaldo = r.semanas.filter((s) => s.diferenca != null);
   const bateram = comSaldo.filter((s) => Math.abs(s.diferenca!) < 0.01);
@@ -114,10 +115,10 @@ export function ExtratoMes({ r, podeResponder, semana }: { r: ResumoExtrato; pod
         </div>
       </div>
 
-      <div className="card c12">
+      {!semPerguntas && <div className="card c12">
         <div className="ch"><h2>O que é cada um?</h2><span className="sub2">O site reconheceu sozinho o resto · a resposta vale para os próximos extratos</span></div>
         <div className="ex-corpo"><Perguntas perguntas={perguntas} podeResponder={podeResponder} /></div>
-      </div>
+      </div>}
 
       <div className="card c12">
         <div className="ch"><h2>Fechamento por semana</h2><span className="sub2">Saldo inicial + entradas − saídas tem que dar o saldo final do extrato</span></div>

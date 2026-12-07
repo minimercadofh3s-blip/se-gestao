@@ -10,7 +10,10 @@ import { resumoDoMes, semanasDoMes } from "@/lib/extrato/resumo";
 import { ddmmaaaa, diaUtilAnterior, hojeISO, somarDias } from "@/lib/datas";
 import { Kpi, Pill } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
-import { lojaAtual } from "@/lib/dados";
+import { boletosDaLoja, fechamentosDaLoja, lojaAtual } from "@/lib/dados";
+import { supabaseServidor } from "@/lib/supabase/servidor";
+import { relatorioDaSemana, type Resposta } from "@/lib/extrato/relatorioSemana";
+import { RelatorioSemana } from "@/components/extrato/RelatorioSemana";
 import { nomeMes, quandoFoi } from "@/lib/datas";
 import { conciliacoesDaLoja } from "@/lib/planilhas/conciliacao";
 
@@ -31,7 +34,10 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
   // Semanas do mês com extrato: o mês mais recente abre na última semana (a que acabou de ser anexada).
   const doMes = resumos.find((x) => x.mes === mesVer);
   const semanas = doMes ? semanasDoMes(doMes.mes, doMes.ate) : [];
-  const semVer = semPedida === "mes" ? null : semanas.find((x) => x.ini === semPedida)?.ini ?? (!semPedida && mesVer === resumos.at(-1)?.mes && semanas.length > 1 ? semanas.at(-1)!.ini : null);
+  // Semana que ainda não terminou (ex.: segunda com o extrato de hoje): abre na anterior, a que acabou de fechar.
+  const fechou = (x: { fim: string }) => new Date(x.fim + "T12:00:00Z").getUTCDay() === 0 || somarDias(x.fim, 1).slice(0, 7) !== x.fim.slice(0, 7);
+  const padrao = semanas.length > 1 ? (fechou(semanas.at(-1)!) ? semanas.at(-1)! : semanas.at(-2)!) : null;
+  const semVer = semPedida === "mes" ? null : semanas.find((x) => x.ini === semPedida)?.ini ?? (!semPedida && mesVer === resumos.at(-1)?.mes && padrao ? padrao.ini : null);
   const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
   const topo = (
     <div className="card c12">
@@ -55,6 +61,31 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
     </div>
   );
   const doExtrato = doMes && semVer ? resumoDoMes(ext.lancamentos, ext.saldos, doMes.mes, semVer) : doMes;
+  if (doExtrato && semVer) {
+    // Relatório da semana: cruza extrato, boletos e fechamento de caixa
+    const ini = doExtrato.de, fim = doExtrato.ate;
+    const supabase = await supabaseServidor();
+    const [bols, caixa, chk] = await Promise.all([
+      boletosDaLoja(sessao.loja.id, somarDias(ini, -40), somarDias(fim, 3)),
+      fechamentosDaLoja(sessao.loja.id, somarDias(ini, -4), fim),
+      supabase.from("conciliacao_checks").select("chave, resposta, comentario, por, em").eq("loja_id", sessao.loja.id).eq("semana", ini),
+    ]);
+    const itens = relatorioDaSemana({
+      ini, fim, hoje, lancamentos: doExtrato.lancamentos,
+      saldoInicial: doExtrato.semanas[0]?.saldoInicial ?? null, saldoFinal: doExtrato.semanas.at(-1)?.saldoFinal ?? null,
+      boletos: bols, caixa,
+    });
+    const respostas = Object.fromEntries(((chk.data ?? []) as ({ chave: string } & Resposta)[]).map((x) => [x.chave, x]));
+    const falta = chk.error && /conciliacao_checks|does not exist|schema cache/i.test(chk.error.message)
+      ? "Para guardar as respostas falta a etapa 20 do banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0020_conciliacao_checklist.sql e clique em Run." : undefined;
+    const rotulo = `${dm(ini)} a ${dm(fim)}`;
+    return (
+      <div className="grid">{topo}
+        <RelatorioSemana itens={itens} respostas={respostas} semana={ini} rotulo={rotulo} podeResponder={podeResponder} falta={falta} />
+        <ExtratoMes r={doExtrato} podeResponder={podeResponder} semana semPerguntas />
+      </div>
+    );
+  }
   if (doExtrato) return <div className="grid">{topo}<ExtratoMes r={doExtrato} podeResponder={podeResponder} semana={!!semVer} /></div>;
   const ult = c?.lista.find((x) => x.mes === mesVer);
   if (!ult) {

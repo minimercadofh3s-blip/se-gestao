@@ -1,0 +1,188 @@
+// Banco › Conciliação › relatório da semana em forma de checklist.
+// Cruza o extrato (já classificado), os boletos e o fechamento de caixa (vendas por forma de pagamento)
+// e devolve uma lista curta de itens: o que confere sozinho já vem marcado; o resto pede ✓ ou ✗ do gestor.
+// Função pura: recebe tudo pronto e não lê nada.
+import { proximoDiaUtil, somarDias } from "../datas";
+import type { LancClass } from "./resumo";
+
+export type Nivel = "ok" | "atencao" | "problema" | "info";
+/** O que o botão ✓ faz além de guardar a resposta. */
+export type AcaoCheck = { tipo: "marcarPagos"; ids: string[] } | { tipo: "responderNome"; descricao: string; grupo: string };
+export type ItemRelatorio = {
+  chave: string;
+  nivel: Nivel;
+  titulo: string;
+  detalhe?: string;
+  /** Item que pede resposta (✓ / ✗). Os outros só informam. */
+  pergunta?: { sim: string; nao: string; acaoSim?: AcaoCheck;
+    /** Respostas rápidas no lugar do ✓: cada botão responde o que é o nome (e o site lembra nas próximas semanas). */
+    escolhas?: { rotulo: string; descricao: string; grupo: string }[] };
+};
+export type Resposta = { resposta: "ok" | "nao"; comentario: string | null; por: string | null; em: string };
+
+export type BoletoRel = { id: string; fornecedor: string; documento: string; valor: number; pagarEm: string; vencimento: string; forma: string; pago: boolean; baixaExtrato?: string; juros?: number };
+export type DiaCaixa = { data: string; dinheiro: number; debito: number; credito: number; alimentacao: number; convenio: number; pix: number; vendaSistema: number; sangria: number };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+const somaV = (l: { valor: number }[]) => r2(l.reduce((s, x) => s + x.valor, 0));
+const CPF = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/;
+
+export function relatorioDaSemana(p: {
+  ini: string; fim: string; hoje: string;
+  lancamentos: LancClass[]; // só os da semana
+  saldoInicial: number | null; saldoFinal: number | null;
+  boletos: BoletoRel[]; // de ~40 dias antes até o fim da semana
+  caixa: DiaCaixa[]; // de 4 dias antes até o fim da semana
+}): ItemRelatorio[] {
+  const { ini, fim, hoje, lancamentos: L, caixa } = p;
+  const itens: ItemRelatorio[] = [];
+  const ent = L.filter((l) => l.valor > 0), sai = L.filter((l) => l.valor < 0);
+  const doGrupo = (g: string) => L.filter((l) => l.grupo === g);
+  const naSemana = (d: string) => d >= ini && d <= fim;
+
+  // 1. Saldo da semana
+  if (p.saldoInicial != null && p.saldoFinal != null) {
+    const dif = r2(p.saldoInicial + somaV(ent) + somaV(sai) - p.saldoFinal);
+    itens.push(Math.abs(dif) < 0.01
+      ? { chave: "saldo", nivel: "ok", titulo: `Saldo bateu: começou com ${brl(p.saldoInicial)} e terminou com ${brl(p.saldoFinal)}`, detalhe: `Entrou ${brl(somaV(ent))}, saiu ${brl(-somaV(sai))}.` }
+      : { chave: "saldo", nivel: "problema", titulo: `Saldo não bateu: diferença de ${brl(dif)}`, detalhe: `Começou com ${brl(p.saldoInicial)}, entrou ${brl(somaV(ent))}, saiu ${brl(-somaV(sai))}, mas o banco diz ${brl(p.saldoFinal)}. Falta algum lançamento no extrato anexado.`,
+          pergunta: { sim: "Ciente", nao: "Vou conferir" } });
+  }
+
+  // 2. Débito: cai no dia útil seguinte à venda
+  const cx = new Map(caixa.map((c) => [c.data, c]));
+  const debEsperado = r2(caixa.filter((c) => naSemana(proximoDiaUtil(somarDias(c.data, 1)))).reduce((s, c) => s + c.debito, 0));
+  const debReal = somaV(doGrupo("Cartão débito (Cielo)").filter((l) => !/PIX RECEBIDO/i.test(l.descricao)));
+  if (debEsperado > 0) {
+    const falta = r2(debEsperado - debReal), pct = falta / debEsperado;
+    itens.push(pct <= 0.03 && pct >= -0.03
+      ? { chave: "debito", nivel: "ok", titulo: `Débito confere: era para entrar ${brl(debEsperado)}, entrou ${brl(debReal)}`, detalhe: falta > 0 ? `Diferença de ${brl(falta)} (${(pct * 100).toFixed(1).replace(".", ",")}%): é a taxa da maquininha.` : undefined }
+      : { chave: "debito", nivel: "atencao", titulo: `Débito: era para entrar ${brl(debEsperado)}, entrou ${brl(debReal)} (${falta > 0 ? "faltou" : "sobrou"} ${brl(Math.abs(falta))})`,
+          detalhe: "Venda no débito cai no dia útil seguinte. Confira se a venda no débito do fechamento de caixa está certa ou se a Cielo segurou algum valor.", pergunta: { sim: "Confere", nao: "Não confere" } });
+  }
+
+  // 3. Pix das vendas: cai na hora
+  const pixCaixa = r2(caixa.filter((c) => naSemana(c.data)).reduce((s, c) => s + c.pix, 0));
+  const pixBanco = somaV(doGrupo("Pix das vendas"));
+  if (pixCaixa > 0 || pixBanco > 0) {
+    const dif = r2(pixBanco - pixCaixa);
+    itens.push(Math.abs(dif) <= Math.max(20, pixCaixa * 0.02)
+      ? { chave: "pix", nivel: "ok", titulo: `Pix das vendas confere: ${brl(pixCaixa)} no caixa, ${brl(pixBanco)} no banco` }
+      : { chave: "pix", nivel: "atencao", titulo: `Pix das vendas: ${brl(pixCaixa)} no fechamento de caixa e ${brl(pixBanco)} no banco (${dif > 0 ? "sobrou" : "faltou"} ${brl(Math.abs(dif))})`,
+          detalhe: "Pix cai na hora. Diferença assim costuma ser Pix lançado na forma errada no fechamento (ex.: como débito).", pergunta: { sim: "Confere", nao: "Não confere" } });
+  }
+
+  // 4. Antecipação de cartão (a Cielo manda por Pix): é crédito das próximas semanas
+  for (const l of ent.filter((x) => /PIX RECEBIDO CIELO|ANTECIP/i.test(x.descricao))) {
+    itens.push({ chave: "antecip|" + l.chave, nivel: "atencao", titulo: `Antecipação de cartão: ${brl(l.valor)} em ${dm(l.data)}`,
+      detalhe: "Não é venda da semana: é o crédito das próximas semanas recebido antes, com desconto. Nas próximas semanas vai cair menos cartão de crédito.",
+      pergunta: { sim: "Fui eu que pedi", nao: "Não pedi" } });
+  }
+
+  // 5. Dinheiro das vendas: não passa pelo banco
+  const dias = caixa.filter((c) => naSemana(c.data));
+  const din = r2(dias.reduce((s, c) => s + c.dinheiro, 0)), sangria = r2(dias.reduce((s, c) => s + c.sangria, 0));
+  const deposito = somaV(doGrupo("Depósito de dinheiro"));
+  if (din > 0) {
+    const resta = r2(din - sangria - deposito);
+    itens.push({ chave: "dinheiro", nivel: resta > 500 ? "atencao" : "info",
+      titulo: `Dinheiro das vendas: ${brl(din)}`,
+      detalhe: `Sangria registrada ${brl(sangria)}${deposito ? `, depositado no banco ${brl(deposito)}` : ", nada depositado no banco"}. Ficam ${brl(resta)} sem destino anotado (cofre, troco, pagamento em dinheiro).`,
+      pergunta: { sim: "Está no cofre / sei onde está", nao: "Não sei onde está" } });
+  }
+
+  // 6. Diferença de caixa da semana
+  if (dias.length) {
+    const dif = r2(dias.reduce((s, c) => s + c.dinheiro + c.debito + c.credito + c.alimentacao + c.convenio + c.pix - c.vendaSistema + c.sangria, 0));
+    const pior = dias.map((c) => ({ d: c.data, v: r2(c.dinheiro + c.debito + c.credito + c.alimentacao + c.convenio + c.pix - c.vendaSistema + c.sangria) })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
+    itens.push({ chave: "caixa", nivel: Math.abs(dif) > 100 ? "atencao" : "ok", titulo: `Diferença de caixa da semana: ${dif >= 0 ? "sobra" : "falta"} de ${brl(Math.abs(dif))}`,
+      detalhe: pior && Math.abs(pior.v) > 50 ? `Maior diferença em ${dm(pior.d)}: ${brl(pior.v)}.` : undefined });
+  }
+
+  // 7. Boletos que venceram na semana e não saíram do banco
+  const abertos = p.boletos.filter((b) => b.forma === "Boleto" && !b.pago && !b.baixaExtrato && naSemana(b.pagarEm) && b.pagarEm < hoje);
+  for (const b of abertos) {
+    itens.push({ chave: "aberto|" + b.id, nivel: "problema", titulo: `${b.fornecedor}${b.documento ? " NF " + b.documento : ""}: ${brl(b.valor)} venceu ${dm(b.vencimento)} e não saiu do banco`,
+      detalhe: "Se não foi pago, está em atraso (juros e multa correndo). Se foi pago de outro jeito, marque como pago.",
+      pergunta: { sim: "Já foi pago (marcar pago)", nao: "Está em aberto", acaoSim: { tipo: "marcarPagos", ids: [b.id] } } });
+  }
+
+  // 8. Pagos no banco e ainda em aberto na planilha
+  const semBaixa = p.boletos.filter((b) => b.baixaExtrato && naSemana(b.baixaExtrato));
+  if (semBaixa.length) {
+    itens.push({ chave: "baixa", nivel: "atencao", titulo: `${semBaixa.length} ${semBaixa.length > 1 ? "boletos pagos" : "boleto pago"} no banco e ainda em aberto na planilha (${brl(somaV(semBaixa))})`,
+      detalhe: semBaixa.map((b) => `${b.fornecedor} ${brl(b.valor)}`).join(" · "),
+      pergunta: { sim: "Marcar como pagos", nao: "Deixar assim", acaoSim: { tipo: "marcarPagos", ids: semBaixa.map((b) => b.id) } } });
+  }
+
+  // 9. Juros por atraso
+  const comJuros = p.boletos.filter((b) => b.juros && b.baixaExtrato && naSemana(b.baixaExtrato));
+  if (comJuros.length) {
+    itens.push({ chave: "juros", nivel: "atencao", titulo: `Juros por atraso: ${brl(comJuros.reduce((s, b) => s + (b.juros ?? 0), 0))}`,
+      detalhe: comJuros.map((b) => `${b.fornecedor} venceu ${dm(b.vencimento)}, pago ${dm(b.baixaExtrato!)} (+${brl(b.juros!)})`).join(" · "),
+      pergunta: { sim: "Ciente", nao: "Não concordo" } });
+  }
+
+  // 10. Boleto pago no banco que não está lançado em Boletos
+  const usados = new Set<string>();
+  const perto = (x: BoletoRel, l: LancClass) => x.pagarEm >= somarDias(l.data, -10) && x.pagarEm <= somarDias(l.data, 2);
+  const pagos = doGrupo("Boleto de fornecedor");
+  const sobra: LancClass[] = [];
+  for (const l of pagos) { // primeiro o valor exato
+    const b = p.boletos.find((x) => !usados.has(x.id) && Math.abs(x.valor + l.valor) < 0.011 && perto(x, l));
+    if (b) usados.add(b.id); else sobra.push(l);
+  }
+  const semBoleto = sobra.filter((l) => { // depois o pago com juros (até 15% a mais)
+    const b = p.boletos.find((x) => !usados.has(x.id) && -l.valor > x.valor && -l.valor <= x.valor * 1.15 + 0.01 && perto(x, l));
+    if (b) usados.add(b.id);
+    return !b;
+  });
+  if (semBoleto.length) {
+    itens.push({ chave: "semboleto", nivel: "atencao",
+      titulo: `${semBoleto.length} ${semBoleto.length > 1 ? "boletos pagos" : "boleto pago"} que não ${semBoleto.length > 1 ? "estão" : "está"} em Boletos (${brl(-somaV(semBoleto))})`,
+      detalhe: semBoleto.map((l) => `${l.nome || l.descricao} ${brl(-l.valor)} (${dm(l.data)})`).join(" · ") + ". Faltou lançar a nota ou é conta da loja que não passa pela planilha de Compras?",
+      pergunta: { sim: "Está certo", nao: "Faltou lançar" } });
+  }
+
+  // 11. Saídas sem explicação: sugestão pronta para responder com um toque
+  const porNome = new Map<string, LancClass[]>();
+  for (const l of sai.filter((x) => x.origem === "pergunta")) porNome.set(l.nome || l.descricao, [...(porNome.get(l.nome || l.descricao) ?? []), l]);
+  for (const [nome, ls] of porNome) {
+    const total = -somaV(ls);
+    const pessoa = ls.every((l) => CPF.test(l.descricao));
+    const diaCeasa = ls.every((l) => !/^BOLETO PAGO/i.test(l.descricao) && [2, 6].includes(new Date(l.data + "T12:00:00Z").getUTCDay()));
+    // Respostas rápidas, a mais provável primeiro: Pix para pessoa → retirada; dia de Ceasa e valor de feira → Ceasa
+    const desc = ls[0].descricao;
+    const op = (rotulo: string, grupo: string) => ({ rotulo, descricao: desc, grupo });
+    const ceasa = op("Ceasa", "Compra do Ceasa"), retirada = op("Retirada / pessoal", "Pró-labore e gastos pessoais"),
+      compra = op("Compra de mercadoria", "Compra de mercadoria"), despesa = op("Despesa da loja", "Despesa da loja"), folha = op("Funcionário", "Folha e encargos");
+    const escolhas = pessoa
+      ? (diaCeasa && total <= 1500 ? [ceasa, retirada, folha, compra] : [retirada, folha, ceasa, compra])
+      : diaCeasa && total <= 1500 ? [ceasa, compra, despesa, retirada] : [compra, despesa, retirada, ceasa];
+    itens.push({ chave: "nome|" + nome, nivel: "atencao",
+      titulo: `Saiu ${brl(total)} para ${nome} (${[...new Set(ls.map((l) => dm(l.data)))].join(", ")})`,
+      detalhe: "O que é? Toque na resposta: o site lembra nas próximas semanas.",
+      pergunta: { sim: "", nao: "Não sei o que é", escolhas } });
+  }
+  // Entradas que não são venda
+  for (const l of ent.filter((x) => x.origem === "pergunta")) {
+    const op = (rotulo: string, grupo: string) => ({ rotulo, descricao: l.descricao, grupo });
+    itens.push({ chave: "entrada|" + l.chave, nivel: "atencao", titulo: `Entrou ${brl(l.valor)} de ${l.nome || l.descricao} (${dm(l.data)})`,
+      detalhe: "Não é venda. O que é?",
+      pergunta: { sim: "", nao: "Não sei o que é", escolhas: [op("Empréstimo (vai voltar)", "Empréstimo recebido"), op("Dinheiro meu na loja", "Aporte ou transferência"), op("Devolução de fornecedor", "Devolução"), op("Outra entrada", "Outra entrada")] } });
+  }
+
+  // 12. Retiradas e gastos pessoais da semana
+  const pessoal = doGrupo("Pró-labore e gastos pessoais");
+  if (pessoal.length) itens.push({ chave: "pessoal", nivel: "info", titulo: `Retiradas e gastos pessoais: ${brl(-somaV(pessoal))}`, detalhe: "Não entram nos números da loja." });
+
+  // Ainda não fechou o caixa de algum dia da semana: avisa (débito e Pix ficam incompletos)
+  const semCaixa: string[] = [];
+  for (let d = ini; d <= fim && d < hoje; d = somarDias(d, 1)) if (!cx.has(d)) semCaixa.push(dm(d));
+  if (semCaixa.length) itens.push({ chave: "semcaixa", nivel: "info", titulo: `Sem fechamento de caixa em ${semCaixa.join(", ")}`, detalhe: "A conta do débito, do Pix e do dinheiro fica incompleta até o fechamento desses dias entrar." });
+
+  const ordem: Record<Nivel, number> = { problema: 0, atencao: 1, info: 2, ok: 3 };
+  return itens.sort((a, b) => ordem[a.nivel] - ordem[b.nivel]);
+}

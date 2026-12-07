@@ -1041,3 +1041,17 @@ tr.bol-sel td{background:var(--brandSoft)}
 .esq.alto{min-height:320px}
 @keyframes brilho{from{background-position:200% 0}to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.abrindo,.esq{animation-duration:2.5s}}
+/* Banco › Conciliação › relatório da semana (checklist) */
+.rs-prog{height:6px;border-radius:99px;background:var(--soft);overflow:hidden;margin:0 0 10px}.rs-prog span{display:block;height:100%;background:var(--ok)}
+.rs-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rs-it{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.rs-it.rs-problema:not(.feito){border-color:var(--bad);background:var(--badSoft)}.rs-it.rs-atencao:not(.feito){border-color:var(--warn);background:var(--warnSoft)}
+.rs-it.feito{opacity:.85}.rs-it.nao{border-color:var(--bad)}
+.rs-ic{flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--soft);color:var(--mute)}
+.rs-ok .rs-ic,.rs-it.feito:not(.nao) .rs-ic{background:var(--okSoft);color:var(--ok)}.rs-problema:not(.feito) .rs-ic,.rs-it.nao .rs-ic{background:var(--bad);color:#fff}.rs-atencao:not(.feito) .rs-ic{background:var(--warn);color:#fff}
+.rs-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.rs-tx b{font-size:14px;line-height:1.35}.rs-tx small{font-size:12.5px;color:var(--mute);line-height:1.4}
+.rs-resp{color:var(--ink)!important;font-weight:600}.rs-msg{color:var(--ok)!important}
+.rs-bt{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}.rs-bt .btn,.rs-bt .btn-sec{min-height:38px;padding:7px 12px;font-size:13px}
+.rs-link{background:none;border:0;padding:0 0 0 8px;color:var(--brand,#ea580c);font-size:12.5px;cursor:pointer;text-decoration:underline}
+.rs-com{flex:1 1 100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px;min-height:38px}
+.rs-mais{margin-top:10px;padding:0}

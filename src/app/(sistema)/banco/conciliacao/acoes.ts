@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { lojaAtual } from "@/lib/dados";
 import { ENTRADAS, GRUPOS_COMPRA, SAIDAS, casa, nomeDaRegra, nomeDo } from "@/lib/extrato/classificar";
 import { lancarComprasDoBanco, lancarComprasDoNome } from "@/lib/extrato/lancarCompras";
+import { marcarPagoVarios } from "@/app/(sistema)/boletos/acoes";
+import type { AcaoCheck } from "@/lib/extrato/relatorioSemana";
 import { lerOfx } from "@/lib/extrato/ofx";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { extratoOpenFinance, openFinanceLigado, soOsNovos } from "@/lib/extrato/openFinance";
@@ -146,4 +148,33 @@ export async function corrigirLancamento(chave: string, grupo: string | null): P
   const msg = grupo && l && GRUPOS_COMPRA.includes(grupo) ? textoCompras(await lancarComprasDoBanco(sessao.loja.id, [{ ...l, valor: Number(l.valor) }], grupo)) : undefined;
   revalidatePath("/", "layout");
   return { ok: true, msg };
+}
+
+const FALTA_CHECK = "Falta a etapa 20 do banco de dados: no Supabase, abra SQL Editor, cole o arquivo supabase/migrations/0020_conciliacao_checklist.sql e clique em Run.";
+
+/** Resposta a um item do relatório da semana (✓ confere / ✗ não confere), com comentário opcional.
+ * Quando o ✓ tem uma ação (marcar boletos como pagos, responder o que é um nome), ela é feita junto. */
+export async function responderCheck(semana: string, chave: string, resposta: "ok" | "nao" | null, comentario: string, acao?: AcaoCheck): Promise<ResultadoExtrato> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  if (!GESTOR.includes(sessao.loja.papel)) return { ok: false, erro: "Só o dono ou o gerente respondem." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(semana) || !chave || chave.length > 300) return { ok: false, erro: "Item inválido." };
+  const supabase = await supabaseServidor();
+  const avisos: string[] = [];
+  if (resposta === "ok" && acao?.tipo === "marcarPagos") {
+    const r = await marcarPagoVarios(acao.ids, true);
+    if (!r.ok) return { ok: false, erro: r.erro };
+    if (r.aviso) avisos.push(r.aviso);
+  }
+  if (resposta === "ok" && acao?.tipo === "responderNome") {
+    const r = await responderNome(acao.descricao, acao.grupo);
+    if (!r.ok) return { ok: false, erro: r.erro };
+    if (r.msg) avisos.push(r.msg);
+  }
+  const { error } = resposta === null
+    ? await supabase.from("conciliacao_checks").delete().eq("loja_id", sessao.loja.id).eq("semana", semana).eq("chave", chave)
+    : await supabase.from("conciliacao_checks").upsert({ loja_id: sessao.loja.id, semana, chave, resposta, comentario: comentario.trim().slice(0, 500) || null, por: sessao.email, em: new Date().toISOString() }, { onConflict: "loja_id,semana,chave" });
+  if (error) return { ok: false, erro: /conciliacao_checks|does not exist|schema cache/i.test(error.message) ? FALTA_CHECK : "Não foi possível salvar: " + error.message };
+  revalidatePath("/banco/conciliacao");
+  return { ok: true, msg: avisos.join(" · ") || undefined };
 }
