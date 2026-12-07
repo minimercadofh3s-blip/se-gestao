@@ -1,9 +1,9 @@
 // DRE mensal (regime de competência), lida da planilha "DRE Santo André".
 import { Fragment } from "react";
-import { Kpi, Pill } from "@/components/ui";
+import { DreQuadros } from "@/components/DreQuadros";
 import { brl, pc, pct } from "@/lib/formato";
 import { carregarDre } from "@/lib/planilhas/drePagina";
-import type { LinhaDre, Valor } from "@/lib/planilhas/lerDre";
+import type { Valor } from "@/lib/planilhas/lerDre";
 import { JurosAtraso } from "@/components/JurosAtraso";
 import { atrasosDaLoja } from "@/lib/jurosAtraso";
 import { mesDaDre } from "@/lib/criaFluxoDcc";
@@ -11,7 +11,6 @@ import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 
 const mostra = (v: Valor) => (v.n == null ? v.txt || "–" : v.pct ? pc(v.n) : brl(v.n));
-const acha = (ls: LinhaDre[], comeco: string) => ls.find((l) => l.conta.toUpperCase().startsWith(comeco));
 
 export default async function Dre() {
   const { dados, quadro } = await carregarDre();
@@ -21,25 +20,14 @@ export default async function Dre() {
   const sessao = await lojaAtual();
   const primeiro = dre.meses.map(mesDaDre).filter(Boolean).sort()[0] ?? hojeISO().slice(0, 7);
   const atrasos = sessao?.loja ? await atrasosDaLoja(sessao.loja.id, primeiro + "-01", hojeISO()).catch(() => null) : null;
-  const fechados = dre.situacao.map((s, i) => (/fechado/i.test(s) ? i : -1)).filter((i) => i >= 0);
-  const i = fechados[fechados.length - 1] ?? dre.meses.length - 1;
-  const ant = fechados[fechados.length - 2];
-  const mes = dre.meses[i] ?? "";
-  const lucro = acha(dre.linhas, "13."), bruto = acha(dre.linhas, "5."), ebitda = acha(dre.linhas, "7."), cmv = acha(dre.linhas, "4."), liquida = acha(dre.linhas, "3.");
-  const v = (l: LinhaDre | undefined, k: number | undefined) => (l && k != null ? l.valores[k]?.n ?? null : null);
-  const varLucro = v(lucro, i) != null && v(lucro, ant) ? v(lucro, i)! / v(lucro, ant)! - 1 : null;
 
   return (
     <div className="grid">
       {quadro}
-      <Kpi icone="chart" rotulo={`Lucro líquido (${mes})`} valor={v(lucro, i) == null ? "—" : brl(v(lucro, i)!)} detalhe={lucro?.av[i]?.n != null ? <Pill tipo={v(lucro, i)! >= 0 ? "p-ok" : "p-bad"}>{pc(lucro.av[i].n!)} da receita</Pill> : ""} cor={(v(lucro, i) ?? 0) >= 0 ? "g" : "r"} />
-      <Kpi icone="pct" rotulo={`Margem bruta (${mes})`} valor={bruto?.av[i]?.n != null ? pc(bruto.av[i].n!) : "—"} detalhe={cmv?.av[i]?.n != null ? "CMV " + pc(Math.abs(cmv.av[i].n!)) + " da receita" : ""} />
-      <Kpi icone="wallet" rotulo={`EBITDA (${mes})`} valor={v(ebitda, i) == null ? "—" : brl(v(ebitda, i)!)} detalhe={ebitda?.av[i]?.n != null ? pc(ebitda.av[i].n!) + (ant != null && ebitda.av[ant]?.n != null ? ` · ${dre.meses[ant]} ${pc(ebitda.av[ant].n!)}` : "") : ""} />
-      <Kpi icone="alert" rotulo={ant != null ? `Lucro ${mes} × ${dre.meses[ant]}` : "Receita líquida"} valor={varLucro != null ? pct(varLucro) : v(liquida, i) != null ? brl(v(liquida, i)!) : "—"}
-        detalhe={ant != null && v(lucro, ant) != null ? `${dre.meses[ant]}: ${brl(v(lucro, ant)!)}` : ""} cor={varLucro != null && varLucro < 0 ? "y" : "g"} />
+      <DreQuadros dre={dre} />
 
-      <div className="card c12">
-        <div className="ch"><h2>DRE</h2><span className="sub2">Regime de competência · {dre.meses.map((m, k) => `${m}: ${dre.situacao[k] || "—"}`).join(" · ")}</span></div>
+      <details className="card c12 dq-tabela">
+        <summary>Ver a DRE completa em tabela <span className="sub2">· Regime de competência</span></summary>
         <div className="scroll"><table>
           <thead><tr><th>Conta</th>{dre.meses.map((m, k) => <Fragment key={m}><th className="n">{m}</th><th className="n hide-s">AV %</th>{k > 0 && <th className="n hide-m">AH %</th>}</Fragment>)}<th className="n hide-s">Acumulado</th></tr></thead>
           <tbody>
@@ -62,7 +50,7 @@ export default async function Dre() {
             })}
           </tbody>
         </table></div>
-      </div>
+      </details>
 
       {atrasos && <JurosAtraso dre={dre} lista={atrasos.lista} meses={atrasos.meses} />}
 
