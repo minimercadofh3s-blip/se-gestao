@@ -9,7 +9,7 @@ import { brl } from "@/lib/formato";
 
 
 const br = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
-const COR: Record<string, string> = { pendente: "p-bad", analise: "p-warn", nao_reconhecido: "p-mute", pago_fora: "p-ok" };
+const COR: Record<string, string> = { pendente: "p-bad", analise: "p-warn", cancelado: "p-mute", fraude: "p-bad", nao_reconhecido: "p-mute", pago_fora: "p-ok" };
 const nomeSit = (s: string) => SITUACOES_DDA.find(([k]) => k === s)?.[1] ?? s;
 
 function Item({ t }: { t: TituloGuardado }) {
@@ -38,6 +38,7 @@ function Item({ t }: { t: TituloGuardado }) {
           <b>{t.beneficiario}</b>
           <small>CNPJ {t.cnpj} · vence {br(t.vencimento)}{t.documento ? " · doc. " + t.documento : ""}{t.tipo ? " · " + t.tipo : ""}</small>
           <small>No DDA desde {br(t.primeiroEm)}{t.vistoEm !== t.primeiroEm ? ` · último PDF em ${br(t.vistoEm)}` : ""}</small>
+          {t.situacao === "fraude" && <small className="dda-erro"><b>Suspeita de fraude: não pague.</b> Se o boleto voltar a aparecer, conteste no Itaú e guarde o comentário com o que foi verificado.</small>}
           {t.proposta && <small className="dda-alerta">Boleto de proposta: não é cobrança de dívida. Só deve ser pago se a loja contratou o serviço.</small>}
         </div>
         <div className="dda-it-r"><b>{brl(t.valor)}</b><span className={"pill " + (COR[t.situacao] ?? "p-mute")}>{nomeSit(t.situacao)}</span></div>
@@ -77,7 +78,7 @@ export function DdaForaDoSite({ itens }: { itens: TituloGuardado[] }) {
         <div className="dda-kpis">
           <div className="bad"><b>{abertos.length}</b><span>Em aberto</span><small>{brl(abertos.reduce((s, t) => s + t.valor, 0))}</small></div>
           <div className="warn"><b>{pend.length}</b><span>Pendentes de análise</span><small>{brl(pend.reduce((s, t) => s + t.valor, 0))}</small></div>
-          <div className="mute"><b>{resolvidos.length}</b><span>Resolvidos</span><small>não reconhecidos ou pagos por outro meio</small></div>
+          <div className="mute"><b>{resolvidos.length}</b><span>Resolvidos</span><small>cancelados, fraude, não reconhecidos ou pagos por outro meio</small></div>
           <div className="mute"><b>{itens.filter((t) => t.proposta).length}</b><span>Boletos de proposta</span><small>só pagar se contratado</small></div>
         </div>
         {abertos.length > 0 && <ul className="dda-lista">{abertos.map((t) => <Item key={t.chave} t={t} />)}</ul>}

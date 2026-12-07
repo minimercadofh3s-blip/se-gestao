@@ -126,10 +126,12 @@ export function categoriaDoDda(t: TituloDda): { categoria: string; conta: string
 export const SITUACOES_DDA: [string, string][] = [
   ["pendente", "Pendente de análise"],
   ["analise", "Em análise"],
+  ["cancelado", "Cancelado pelo beneficiário"],
+  ["fraude", "Suspeita de fraude · não pagar"],
   ["nao_reconhecido", "Não reconhecido · não pagar"],
   ["pago_fora", "Pago por outro meio"],
 ];
-export const RESOLVIDAS = ["nao_reconhecido", "pago_fora"];
+export const RESOLVIDAS = ["cancelado", "fraude", "nao_reconhecido", "pago_fora"];
 /** Chave do boleto do DDA: o código de barras; sem ele, CNPJ | vencimento | valor. */
 export const chaveDda = (t: Pick<TituloDda, "codigo" | "cnpj" | "vencimento" | "valor">) =>
   t.codigo && t.codigo.length >= 40 ? t.codigo : `${t.cnpj}|${t.vencimento}|${Number(t.valor).toFixed(2)}`;
