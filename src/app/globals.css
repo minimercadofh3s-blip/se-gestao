@@ -851,7 +851,8 @@ tr.bol-sel td{background:var(--brandSoft)}
 .dda-fs-form{display:flex;flex-direction:column;gap:8px}
 .dda-fs-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);font-weight:600}
 .dda-fs-form select,.dda-fs-form textarea{font:inherit;font-size:13px;font-weight:400;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
-.dda-fs-form label>select{max-width:260px}.dda-fs-form textarea{resize:vertical;min-height:44px}
+.dda-fs-linha{display:flex;gap:10px;flex-wrap:wrap}.dda-fs-linha label{flex:1 1 200px;max-width:280px}
+.dda-fs-form label>select{max-width:280px}.dda-fs-form textarea{resize:vertical;min-height:44px}
 .dda-fs-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dda-fs-btns .btn,.dda-fs-btns .btn-sec{min-height:34px;padding:5px 12px;font-size:12.5px}
 .dda-fs-btns select{font-size:12.5px;max-width:170px}.dda-fs-sep{flex:1}
 .dda-fs-quando{font-size:11.5px;color:var(--mute)}.dda-ok{color:var(--ok)!important;font-size:12px}.dda-fs-form .dda-erro{font-size:12px}

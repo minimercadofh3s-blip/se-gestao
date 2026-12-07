@@ -3,7 +3,7 @@
 // Cada boleto tem situação e comentário de quem analisou, e pode ser lançado no site.
 import { useState, useTransition } from "react";
 import { comentarDda, lancarDoDda } from "@/app/(sistema)/boletos/acoes";
-import { EscolherCategoria } from "./EscolherCategoria";
+import { CATEGORIAS, MERCADORIA } from "@/lib/categorias";
 import { categoriaDoDda, RESOLVIDAS, SITUACOES_DDA, type TituloGuardado } from "@/lib/dda";
 import { brl } from "@/lib/formato";
 
@@ -20,6 +20,8 @@ function Item({ t }: { t: TituloGuardado }) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [lancado, setLancado] = useState(false);
   const [salvando, iniciar] = useTransition();
+  const base = cat.categoria === MERCADORIA ? [] : CATEGORIAS.find(([c]) => c === cat.categoria)?.[1] ?? [];
+  const contas = cat.conta && !base.includes(cat.conta) ? [cat.conta, ...base] : base;
   const mudou = sit !== t.situacao || obs.trim() !== t.comentario;
   const salvar = () => iniciar(async () => {
     const r = await comentarDda(t.chave, sit, obs);
@@ -44,17 +46,29 @@ function Item({ t }: { t: TituloGuardado }) {
         <div className="dda-it-r"><b>{brl(t.valor)}</b><span className={"pill " + (COR[t.situacao] ?? "p-mute")}>{nomeSit(t.situacao)}</span></div>
       </div>
       <div className="dda-fs-form">
-        <label><span>Situação</span>
-          <select value={sit} onChange={(e) => setSit(e.target.value)}>{SITUACOES_DDA.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
-        </label>
+        <div className="dda-fs-linha">
+          <label><span>Situação</span>
+            <select value={sit} onChange={(e) => setSit(e.target.value)}>{SITUACOES_DDA.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+          </label>
+          <label><span>Categoria</span>
+            <select value={cat.categoria} onChange={(e) => setCat({ categoria: e.target.value, conta: "" })}>{CATEGORIAS.map(([c]) => <option key={c} value={c}>{c}</option>)}</select>
+          </label>
+          {contas.length > 0 && (
+            <label><span>Conta</span>
+              <select value={cat.conta} onChange={(e) => setCat({ ...cat, conta: e.target.value })}>
+                <option value="">Escolha (opcional)</option>
+                {contas.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
         <label className="dda-fs-obs"><span>Comentário</span>
           <textarea rows={2} maxLength={1000} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: liguei para o fornecedor, a nota chega amanhã" />
         </label>
         <div className="dda-fs-btns">
           <button type="button" className="btn-sec" disabled={salvando || !mudou} onClick={salvar}>Salvar comentário</button>
           <span className="dda-fs-sep" />
-          <EscolherCategoria categoria={cat.categoria} conta={cat.conta} onChange={(categoria, conta) => setCat({ categoria, conta })} />
-          <button type="button" className={t.proposta ? "btn-sec" : "btn"} disabled={salvando} onClick={lancar}>Lançar no site</button>
+          <button type="button" className={t.proposta ? "btn-sec" : "btn"} disabled={salvando} onClick={lancar}>Lançar no site como {cat.categoria}{cat.conta ? " › " + cat.conta : ""}</button>
         </div>
         {t.comentadoEm && !msg && <small className="dda-fs-quando">Última análise em {br(t.comentadoEm.slice(0, 10))}</small>}
         {msg && <small className={msg.ok ? "dda-ok" : "dda-erro"}>{msg.t}</small>}
