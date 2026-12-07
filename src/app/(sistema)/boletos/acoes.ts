@@ -109,6 +109,26 @@ export async function marcarPagoVarios(ids: string[], pago: boolean): Promise<Re
   return { ok: true, feitos: data.length, aviso: [...avisos].join("; ") || undefined };
 }
 
+// ───────────────────────── DDA ─────────────────────────
+/** Marca (ou desmarca) que os boletos foram achados na lista do DDA do banco. Só no site: a planilha não muda. */
+export async function marcarDda(ids: string[], achado: boolean): Promise<Resultado & { feitos?: number }> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const lista = [...new Set(ids.filter((x) => typeof x === "string" && x))].slice(0, 500);
+  if (!lista.length) return { ok: false, erro: "Selecione pelo menos um boleto." };
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase
+    .from("boletos")
+    .update({ dda_em: achado ? hojeISO() : null })
+    .in("id", lista)
+    .eq("loja_id", sessao.loja.id)
+    .select("id");
+  if (error) return { ok: false, erro: /dda_em/.test(error.message) ? "Falta rodar a etapa 18 do banco de dados no Supabase (arquivo 0018_dda.sql)." : "Não foi possível salvar: " + error.message };
+  if (!data?.length) return { ok: false, erro: "Nenhum boleto encontrado." };
+  revalidatePath("/boletos");
+  return { ok: true, feitos: data.length };
+}
+
 // ───────────────────────── Categoria ─────────────────────────
 /** Muda a categoria/conta/mês de consumo de um boleto que já existe (ex.: a Enel que veio da planilha). */
 export async function classificarBoleto(id: string, categoria: string, conta: string, competencia: string): Promise<Resultado> {
