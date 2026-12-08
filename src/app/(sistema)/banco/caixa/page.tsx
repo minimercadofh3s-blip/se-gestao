@@ -8,6 +8,7 @@ import { ddmm, hojeISO } from "@/lib/datas";
 import { fechamentosDaLoja, lojaAtual } from "@/lib/dados";
 import { diasDoMes, diferenca } from "@/lib/fluxo";
 import { mesValido } from "@/lib/meses";
+import { dinheiroDaLoja } from "@/lib/dinheiroLoja";
 
 const SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
@@ -17,7 +18,10 @@ export default async function Caixa({ searchParams }: PageProps<"/banco/caixa">)
   const atual = hojeISO().slice(0, 7);
   const mes = mesValido((await searchParams).mes, atual);
   const dias = diasDoMes(mes);
-  const fs = await fechamentosDaLoja(sessao.loja.id, dias[0], dias[dias.length - 1]);
+  const [fs, agora] = await Promise.all([
+    fechamentosDaLoja(sessao.loja.id, dias[0], dias[dias.length - 1]),
+    dinheiroDaLoja(sessao.loja.id, hojeISO()).catch(() => null),
+  ]);
 
   const difs = fs.map(diferenca);
   const dif = difs.reduce((s, d) => s + d, 0);
@@ -29,6 +33,23 @@ export default async function Caixa({ searchParams }: PageProps<"/banco/caixa">)
   return (
     <div className="grid">
       <div className="c12"><MesNav mes={mes} atual={atual} caminho="/banco/caixa" /></div>
+      {agora && (
+        <div className="card c12">
+          <div className="ch"><h2>Dinheiro que deve ter agora</h2><span className="sub2">gaveta + cofre</span></div>
+          <div className="scroll"><table>
+            <tbody>
+              <tr><td>Tinha na abertura ({ddmm(agora.abertura)}, Cria Fluxo › Parâmetros)</td><td className="n">{brl(agora.tinha)}</td></tr>
+              <tr><td>+ Dinheiro dos fechamentos depois dela{agora.diasVenda ? ` (${agora.diasVenda} ${agora.diasVenda === 1 ? "dia" : "dias"})` : ""}</td><td className="n">+ {brl(agora.vendas)}</td></tr>
+              {agora.sangria > 0 && <tr><td>− Sangrias</td><td className="n">− {brl(agora.sangria)}</td></tr>}
+              {agora.pagos.map((p, i) => <tr key={i}><td>− Pago em dinheiro {ddmm(p.dia)} · {p.nome}</td><td className="n">− {brl(p.valor)}</td></tr>)}
+              <tr style={{ fontWeight: 700, background: "var(--soft)" }}><td>= Deve ter agora</td><td className="n">{brl(agora.agora)}</td></tr>
+            </tbody>
+          </table></div>
+          <div className="cb"><p className="sub2">{agora.semFech.length
+            ? `Falta lançar o fechamento de ${agora.semFech.slice(-3).map(ddmm).join(", ")}: o dinheiro desse dia ainda não entrou.`
+            : "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou alguma sangria."}</p></div>
+        </div>
+      )}
       <Kpi icone="check" rotulo="Diferença acumulada" valor={(dif > 0 ? "+" : "") + brl(dif)}
         detalhe={fs.length ? <Pill tipo={dif >= 0 ? "p-ok" : "p-bad"}>{dif >= 0 ? "sobra" : "falta"}</Pill> : "—"} cor={dif >= 0 ? "g" : "r"} />
       <Kpi icone="cal" rotulo="Dias com falta / sobra" valor={`${faltas.length} / ${sobras.length}`} detalhe={faltas.length ? "maior falta " + brl(Math.min(...faltas)) : "nenhuma falta"} />

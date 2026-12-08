@@ -161,7 +161,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
     const dias = [...porDia].sort((a, b) => (a[0] < b[0] ? 1 : -1));
     const falta = d.semFech.length ? `Falta lançar o fechamento de ${d.semFech.slice(-3).map((x) => quando(x)).join(", ")}: o dinheiro das vendas desse dia ainda não entrou.` : null;
     linhas.push({
-      n: "", titulo: "Dinheiro da loja", sub: "o dinheiro da gaveta e do cofre: com quanto começou, o que entrou e saiu e o que tem que ter agora",
+      n: "", titulo: "Dinheiro da loja", sub: `deve ter agora ${brl(d.agora)} na gaveta e no cofre · começou com ${brl(d.tinha)} em ${ddmm(d.abertura)}, mais o que entrou e saiu`,
       link: { href: "/banco/caixa", texto: "caixa da loja" }, mais: { href: "/banco/caixa", texto: "Ver mais no Caixa da loja" },
       quadros: [
         { et: "Começo · tinha em dinheiro", lado: `abertura ${ddmm(d.abertura)}`, valor: brl(d.tinha),

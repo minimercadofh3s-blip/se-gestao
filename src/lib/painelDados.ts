@@ -27,6 +27,7 @@ import { montarChecklist, situacao } from "@/lib/checklist";
 import { extratoDaLoja } from "@/lib/extrato/dados";
 import { MARCA_CONCILIACAO } from "@/lib/extrato/marcas";
 import { configDaLoja } from "@/lib/criaFluxoDados";
+import { dinheiroDaLoja } from "@/lib/dinheiroLoja";
 import { planoDoMes } from "@/lib/criaFluxo";
 import { construcaoDoCaixa } from "@/lib/construcaoCaixa";
 import { cookies } from "next/headers";
@@ -117,27 +118,8 @@ export async function dadosDoPainel(loja: Loja) {
     return { data: D, saldo: saldo.saldo, boletos, qtd: pagos.length,
       lista: pagos.map((b) => ({ dia: dia(b), nome: b.fornecedor, forma: b.forma, valor: b.saiu?.valor ?? b.valor })).sort((a, b) => (a.dia < b.dia ? -1 : 1)), agora: Math.round((saldo.saldo - boletos) * 100) / 100 };
   })() : null;
-  // ── Dinheiro da loja agora: caixa físico da abertura (Cria Fluxo › Parâmetros) + dinheiro dos fechamentos
-  // − sangria − o que foi pago em dinheiro (Boletos com forma Dinheiro ou Sangria). Mesma conta do Cria Fluxo. ──
-  const dinheiroLoja = await (async () => {
-    const { cfg } = await seguro(configDaLoja(loja.id), { cfg: null as never, salvo: false, falta: true });
-    if (!cfg?.abertura || cfg.caixaFisico == null) return null;
-    const de = somarDias(cfg.abertura, 1);
-    const [fs, bs] = await Promise.all([
-      de >= somarMes(mes, -1) + "-01" ? Promise.resolve(fech) : seguro(fechamentosDaLoja(loja.id, de, hoje), []),
-      seguro(boletosDaLoja(loja.id, de, hoje), []),
-    ]);
-    const noPeriodo = fs.filter((f) => f.data >= de && f.data <= hoje);
-    const pagos = bs.filter((b) => /^(dinheiro|sangria)/i.test(b.forma) && b.pagarEm >= de && b.pagarEm <= hoje)
-      .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((a, b) => (a.dia < b.dia ? -1 : 1));
-    const r = (n: number) => Math.round(n * 100) / 100;
-    const vendas = r(noPeriodo.reduce((s, f) => s + f.dinheiro, 0)), sangria = r(noPeriodo.reduce((s, f) => s + f.sangria, 0));
-    const pagoTotal = r(pagos.reduce((s, b) => s + b.valor, 0));
-    const semFech: string[] = [];
-    for (let d = de; d < hoje; d = somarDias(d, 1)) if (!noPeriodo.some((f) => f.data === d)) semFech.push(d);
-    return { abertura: cfg.abertura, tinha: cfg.caixaFisico, vendas, diasVenda: noPeriodo.filter((f) => f.dinheiro > 0).length, sangria, pagos, pagoTotal,
-      agora: r(cfg.caixaFisico + vendas - sangria - pagoTotal), semFech };
-  })();
+  // ── Dinheiro da loja agora (mesma conta do Caixa da loja e do Cria Fluxo): ver dinheiroLoja.ts ──
+  const dinheiroLoja = await seguro(dinheiroDaLoja(loja.id, hoje, fech), null);
   // Cartão do Itaú: quantos lançamentos do extrato ainda esperam resposta na Conciliação
   const conciliar = ext && !ext.falta && ext.lancamentos.length
     ? { pendentes: ext.lancamentos.filter((l) => l.origem === "pergunta").length, ate: ext.lancamentos.at(-1)!.data }
