@@ -129,7 +129,30 @@ export async function lerFotoNotinhas(arquivo: File, etapa?: (msg: string) => vo
     await ocr.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
     const { data } = await ocr.recognize(c, {}, { tsv: true });
     depurar?.(data.tsv ?? "", c.width);
-    return lerNotinhas(palavrasDoTsv(data.tsv ?? ""), c.width);
+    const r = lerNotinhas(palavrasDoTsv(data.tsv ?? ""), c.width);
+    // A fita do sistema é a letra mais fraca (papel térmico, marca-d'água): se o total da sessão não saiu certo,
+    // lê de novo só o pedaço da fita, ampliado, como um bloco de texto.
+    const cx = r.caixaFita;
+    if (cx && r.campos.s_total?.estado !== "lido") {
+      etapa?.("Lendo a fita do sistema de novo, ampliada…");
+      const m = 40, x0 = Math.max(0, cx.x0 - m), y0 = Math.max(0, cx.y0 - m);
+      const w = Math.min(c.width, cx.x1 + m) - x0, h = Math.min(c.height, cx.y1 + m) - y0;
+      const esc = Math.min(3, 2600 / Math.max(w, h));
+      const f = tela(w * esc, h * esc), fx = ctx2d(f);
+      fx.imageSmoothingQuality = "high";
+      fx.drawImage(c, x0, y0, w, h, 0, 0, f.width, f.height);
+      await ocr.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+      const d2 = (await ocr.recognize(f, {}, { tsv: true })).data;
+      depurar?.(d2.tsv ?? "", f.width);
+      const r2 = lerNotinhas(palavrasDoTsv(d2.tsv ?? ""), f.width);
+      if (r2.campos.s_total && (r2.campos.s_total.estado === "lido" || !r.campos.s_total?.valor)) {
+        for (const k of Object.keys(r.campos)) if (k.startsWith("s_")) delete r.campos[k];
+        for (const [k, v] of Object.entries(r2.campos)) if (k.startsWith("s_")) r.campos[k] = v;
+        r.sangriaFita = r2.sangriaFita;
+        r.avisos = [...r.avisos.filter((a) => !a.startsWith("Fita")), ...r2.avisos.filter((a) => a.startsWith("Fita"))];
+      }
+    }
+    return r;
   } finally {
     await ocr.terminate();
   }
