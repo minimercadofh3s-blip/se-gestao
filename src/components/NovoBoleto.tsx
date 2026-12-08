@@ -219,7 +219,7 @@ export function NovoBoleto() {
           {aviso && <span className="pill p-ok">{aviso}</span>}
           <span className="sub2">
             Se vencer em fim de semana ou feriado, o sistema marca para pagar no próximo dia útil.
-            {conta ? " Conta de consumo não entra no teto de compras nem na planilha de Compras." : " O boleto também vai para a planilha de Compras."}
+            {conta ? " Conta de consumo é custo fixo: não vai para a planilha de Compras. É paga com o crédito e o vale; só pesa no teto de compras se eles não cobrirem." : " O boleto também vai para a planilha de Compras."}
           </span>
         </div>
       </form>
