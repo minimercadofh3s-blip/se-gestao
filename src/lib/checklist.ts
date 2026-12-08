@@ -16,6 +16,7 @@ import { conciliacoesDaLoja } from "@/lib/planilhas/conciliacao";
 import { roteirosDaLoja, semanaDeHoje } from "@/lib/planilhas/teto";
 import { chaveFornecedor } from "@/lib/planilhas/lerCompras";
 import { separarFornecedor } from "@/lib/planilhas/lerSemana";
+import { contaDaEmpresa } from "@/lib/contaEmpresa";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 
 export type Bloco = {
@@ -150,6 +151,29 @@ export async function montarChecklist(loja: Loja, hoje: string): Promise<Checkli
         id: "banco", titulo: "Banco × próximos 3 dias", ok: !velho && (!pior || pior.saldo >= 0), linhas,
         pergunta: velho ? "Qual o saldo do Itaú hoje? Informe no Painel." : pior && pior.saldo < 0 ? `O saldo fica negativo em ${ddmm(pior.data)}: o que vai fazer (segurar pagamento, cobrir a conta)?` : undefined,
         link: { href: velho ? "/#saldo" : "/cria-fluxo", texto: velho ? "Informar saldo" : "Ver previsão" },
+      });
+    }
+  }
+
+  // 3b. Conferência do saldo do Itaú: o saldo informado × o previsto (saldo anterior + vendas que caíram − pagos)
+  {
+    const c = await seguro(contaDaEmpresa(loja.id, hoje), null);
+    const cf = c?.conf;
+    if (cf) {
+      const espera = cf.faltaFech.length > 0;
+      const linhas: Bloco["linhas"] = [
+        { texto: `Saldo de ${ddmm(cf.de)}: ${brl(cf.saldoDe)}` },
+        { texto: `+ Pix ${brl(cf.entrou.pix)} · débito ${brl(cf.entrou.debito)} · crédito e vale ${brl(cf.entrou.creditoVale)}` },
+        { texto: `− Pago pela conta: ${brl(cf.pago)}` },
+        { texto: `= Previsto para ${ddmm(cf.para)}: ${brl(cf.previsto)} · você informou ${brl(cf.informado)}` },
+        espera ? { texto: `Falta o fechamento de ${cf.faltaFech.map((d) => ddmm(d)).join(", ")} para conferir.`, alerta: true }
+          : { texto: cf.bateu ? `Bateu (diferença de ${brl(cf.diferenca)}, dentro da taxa dos cartões)` : `Diferença: ${cf.diferenca > 0 ? "sobrou" : "faltou"} ${brl(Math.abs(cf.diferenca))}`, alerta: !cf.bateu },
+      ];
+      blocos.push({
+        id: "saldo-" + cf.para, titulo: `Saldo do Itaú em ${ddmm(cf.para)} × previsto`, ok: espera ? null : cf.bateu, linhas,
+        pergunta: espera ? "Lance o fechamento que falta para o site conferir o saldo." : cf.bateu ? undefined
+          : `O saldo do Itaú em ${ddmm(cf.para)} veio ${brl(Math.abs(cf.diferenca))} ${cf.diferenca > 0 ? "acima" : "abaixo"} do previsto. O que ${cf.diferenca > 0 ? "entrou" : "saiu"} da conta sem estar lançado (tarifa, pagamento, Pix, depósito)?`,
+        link: { href: espera ? "/banco/fluxo" : "/boletos", texto: espera ? "Lançar fechamento" : "Abrir Boletos" },
       });
     }
   }
