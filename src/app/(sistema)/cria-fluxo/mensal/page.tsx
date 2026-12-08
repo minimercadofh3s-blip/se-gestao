@@ -83,7 +83,7 @@ export default async function PlanoDoMes() {
         <div className="cb">
           <div className="kv"><span><b>1. Gerar o caixa de cada semana</b><small>Meta + pró-labore: é o que a semana precisa sobrar no banco antes da retirada. Venda prevista no período: {brl(vendaTotal)}.</small></span></div>
           <div className="kv"><span><b>2. Retirada de no máximo {brl(cfg.prolaboreSemana)} por semana</b><small>O que passar disso aparece na apuração de segunda como desvio com nome. Use o &quot;Pode retirar?&quot; antes.</small></span></div>
-          <div className="kv"><span><b>3. Compras dentro do teto da semana</b><small>Venda da semana anterior × 65% (70% de CMV menos 5% que viram caixa).</small></span></div>
+          <div className="kv"><span><b>3. Compras dentro do teto da semana</b><small>O teto está em Compras › Teto: débito + PIX que entram na semana do vencimento, menos contas e compras fixas; só 80% vira compra, os outros 20% viram caixa.</small></span></div>
           <div className="kv"><span><b>4. Nenhum título novo em semana com saldo negativo</b><small>Antes de aceitar um boleto, confira o fluxo diário da semana do vencimento.</small></span></div>
           <div className="kv"><span><b>5. Toda segunda, apurar a semana anterior</b><small>Previsto × realizado: cada diferença ganha um nome (pró-labore, despesa, compra, empréstimo).</small></span></div>
         </div>
@@ -101,7 +101,6 @@ export default async function PlanoDoMes() {
                 <div className="kv"><span>Meta ({pc(cfg.pctMeta, 0)})</span><b>{brl0(w.meta)}</b></div>
                 <div className="kv"><span>+ Pró-labore</span><b>{brl0(w.prolabore)}</b></div>
                 <div className="kv tot"><span>= Gerar na semana</span><b>{brl0(w.necessaria)}</b></div>
-                <div className="kv"><span>Teto de compras</span><b>{brl0(w.teto)}</b></div>
                 <div className="kv"><span>Saldo-alvo dom.</span><b>{brl0(w.alvo)}</b></div>
                 <div className="kv"><span>Previsto pela agenda<small>{w.prevista == null ? "fora do alcance da previsão" : `geração prevista ${brl0(w.prevista)}`}</small></span><b>{w.saldoPrevisto == null ? "—" : brl0(w.saldoPrevisto)}</b></div>
                 <div className={"cf-sem-sit " + (ok === false ? "ruim" : ok ? "bom" : "")}>

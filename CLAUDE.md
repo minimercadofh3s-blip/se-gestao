@@ -60,7 +60,7 @@ Siga ele de perto. Os números dentro dele são uma cópia das planilhas em 04/1
 - **Débito** cai no banco em D+1 dia útil. **Crédito e vale-alimentação** caem em D+30. Se cair em fim de semana, vai para o próximo dia útil. **Pix** cai na hora. **Dinheiro e convênio** não entram no banco: o dinheiro paga fornecedores pelo caixa.
 - **Boleto que vence em fim de semana ou feriado** é pago no próximo dia útil.
 - **CMV provisionado:** 70% da venda prevista. A provisão de compras do mês é a venda prevista × 70%.
-- **Teto de compras da semana:** venda da semana anterior × 65% (70% de CMV menos 5% de reserva).
+- **Teto de compras da semana** (regra da planilha Teto de Gasto, aba Fluxo Semanal; código em `src/lib/tetoCompras.ts`): conta pela semana em que o boleto **vence**. Débito + PIX que entram nessa semana (dia sem fechamento = média do mesmo dia da semana no mês anterior; o real substitui) − contas fixas pelo banco (o crédito e o vale pagam as contas) − compras fixas do roteiro = limite. Só **80%** do limite vira compra variável; os 20% ficam de reserva (caixa). "Pedido de hoje": chega em ~2 dias úteis, boleto vence 7 dias depois, cabe (débito + PIX do dia − boletos do dia) × 80%. O teto não fica no Cria Fluxo. No relatório da semana, compra ÷ venda até 70% (CMV).
 - **Roteiro de compras:**
   - variáveis que vencem numa mesma semana: até R$ 5.000;
   - pagamentos da semana: até R$ 15.500 (Ceasa, ovos e sangria ficam fora);

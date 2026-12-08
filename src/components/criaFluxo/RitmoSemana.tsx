@@ -10,8 +10,8 @@ const dsem = (iso: string) => DIAS[new Date(iso + "T12:00:00Z").getUTCDay()];
 const brl0 = (v: number) => (v < 0 ? "-" : "") + "R$ " + Math.round(Math.abs(v)).toLocaleString("pt-BR");
 const sinal = (v: number) => (v >= 0 ? "+" : "−") + brl0(Math.abs(v));
 
-export function RitmoSemana({ rit, pctMeta, vendaSemana, guardar, retirada, tetoCompras, meta }: {
-  rit: Ritmo; hoje?: string; pctMeta: number; vendaSemana: number; guardar: number; retirada: number; tetoCompras: number; meta: number;
+export function RitmoSemana({ rit, pctMeta, vendaSemana, guardar, retirada, meta }: {
+  rit: Ritmo; hoje?: string; pctMeta: number; vendaSemana: number; guardar: number; retirada: number; meta: number;
 }) {
   const gordura = meta - guardar - retirada;
   const ultimo = [...rit.dias].reverse().find((d) => d.vendido != null);
@@ -36,7 +36,6 @@ export function RitmoSemana({ rit, pctMeta, vendaSemana, guardar, retirada, teto
         <h3 className="hf-h">O que fazer até domingo</h3>
         <div className="kv"><span>Guardar<small>{pc(pctMeta, 0)} da venda da semana ({brl0(vendaSemana)})</small></span><b>{brl0(guardar)}</b></div>
         <div className="kv"><span>Retirada<small>Pró-labore da semana</small></span><b>no máximo {brl0(retirada)}</b></div>
-        <div className="kv"><span>Compras novas<small>Teto: 65% da venda da semana passada</small></span><b>até {brl0(tetoCompras)}</b></div>
         <div className="kv tot"><span>A semana gera de caixa<small>Débito + Pix + dinheiro − pagamentos</small></span><b className={meta < 0 ? "ruim" : ""}>{brl0(meta)}</b></div>
         <div className={"rt-veredito " + (gordura >= 0 ? "bom" : "ruim")}>
           {gordura >= 0

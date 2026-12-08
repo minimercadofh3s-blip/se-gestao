@@ -81,8 +81,8 @@ export function fechamentoSemana(e: EntradaSemana) {
   const vendaSem = soma(dias.filter((d) => d <= ateReal).map(venda)), vendaAnt = soma(dias.filter((d) => d <= ateReal).map((d) => venda(somarDias(d, -7))));
   const cliSem = soma(dias.filter((d) => d <= ateReal).map((d) => comp.get(d)?.cli ?? 0));
   const comprasSem = soma(e.fechamentos.filter((f) => f.data >= ini && f.data <= ateReal).map((f) => f.compras));
-  const vendaSemAntInteira = soma(Array.from({ length: 7 }, (_, i) => venda(somarDias(iniAnt, i))));
-  const teto = vendaSemAntInteira * 0.65;
+  // Compra ÷ venda: até 70% (o CMV). O teto de cada pedido é o de Compras › Teto (débito + PIX da semana do vencimento).
+  const teto = vendaSem * 0.7;
   const faltas = dias.filter((d) => d <= ateReal && (porDia.get(d)?.vendaSistema ?? 0) > 0).map((d) => ({ d, v: diferenca(porDia.get(d)!) })).filter((x) => x.v < -1);
   const faltaTot = -soma(faltas.map((x) => x.v));
 
@@ -129,7 +129,7 @@ export function fechamentoSemana(e: EntradaSemana) {
   if (vendaAnt && vendaSem > vendaAnt) acertos.push(`Venda ${pctTxt(vendaSem / vendaAnt - 1)} contra a semana anterior${agora.ticket && antes.ticket && agora.ticket > antes.ticket ? `, puxada pelo ticket médio (${pctTxt(agora.ticket / antes.ticket - 1)})` : agora.clientes && antes.clientes && agora.clientes > antes.clientes ? `, com mais clientes (${pctTxt(agora.clientes / antes.clientes - 1)})` : ""}.`);
   if (nDias >= 3 && !faltas.length) acertos.push("O caixa bateu em todos os dias. Conferência bem feita.");
   if (emDia.length && !abertos.length) acertos.push(`Todos os ${emDia.length} boletos da semana foram pagos em dia.`);
-  if (teto && comprasSem && comprasSem <= teto) acertos.push(`Compras dentro do teto: ${brl(comprasSem)} de ${brl(teto)}.`);
+  if (teto && comprasSem && comprasSem <= teto) acertos.push(`Compras dentro dos 70% da venda: ${brl(comprasSem)} de ${brl(teto)}.`);
   if (agora.margem != null && antes.margem != null && agora.margem > antes.margem + 0.002) acertos.push(`Margem real subiu para ${pc(agora.margem)} (${ppTxt(agora.margem - antes.margem)}).`);
   if (capacidade?.tom === "bom") acertos.push(capacidade.porque[0]);
 
@@ -149,13 +149,13 @@ export function fechamentoSemana(e: EntradaSemana) {
     hist.push(`O dia mais fraco foi ${pior.rotulo} (${pctTxt(pior.var!)})${q ? `: ${q}` : ""}.`);
   }
   if (melhor && melhor.var! > 0.03) hist.push(`O melhor foi ${melhor.rotulo} (${pctTxt(melhor.var!)}).`);
-  if (teto && comprasSem) hist.push(`As compras somaram ${brl(comprasSem)}, ${comprasSem <= teto ? "dentro" : `${brl(comprasSem - teto)} acima`} do teto da semana (${brl(teto)}).`);
+  if (teto && comprasSem) hist.push(`As compras somaram ${brl(comprasSem)}, ${comprasSem <= teto ? "dentro" : `${brl(comprasSem - teto)} acima`} dos 70% da venda da semana (${brl(teto)}).`);
   if (abertos.length) hist.push(`${abertos.length} boleto${abertos.length > 1 ? "s" : ""} (${brl(soma(abertos.map((b) => b.valor)))}) passou${abertos.length > 1 ? "ram" : ""} da data sem baixa.`);
 
   // ── Ações para a próxima semana (no máximo 3, a mais importante primeiro) ──
   const acoes: string[] = [];
   if (abertos.length) acoes.push(`Dar baixa ou pagar ${abertos.length > 1 ? `os ${abertos.length} boletos em aberto` : "o boleto em aberto"} (${abertos.slice(0, 2).map((b) => b.fornecedor).join(", ")}${abertos.length > 2 ? "…" : ""}), antes de juros.`);
-  if (teto && comprasSem > teto) acoes.push(`Compras passaram ${brl(comprasSem - teto)} do teto: segure as variáveis que não são de giro na próxima semana.`);
+  if (teto && comprasSem > teto) acoes.push(`Compras passaram ${brl(comprasSem - teto)} dos 70% da venda: segure as variáveis que não são de giro na próxima semana.`);
   if (faltaTot > 30) acoes.push(`Conferir o caixa: ${faltas.length} dia${faltas.length > 1 ? "s" : ""} com falta (${faltas.map((x) => diaCurto(x.d)).join(", ")}), somando ${brl(faltaTot)}.`);
   if (pior && pior.var! < -0.05 && acoes.length < 3) acoes.push(`${pior.rotulo[0].toUpperCase() + pior.rotulo.slice(1)} foi o dia mais fraco (${pctTxt(pior.var!)}): vale uma oferta anunciada para ${["o domingo", "a segunda", "a terça", "a quarta", "a quinta", "a sexta", "o sábado"][dow(pior.data)]}.`);
   const alertasSem = e.alertas.filter((a) => a.data >= ini && a.data <= fim);

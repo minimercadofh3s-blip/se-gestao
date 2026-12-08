@@ -92,7 +92,7 @@ export function FechamentoSemanaTela({ f, proxima, ini, segAtual, abas }: { f: R
         </div>
         <div className="card c6">
           <div className="ch"><h2>Compras da semana</h2><span className="sub2">Contra o teto</span></div>
-          <Linhas l={[["Comprado", brl(f.compras.comprado)], ["Teto (65% da venda da semana anterior)", brl(f.compras.teto)], ["Compras ÷ venda", f.compras.pct != null ? pc(f.compras.pct) : "—", f.compras.pct != null && f.compras.pct > 0.7 ? "ruim" : "bom"]]} />
+          <Linhas l={[["Comprado", brl(f.compras.comprado)], ["Limite (70% da venda da semana)", brl(f.compras.teto)], ["Compras ÷ venda", f.compras.pct != null ? pc(f.compras.pct) : "—", f.compras.pct != null && f.compras.pct > 0.7 ? "ruim" : "bom"]]} />
         </div>
 
         {proxima && (

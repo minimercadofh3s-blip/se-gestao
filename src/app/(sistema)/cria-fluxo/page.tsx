@@ -93,7 +93,6 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
   const vendaSemana = vendaPrevistaPeriodo(fech, ini, fim, hoje).total;
   const guardar = Math.round(vendaSemana * cfg.pctMeta);
   const retirada = cfg.prolaboreSemana;
-  const tetoCompras = Math.round(vendaPrevistaPeriodo(fech, somarDias(ini, -7), somarDias(ini, -1), hoje).total * 0.65);
 
   // Plano de ação: esta semana e a próxima, com o gasto habitual no Pix tirado do extrato (últimas 4 semanas com extrato).
   const ultimoExtrato = ext?.lancamentos.at(-1)?.data;
@@ -138,7 +137,7 @@ export default async function MetaSemanal({ searchParams }: { searchParams: Prom
         )
       )}
 
-      <RitmoSemana rit={rit} hoje={hoje} pctMeta={cfg.pctMeta} vendaSemana={vendaSemana} guardar={guardar} retirada={retirada} tetoCompras={tetoCompras} meta={meta} />
+      <RitmoSemana rit={rit} hoje={hoje} pctMeta={cfg.pctMeta} vendaSemana={vendaSemana} guardar={guardar} retirada={retirada} meta={meta} />
 
       <div className="c12 card">
         <CardTopo titulo="Fluxo diário"><span style={{ fontSize: 12.5, color: "var(--mute)" }}>Saldo final = disponível − desembolsos</span></CardTopo>

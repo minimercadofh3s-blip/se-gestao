@@ -13,10 +13,10 @@ import { extratoDaLoja, juntarConciliacoes } from "./extrato/dados";
 import { conciliacoesDaLoja } from "./planilhas/conciliacao";
 import { dreDaLoja } from "./planilhas/dre";
 import { roteirosDaLoja, semanaDeHoje } from "./planilhas/teto";
+import { tetoDaLoja } from "./tetoDados";
 
 const brl0 = (v: number) => (v < 0 ? "-" : "") + "R$ " + Math.round(Math.abs(v)).toLocaleString("pt-BR");
 const seguro = <T,>(p: Promise<T>, padrao: T) => p.catch(() => padrao);
-const PARTE_COMPRAS = 0.65;
 
 /** Os planos de ação da loja (semana de hoje em diante), do mesmo jeito que a Meta semanal calcula. */
 async function planos(loja: Loja, hoje: string) {
@@ -61,17 +61,16 @@ export async function oQueComprarHoje(loja: Loja, hoje: string): Promise<string>
           : `- ${i.fornecedor}: até ${brl0(i.comprarAte)} (variável, cabe no caixa${como ? `; ${como}` : ""})`);
     }
   } else linhas.push(`O roteiro não tem compra prevista para hoje (${dm}) que ainda não foi feita.`);
-  // 2) Teto da semana.
+  // 2) Teto de compras (regra da planilha Fluxo Semanal: débito + PIX da semana do vencimento − contas − fixas, × 80%).
+  const t = await seguro(tetoDaLoja(loja, hoje), null);
+  if (t) {
+    const s = t.pedidoSemana, pd = t.pedido;
+    linhas.push("", `Pedido feito hoje chega ~${ddmm(pd.chega)} e o boleto vence ${ddmm(pd.vence)}: ${pd.cabe > 0 ? `nesse dia cabe até ${brl0(pd.cabe)}` : "nesse dia não cabe nada"}.`,
+      s.aindaPode > 0
+        ? `Teto de variáveis da semana de ${ddmm(s.ini)}: ${brl0(s.podeUsar)} (80% de débito + PIX menos contas e fixas). Já lançou ${brl0(s.totVariaveis)}: ainda cabem ${brl0(s.aindaPode)}.`
+        : `Teto de variáveis da semana de ${ddmm(s.ini)}: ${brl0(s.podeUsar)}. Já lançou ${brl0(s.totVariaveis)}: passou ${brl0(-s.aindaPode)}. Só o que é fixo e não pode faltar.`);
+  }
   if (p) {
-    const segAnt = somarDias(p.seg, -7);
-    const vendaAnt = p.fech.filter((f) => f.data >= segAnt && f.data < p.seg).reduce((a, f) => a + f.vendaSistema, 0);
-    const comprado = p.fech.filter((f) => f.data >= p.seg).reduce((a, f) => a + f.compras, 0);
-    if (vendaAnt > 0) {
-      const teto = vendaAnt * PARTE_COMPRAS, resta = teto - comprado;
-      linhas.push("", resta > 0
-        ? `Teto de compras da semana: ${brl0(teto)} (65% da venda da semana passada). Já comprou ${brl0(comprado)}: ainda cabem ${brl0(resta)}.`
-        : `Teto de compras da semana: ${brl0(teto)}. Já comprou ${brl0(comprado)}: passou ${brl0(-resta)} do teto. Só o que é fixo e não pode faltar.`);
-    }
     // 3) Compra nova a prazo, fora do roteiro.
     const f14 = p.folgaDe(segundaDa(somarDias(hoje, 14)));
     if (f14 != null) linhas.push("", f14 > 0

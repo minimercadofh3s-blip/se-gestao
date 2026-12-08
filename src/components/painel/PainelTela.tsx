@@ -14,6 +14,8 @@ import type { Construcao, HistoriaSemana } from "@/lib/construcaoCaixa";
 import type { ContaEmpresa } from "@/lib/contaEmpresa";
 import { TAXAS_CARTAO } from "@/lib/taxasCartao";
 import { PainelLinhas, type Linha, type Quadro } from "./PainelLinhas";
+import type { TetoDaLoja } from "@/lib/tetoDados";
+import type { TetoSemana } from "@/lib/tetoCompras";
 type Acao = NonNullable<Quadro["acoes"]>[number];
 import type { montarPainel } from "@/lib/painelHome";
 import type { montarHoraHora } from "@/lib/horaHora";
@@ -53,14 +55,14 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, contaAgora, dinheiroLoja, construcao, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [], naoPrevistos, whats, foto }: {
+export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, contaAgora, dinheiroLoja, construcao, teto, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [], naoPrevistos, whats, foto }: {
   nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
   /** Último saldo do Itaú − boletos pagos depois. */
   construcao?: Construcao | null;
   dinheiroLoja?: { abertura: string; tinha: number; vendas: number; diasVenda: number; sangria: number; pagos: { dia: string; nome: string; valor: number }[]; pagoTotal: number; agora: number; semFech: string[] } | null;
-  contaAgora?: ContaEmpresa | null;
+  contaAgora?: ContaEmpresa | null; teto?: TetoDaLoja | null;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
   operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
   conciliar?: { pendentes: number; ate: string } | null;
@@ -113,8 +115,9 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
     ],
   }];
   const quando = (d: string) => (d === hoje ? "hoje" : d === somarDias(hoje, -1) ? "ontem" : ddmm(d));
-  if (construcao?.historia) linhas.push(linhaConstrucao(construcao.historia, hoje));
+  if (construcao?.historia) linhas.push(linhaConstrucao(construcao.historia, hoje, teto?.esta));
   if (contaAgora) linhas.push(linhaConta(contaAgora, hoje));
+  if (teto) linhas.push(linhaTeto(teto));
   if (dinheiroLoja) {
     const d = dinheiroLoja;
     const porDia = new Map<string, { qtd: number; total: number }>();
@@ -252,7 +255,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
 }
 
 /** Linha "Construção do caixa": entrou, pagou e sobrou, planejado × realizado. */
-export function linhaConstrucao(h: HistoriaSemana, hoje: string): Linha {
+export function linhaConstrucao(h: HistoriaSemana, hoje: string, teto?: TetoSemana): Linha {
     const ate = h.ate === hoje ? "hoje" : ddmm(h.ate);
     const sinalV = (v: number) => (v < 0 ? "− " : "") + brl(Math.abs(v));
     const aPagar = h.aPagar ?? 0, vai = Math.round((h.sobrou - aPagar) * 100) / 100;
@@ -284,9 +287,41 @@ export function linhaConstrucao(h: HistoriaSemana, hoje: string): Linha {
                    { a: "Construção realizada até agora (sobrou)", b: sinalV(h.sobrou), tom: h.sobrou >= 0 ? "ok" : "bad" },
                    ...(aPagar ? [{ a: "− Boletos e Pix que ainda vencem até domingo", b: "− " + brl(aPagar), tom: "bad" as const }] : []),
                    { a: "= Sobra depois de pagar a semana", b: sinalV(vai), forte: true }],
-          cmp: [vai >= h.metaSemana ? "Mesmo pagando tudo o que vence até domingo, a meta da semana já está batida ✓" : <Fragment key="f">Para bater a meta, o que ainda entra até {ddmm(h.fim)} (as vendas dos próximos dias) precisa deixar mais <b>{brl(Math.round((h.metaSemana - vai) * 100) / 100)}</b>.</Fragment>] },
+          cmp: [...(teto ? [<Fragment key="t">Compras que vencem nesta semana: <b>{brl(teto.totVariaveis)}</b> de variáveis para um teto de <b>{brl(teto.podeUsar)}</b> · {teto.aindaPode >= 0 ? "dentro do teto ✓" : <>passou <b>{brl(-teto.aindaPode)}</b>: é dinheiro que deixou de virar caixa</>}.</Fragment>] : []),
+                vai >= h.metaSemana ? "Mesmo pagando tudo o que vence até domingo, a meta da semana já está batida ✓" : <Fragment key="f">Para bater a meta, o que ainda entra até {ddmm(h.fim)} (as vendas dos próximos dias) precisa deixar mais <b>{brl(Math.round((h.metaSemana - vai) * 100) / 100)}</b>.</Fragment>] },
       ],
     };
+}
+
+/** Linha "Meta de compra": a regra da planilha Fluxo Semanal, na semana em que vence o pedido de hoje. */
+export function linhaTeto(t: TetoDaLoja): Linha {
+  const s = t.pedidoSemana, e = t.esta;
+  const comprometido = Math.round((s.contas + s.totFixas + s.totVariaveis) * 100) / 100;
+  const sinalV = (v: number) => (v < 0 ? "− " : "") + brl(Math.abs(v));
+  const pct = (TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",");
+  return {
+    n: "04", titulo: "Meta de compra", sub: `boletos de ${ddmm(s.ini)} a ${ddmm(s.fim)} (onde vence o pedido de hoje) · esta semana ${e.aindaPode >= 0 ? `ainda cabe ${brl(e.aindaPode)}` : `passou ${brl(-e.aindaPode)} do teto`}`,
+    link: { href: "/compras/teto", texto: "teto" }, mais: { href: "/compras/teto", texto: "Ver mais em Compras › Teto" },
+    quadros: [
+      { et: "Começo · vai entrar de débito + PIX", lado: `${ddmm(s.ini)} a ${ddmm(s.fim)}`, valor: brl(s.entra), tom: "ok",
+        linhas: [{ a: `Débito (dia útil seguinte, sem a taxa de ${pct}%)`, b: "+ " + brl(s.debito) }, { a: "PIX (cai na hora)", b: "+ " + brl(s.pix) }, { a: "= Paga os boletos da semana", b: brl(s.entra), forte: true }],
+        cmp: [s.previsto ? "Dias ainda sem fechamento: pela média do mesmo dia da semana no mês anterior. O real entra no lugar quando o fechamento é lançado." : "Tudo pelos fechamentos já lançados.",
+              "Crédito e vale não entram aqui: eles pagam as contas fixas."] },
+      { et: "Meio · já comprometido", lado: "boletos e compras", valor: brl(comprometido), tom: "bad",
+        linhas: [{ a: "Contas fixas pelo banco (o que o crédito e o vale não cobrem)", b: "− " + brl(s.contas) },
+                 { a: `Compras fixas do roteiro${s.ini > t.esta.ini ? " (o maior entre o planejado e a nota)" : " (notas)"}`, b: "− " + brl(s.totFixas) },
+                 { a: `Variáveis já lançadas · ${s.variaveis.length}`, b: "− " + brl(s.totVariaveis) }],
+        cmp: [s.variaveis.slice(0, 4).map((v) => `${v.fornecedor.split(" ")[0]} ${brl(v.valor)}`).join(" · ") || "Nenhuma variável lançada ainda para essa semana."] },
+      { et: "Fim · ainda pode comprar", lado: "variáveis", valor: sinalV(s.aindaPode), tom: s.aindaPode >= 0 ? "ok" : "bad",
+        pill: { texto: `Pedido de hoje: cabe até ${brl(Math.max(0, t.pedido.cabe))}`, bom: t.pedido.cabe > 0 },
+        linhas: [{ a: "Entra − contas − fixas = limite", b: sinalV(s.limite) },
+                 { a: "× 80% (20% fica de reserva no banco)", b: sinalV(s.podeUsar), forte: true },
+                 { a: "− Variáveis já lançadas", b: "− " + brl(s.totVariaveis) },
+                 { a: "= Ainda pode", b: sinalV(s.aindaPode), forte: true, tom: s.aindaPode >= 0 ? "ok" : "bad" }],
+        cmp: [<Fragment key="p">Pedido feito hoje chega ~{ddmm(t.pedido.chega)} e o boleto vence {ddmm(t.pedido.vence)}: nesse dia cabe até <b>{brl(Math.max(0, t.pedido.cabe))}</b>. Mais de um pedido na semana: some os valores, o limite da semana vale para todos.</Fragment>,
+              "Os 20% que não viram compra são o caixa que a loja constrói."] },
+    ],
+  };
 }
 
 /** Linha "Conta da empresa": saldo e conferência, o que entrou e foi pago depois, provisionado agora. */

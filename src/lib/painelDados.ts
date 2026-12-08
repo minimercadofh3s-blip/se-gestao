@@ -30,6 +30,7 @@ import { dinheiroDaLoja } from "@/lib/dinheiroLoja";
 import { contaDaEmpresa } from "@/lib/contaEmpresa";
 import { planoDoMes } from "@/lib/criaFluxo";
 import { construcaoDoCaixa, historiaDaSemana } from "@/lib/construcaoCaixa";
+import { tetoDaLoja } from "@/lib/tetoDados";
 import { cookies } from "next/headers";
 import { COOKIE_QUADROS, lerOcultos } from "@/lib/quadrosPainel";
 import { codificar, type ResumoFoto, type Tom } from "@/lib/resumoFoto";
@@ -98,8 +99,11 @@ export async function dadosDoPainel(loja: Loja) {
       pagosEmDinheiro: bolMes.filter((b) => /^(dinheiro|sangria)/i.test(b.forma)).map((b) => ({ data: b.pagarEm, valor: b.valor })),
     });
   })();
-  // Boletos que ainda vão sair nesta semana (só para mostrar ao lado: o plano não conhece a agenda).
-  const aPagarSemana = construcao ? Math.round(bolMes.filter((b) => !b.pago && b.pagarEm >= hoje && b.pagarEm <= construcao.fim && !/^(dinheiro|sangria)/i.test(b.forma)).reduce((s, b) => s + b.valor, 0) * 100) / 100 : 0;
+  // Teto de compras (regra da planilha Fluxo Semanal): esta semana, a próxima e o pedido de hoje.
+  const teto = await seguro(tetoDaLoja(loja, hoje), null);
+  // Boletos que ainda vão sair nesta semana, até domingo (bolMes só vai até hoje: os da semana vêm do teto).
+  const restoSemana = construcao ? await seguro(boletosDaLoja(loja.id, hoje, construcao.fim), []) : [];
+  const aPagarSemana = construcao ? Math.round(restoSemana.filter((b) => !b.pago && b.pagarEm >= hoje && b.pagarEm <= construcao.fim && !/^(dinheiro|sangria)/i.test(b.forma)).reduce((s, b) => s + b.valor, 0) * 100) / 100 : 0;
   if (construcao) {
     const { cfg } = await seguro(configDaLoja(loja.id), { cfg: null as never, salvo: false, falta: true });
     const dia = (b: (typeof bolMes)[number]) => b.saiu?.data ?? b.pagarEm;
@@ -238,7 +242,7 @@ export async function dadosDoPainel(loja: Loja) {
       nome: loja.nome, hoje, hora: horaAgora(), saudacao: saudacao(), p, itens, conta: LOJA.banco.conta,
       hh, semanas, dados, operacao, conciliar, ocultos, naoPrevistos, whats, foto: codificar(resumo),
       metas: { nome: nomeMesLongo(mes), linhas: av.linhas, resumo: av.resumo, definidas, foco: FOCOS.find((f) => f.id === mt.metas?.foco)?.titulo ?? null },
-      contaAgora, construcao, dinheiroLoja,
+      contaAgora, construcao, dinheiroLoja, teto,
       saldo: saldo ? { rotulo: `Saldo Itaú · ${ddmm(saldo.data)}`, valor: brl(saldo.saldo), velho: saldo.data < somarDias(hoje, -1) } : null,
     },
     whats, resumo,

@@ -129,7 +129,7 @@ export function vendaPrevistaPeriodo(fechamentos: Fechamento[], de: string, ate:
 
 export type SemanaPlano = {
   ini: string; fim: string; dias: number; venda: number; lancada: number;
-  meta: number; prolabore: number; necessaria: number; teto: number;
+  meta: number; prolabore: number; necessaria: number;
   alvo: number; prevista: number | null; saldoPrevisto: number | null; diferenca: number | null;
 };
 
@@ -137,7 +137,6 @@ export type SemanaPlano = {
  * Plano do mês: divide a meta da política (pct × venda prevista) semana a semana, a partir da abertura.
  * Meta = geração de caixa líquida (depois do pró-labore). Necessária = meta + pró-labore orçado.
  * Saldo-alvo = saldo de abertura + metas acumuladas. Prevista = geração pela agenda (recebimentos − títulos − fixas − outras).
- * Teto de compras = venda da semana anterior × 65% (regra do roteiro).
  */
 export function planoDoMes(p: {
   mes: string; inicio: string; saldoAbertura: number; pctMeta: number; prolaboreSemana: number;
@@ -152,8 +151,6 @@ export function planoDoMes(p: {
     const fim = [somarDias(ini, 6 - dow), ultimo].sort()[0];
     const dias = Math.round((Date.parse(fim) - Date.parse(ini)) / 864e5) + 1;
     const v = vendaPrevistaPeriodo(p.fechamentos, ini, fim, p.hoje);
-    const segIni = somarDias(ini, -dow);
-    const ant = vendaPrevistaPeriodo(p.fechamentos, somarDias(segIni, -7), somarDias(segIni, -1), p.hoje).total;
     const meta = r2(v.total * p.pctMeta), prolabore = r2((p.prolaboreSemana * dias) / 7);
     alvo = r2(alvo + meta);
     const coberta = fimPrev >= fim && p.dias.some((d) => d.data <= ini);
@@ -163,7 +160,7 @@ export function planoDoMes(p: {
       prevista = r2(soma(ds.map((d) => d.entradas - d.saidas)));
       saldoPrevisto = ds.at(-1)?.saldo ?? null;
     }
-    out.push({ ini, fim, dias, venda: v.total, lancada: v.lancada, meta, prolabore, necessaria: r2(meta + prolabore), teto: r2(ant * 0.65), alvo, prevista, saldoPrevisto, diferenca: saldoPrevisto == null ? null : r2(saldoPrevisto - alvo) });
+    out.push({ ini, fim, dias, venda: v.total, lancada: v.lancada, meta, prolabore, necessaria: r2(meta + prolabore), alvo, prevista, saldoPrevisto, diferenca: saldoPrevisto == null ? null : r2(saldoPrevisto - alvo) });
     ini = somarDias(fim, 1);
   }
   return out;
