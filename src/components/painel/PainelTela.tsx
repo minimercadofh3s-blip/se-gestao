@@ -309,7 +309,7 @@ export function linhaTeto(t: TetoDaLoja): Linha {
               "Crédito e vale não entram aqui: eles pagam as contas fixas."] },
       { et: "Meio · já comprometido", lado: "boletos e compras", valor: brl(comprometido), tom: "bad",
         linhas: [{ a: "Contas fixas pelo banco (o que o crédito e o vale não cobrem)", b: "− " + brl(s.contas) },
-                 { a: `Compras fixas do roteiro${s.ini > t.esta.ini ? " (o maior entre o planejado e a nota)" : " (notas)"}`, b: "− " + brl(s.totFixas) },
+                 { a: `Compras fixas da semana${s.ini > t.esta.ini ? " (o maior entre a média e a nota)" : " (notas)"}`, b: "− " + brl(s.totFixas) },
                  { a: `Variáveis já lançadas · ${s.variaveis.length}`, b: "− " + brl(s.totVariaveis) }],
         cmp: [s.variaveis.slice(0, 4).map((v) => `${v.fornecedor.split(" ")[0]} ${brl(v.valor)}`).join(" · ") || "Nenhuma variável lançada ainda para essa semana."] },
       { et: "Fim · ainda pode comprar", lado: "variáveis", valor: sinalV(s.aindaPode), tom: s.aindaPode >= 0 ? "ok" : "bad",

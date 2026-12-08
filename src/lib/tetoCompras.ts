@@ -4,7 +4,8 @@
 //   Débito + PIX que entram na semana  (dia a dia: o real, se o fechamento já foi lançado;
 //                                      senão a média do mesmo dia da semana no mês anterior)
 //   − contas fixas pagas pelo banco    (Pix inteiro; as outras, só o que o crédito/vale da semana não cobre)
-//   − compras fixas do roteiro         (antes da semana começar vale o maior entre o planejado e a nota; depois, só a nota)
+//   − compras fixas da semana          (src/lib/fixasSemana.ts; planejado = média real por semana dos 2 meses anteriores;
+//                                      antes da semana começar vale o maior entre o planejado e a nota; depois, só a nota)
 //   = limite de compras variáveis
 //   × 80% (os outros 20% ficam de reserva no banco)
 //   − variáveis já lançadas que vencem na semana
@@ -13,10 +14,9 @@
 // com o previsto do dia descontado pelo fator de segurança de cada dia da semana (o mesmo da planilha). Funções puras.
 import type { Boleto } from "./dados";
 import type { Fechamento } from "./fluxo";
-import type { Roteiro } from "./planilhas/lerRoteiro";
+import { qualFixa, type FixaMedia } from "./fixasSemana";
 import { diaUtil, diaUtilAnterior, proximoDiaUtil, somarDias } from "./datas";
 import { creditoLiquido, debitoLiquido } from "./taxasCartao";
-import { chaveFornecedor } from "./planilhas/lerCompras";
 
 /** Parte do limite que pode virar compra (a planilha usa 80%: guarda 20% de cada limite). */
 export const PARTE_DO_LIMITE = 0.8;
@@ -34,7 +34,7 @@ const mesAnterior = (iso: string) => {
 };
 
 export type DiaEntrada = { data: string; debito: number; pix: number; previsto: boolean };
-export type FixaSemana = { fornecedor: string; plano: number; nota: number; considerado: number };
+export type FixaSemana = { fornecedor: string; dias: string; plano: number; nota: number; considerado: number };
 export type TetoSemana = {
   ini: string; fim: string;
   dias: DiaEntrada[];
@@ -81,33 +81,8 @@ function entradaDoDia(venda: ReturnType<typeof vendasDoDia>, d: string): DiaEntr
   return { data: d, debito: r2(debito), pix: r2(pix.pix), previsto };
 }
 
-/**
- * Fixas do roteiro com o dia em que o boleto vence (dia da compra + prazo, no próximo dia útil). Fixa paga em dinheiro fica de fora.
- * Os fornecedores de prazo longo ("14 dias", "28 dias": Atacadão, Souza, SDB, AAZ…) entram como na planilha: sem média, só a nota.
- */
-function fixasComVencimento(roteiros: Roteiro[]) {
-  const out: { fornecedor: string; valor: number; vence: string }[] = [];
-  for (const r of roteiros) for (const s of r.semanas) {
-    if (!s.inicio) continue;
-    for (const i of s.itens) {
-      const fixa = i.tipo.toLowerCase() === "fixa", longo = /\d+\s*dias/i.test(i.tipo);
-      if ((!fixa && !longo) || /dinheiro|esp[eé]cie/i.test(i.comoPaga)) continue;
-      const m = /(\d{1,2})\/(\d{1,2})/.exec(i.quando);
-      let compra = somarDias(s.inicio, 2);
-      if (m) {
-        const mm = Number(m[2]);
-        const ano = Number(s.inicio.slice(0, 4)) + (mm < Number(s.inicio.slice(5, 7)) ? 1 : 0);
-        compra = `${ano}-${String(mm).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-      }
-      const prazo = /pix|vista/i.test(i.comoPaga) && !/boleto/i.test(i.comoPaga) ? 0 : Number(/(\d+)\s*dias?/i.exec(i.prazo)?.[1] ?? 7);
-      out.push({ fornecedor: i.fornecedor, valor: fixa ? i.comprarAte : 0, vence: proximoDiaUtil(somarDias(compra, prazo)) });
-    }
-  }
-  return out;
-}
-
 /** Teto da semana de vencimento que começa na segunda `ini`. */
-export function tetoDaSemana(p: { ini: string; hoje: string; fechamentos: Fechamento[]; boletos: Boleto[]; roteiros: Roteiro[] }): TetoSemana {
+export function tetoDaSemana(p: { ini: string; hoje: string; fechamentos: Fechamento[]; boletos: Boleto[]; fixas: FixaMedia[] }): TetoSemana {
   const { ini, hoje } = p;
   const fim = somarDias(ini, 6);
   const venda = vendasDoDia(p.fechamentos);
@@ -126,31 +101,20 @@ export function tetoDaSemana(p: { ini: string; hoje: string; fechamentos: Fecham
   const contasOutras = r2(soma(contasL.filter((b) => b.forma !== "Pix").map((b) => b.valor)));
   const contas = r2(contasPix + Math.max(0, contasOutras - creditoVale));
 
-  // Fixas: fornecedores marcados como fixa no roteiro.
-  const plano = fixasComVencimento(p.roteiros);
-  const nomes = new Map<string, string>();
-  for (const f of plano) for (const k of f.fornecedor.split("/").map(chaveFornecedor).filter((k) => k.length >= 3)) if (!nomes.has(k)) nomes.set(k, f.fornecedor);
-  const fixaDe = (forn: string) => {
-    const k = chaveFornecedor(forn);
-    for (const [c, nome] of nomes) if (k.includes(c) || c.includes(k)) return nome;
-    return null;
-  };
-  const porFixa = new Map<string, { plano: number; nota: number }>();
-  for (const f of plano.filter((x) => x.vence >= ini && x.vence <= fim)) {
-    const v = porFixa.get(f.fornecedor) ?? { plano: 0, nota: 0 };
-    v.plano += f.valor; porFixa.set(f.fornecedor, v);
-  }
+  // Fixas: os fornecedores que vêm toda semana; o planejado é a média real por semana dos 2 meses anteriores.
+  const porFixa = new Map<string, { plano: number; nota: number; dias: string }>();
+  for (const f of p.fixas) porFixa.set(f.nome, { plano: f.semanal, nota: 0, dias: f.dias });
   const merc = daSemana.filter(mercadoria);
   const variaveis: TetoSemana["variaveis"] = [];
   for (const b of merc) {
-    const nome = fixaDe(b.fornecedor);
-    if (nome) { const v = porFixa.get(nome) ?? { plano: 0, nota: 0 }; v.nota += b.valor; porFixa.set(nome, v); }
+    const f = qualFixa(p.fixas, b.fornecedor);
+    if (f) porFixa.get(f.nome)!.nota += b.valor;
     else variaveis.push({ fornecedor: b.fornecedor, valor: b.valor, data: b.pagarEm });
   }
   const comecou = hoje >= ini;
   const fixas = [...porFixa.entries()].map(([fornecedor, v]) => ({
-    fornecedor, plano: r2(v.plano), nota: r2(v.nota), considerado: r2(comecou ? v.nota : Math.max(v.plano, v.nota)),
-  })).sort((a, b) => b.considerado - a.considerado);
+    fornecedor, dias: v.dias, plano: r2(v.plano), nota: r2(v.nota), considerado: r2(comecou ? v.nota : Math.max(v.plano, v.nota)),
+  })).filter((f) => f.plano > 0 || f.nota > 0).sort((a, b) => b.considerado - a.considerado);
   const totFixas = r2(soma(fixas.map((f) => f.considerado)));
   const totVariaveis = r2(soma(variaveis.map((v) => v.valor)));
 

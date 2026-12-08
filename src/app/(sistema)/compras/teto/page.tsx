@@ -4,7 +4,7 @@
 import { redirect } from "next/navigation";
 import { MesProvisao } from "@/components/compras/MesProvisao";
 import { Kpi } from "@/components/ui";
-import { PedidoDeHoje, Semana, sinal } from "@/components/compras/TetoSemana";
+import { FixasDaSemana, PedidoDeHoje, Semana, sinal } from "@/components/compras/TetoSemana";
 import { brl } from "@/lib/formato";
 import { lojaAtual } from "@/lib/dados";
 import { ddmm, hojeISO } from "@/lib/datas";
@@ -30,7 +30,7 @@ export default async function Teto() {
 
       <Semana s={esta} titulo={`Esta semana · ${ddmm(esta.ini)} a ${ddmm(esta.fim)}`} sub="boletos que vencem agora" antes={false} />
       <Semana s={proxima} titulo={`Semana que vem · ${ddmm(proxima.ini)} a ${ddmm(proxima.fim)}`} sub="onde vencem as compras desta semana" antes={hoje < proxima.ini} />
-      {t.roteiroErro && <div className="card c12"><div className="cb"><p className="sub2">{t.roteiroErro} Sem o roteiro, as compras fixas contam só pelas notas lançadas.</p></div></div>}
+      <FixasDaSemana fixas={t.fixas} />
       <div className="card c12">
         <div className="ch"><h2>Regras do caixa</h2><span className="sub2">planilha Teto de Gasto</span></div>
         <div className="cb">
