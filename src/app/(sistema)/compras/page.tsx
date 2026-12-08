@@ -14,6 +14,7 @@ import { SemanaGrade } from "@/components/SemanaGrade";
 import { AtualizarPlanilha } from "@/components/AtualizarPlanilha";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { MARCA_CONCILIACAO } from "@/lib/extrato/marcas";
+import { ehMercadoria } from "@/lib/categorias";
 
 
 function escolher(semanas: SemanaCompras[], hoje: string, pedida?: string) {
@@ -37,8 +38,25 @@ export default async function SemanaCompras({ searchParams }: PageProps<"/compra
   // Compras pagas no Pix reconhecidas na conciliação do banco (ex.: Ceasa)
   const { data: doBanco } = await supabase.from("boletos").select("fornecedor, vencimento, valor")
     .eq("loja_id", sessao.loja.id).gte("vencimento", mais(daPlanilha[0]?.segunda ?? hoje, -30)).ilike("observacao", "%" + MARCA_CONCILIACAO + "%").limit(1000);
+  // Compras de mercadoria lançadas à mão em Boletos (ex.: Ceasa pago em dinheiro): no dia em que foram lançadas.
+  // Fora: as que vieram da planilha, as das notas fiscais (já entram acima) e as da conciliação (doBanco).
+  const desde = mais(daPlanilha[0]?.segunda ?? hoje, -30);
+  const { data: lancadas } = await supabase.from("boletos").select("fornecedor, documento, vencimento, valor, forma, observacao, categoria, origem, criado_em")
+    .eq("loja_id", sessao.loja.id).gte("criado_em", desde + "T03:00:00Z").limit(2000);
+  const numerosNotas = new Set(notas.map((n) => n.numero));
+  const doSite = ((lancadas ?? []) as { fornecedor: string; documento: string | null; vencimento: string; valor: number; forma: string; observacao: string | null; categoria: string | null; origem: string; criado_em: string }[])
+    .filter((b) => {
+      const obs = b.observacao ?? "";
+      return ehMercadoria(b.categoria) && (b.origem === "site" || obs.includes("(SE Gestão)"))
+        && !obs.includes(MARCA_CONCILIACAO) && !/NF-e|lançada pelo|acrescentada no site/.test(obs) && !numerosNotas.has(String(b.documento ?? ""));
+    })
+    .map((b) => {
+      const doc = String(b.documento ?? "").trim();
+      return { fornecedor: String(b.fornecedor) + (doc && !/^\d/.test(doc) ? ` · ${doc}` : ""), valor: Number(b.valor),
+        data: new Date(Date.parse(b.criado_em) - 3 * 3600_000).toISOString().slice(0, 10), site: { forma: String(b.forma), vencimento: String(b.vencimento) } };
+    });
   const semanas = semanasComNotas(daPlanilha, notas, (bol ?? []).map((b) => ({ id: String(b.id), fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), vencimento: String(b.vencimento), valor: Number(b.valor), pago: Boolean(b.pago) })),
-    (doBanco ?? []).map((b) => ({ fornecedor: String(b.fornecedor), valor: Number(b.valor), data: String(b.vencimento) })));
+    [...(doBanco ?? []).map((b) => ({ fornecedor: String(b.fornecedor), valor: Number(b.valor), data: String(b.vencimento) })), ...doSite]);
   if (!semanas.length) {
     return <div className="card"><div className="soon"><h3>Semana de compras indisponível</h3><p>{erro ?? "Não achei abas SEMANA nas planilhas de Compras."}</p></div></div>;
   }

@@ -18,8 +18,9 @@ function semanaVazia(segunda: string): SemanaCompras {
 export type BoletoSemana = { id: string; fornecedor: string; documento: string; vencimento: string; valor: number; pago: boolean };
 
 /** `boletos`: os boletos lançados no site; os da nota (mesmo número e fornecedor) valem no lugar das parcelas do XML. */
-/** Compra paga no Pix reconhecida na conciliação do banco (ex.: Ceasa): entra no dia em que foi paga. */
-export type CompraDoBanco = { fornecedor: string; valor: number; data: string };
+/** Compra paga no Pix reconhecida na conciliação do banco (ex.: Ceasa): entra no dia em que foi paga.
+ *  Também a compra de mercadoria lançada à mão em Boletos (`site`): entra no dia em que foi lançada. */
+export type CompraDoBanco = { fornecedor: string; valor: number; data: string; site?: { forma: string; vencimento: string } };
 
 export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], boletos: BoletoSemana[] = [], doBanco: CompraDoBanco[] = []): SemanaCompras[] {
   const semanas = planilha.map((s) => ({ ...s, dias: s.dias.map((d) => ({ ...d, compras: [...d.compras] })), vence: s.vence.map((d) => ({ ...d, itens: [...d.itens] })) }));
@@ -68,7 +69,19 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], bo
     const ja = compras.some((x) => Math.abs(x.valor - c.valor) < 0.011 && Math.abs(diasEntre(x.data, dia)) <= 1);
     if (ja) continue;
     const s = pegar(segundaDe(dia));
-    s.dias[diasEntre(s.segunda, dia)]?.compras.push({ fornecedor: c.fornecedor + " (banco)", valor: c.valor, aVista: true, venc: "Pix" });
+    if (!c.site) {
+      s.dias[diasEntre(s.segunda, dia)]?.compras.push({ fornecedor: c.fornecedor + " (banco)", valor: c.valor, aVista: true, venc: "Pix" });
+      continue;
+    }
+    // Lançada em Boletos: à vista (dinheiro, Pix, sangria ou boleto do mesmo dia) ou com vencimento na semana seguinte
+    const pagar = proximoDiaUtil(c.site.vencimento);
+    const aVista = c.site.forma !== "Boleto" || pagar <= dia;
+    s.dias[diasEntre(s.segunda, dia)]?.compras.push({ fornecedor: c.fornecedor, valor: c.valor, aVista,
+      venc: aVista ? c.site.forma : c.site.vencimento.slice(8, 10) + "/" + c.site.vencimento.slice(5, 7) });
+    if (!aVista) {
+      const w = pegar(mais(segundaDe(pagar), -7));
+      w.vence[diasEntre(mais(w.segunda, 7), pagar)]?.itens.push({ fornecedor: c.fornecedor, valor: c.valor });
+    }
   }
   return semanas.sort((a, b) => a.segunda.localeCompare(b.segunda));
 }
