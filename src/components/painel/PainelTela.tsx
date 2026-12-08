@@ -155,27 +155,33 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
     });
   }
   if (dinheiroLoja) {
-    const d = dinheiroLoja, mudou = Math.round((d.vendas - d.sangria - d.pagoTotal) * 100) / 100;
+    const d = dinheiroLoja;
     const porDia = new Map<string, { qtd: number; total: number }>();
     for (const x of d.pagos) { const t = porDia.get(x.dia) ?? { qtd: 0, total: 0 }; t.qtd++; t.total += x.valor; porDia.set(x.dia, t); }
     const dias = [...porDia].sort((a, b) => (a[0] < b[0] ? 1 : -1));
     const falta = d.semFech.length ? `Falta lançar o fechamento de ${d.semFech.slice(-3).map((x) => quando(x)).join(", ")}: o dinheiro das vendas desse dia ainda não entrou.` : null;
     linhas.push({
-      n: "", titulo: "Dinheiro da loja", sub: `deve ter agora ${brl(d.agora)} na gaveta e no cofre · começou com ${brl(d.tinha)} em ${ddmm(d.abertura)}, mais o que entrou e saiu`,
+      n: "", titulo: "Dinheiro da loja", sub: `deve ter agora ${brl(d.agora)} na gaveta e no cofre · ${brl(d.tinha)} da abertura + ${brl(d.vendas)} de vendas em dinheiro − ${brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100)} pagos em dinheiro`,
       link: { href: "/banco/caixa", texto: "caixa da loja" }, mais: { href: "/banco/caixa", texto: "Ver mais no Caixa da loja" },
       quadros: [
-        { et: "Começo · tinha em dinheiro", lado: `abertura ${ddmm(d.abertura)}`, valor: brl(d.tinha),
-          cmp: ["O dinheiro no caixa na abertura (Cria Fluxo › Parâmetros).", "Daqui para frente, entra o dinheiro das vendas e sai o que for pago em dinheiro."] },
-        { et: "Meio · entrou e saiu", lado: d.pagos.length === 1 ? "1 pagamento" : `${d.pagos.length} pagamentos`, valor: sinal(mudou), tom: mudou >= 0 ? "ok" : "bad",
-          linhas: [{ a: `Vendas em dinheiro${d.diasVenda ? ` · ${d.diasVenda} ${d.diasVenda === 1 ? "dia" : "dias"}` : ""}`, b: "+ " + brl(d.vendas), tom: "ok" as const },
+        { et: "Começo · tinha + vendas em dinheiro", lado: `desde ${ddmm(d.abertura)}`, valor: brl(Math.round((d.tinha + d.vendas) * 100) / 100),
+          linhas: [{ a: `Tinha na abertura (${ddmm(d.abertura)})`, b: brl(d.tinha) },
+                   { a: `+ Vendas em dinheiro${d.diasVenda ? ` · ${d.diasVenda} ${d.diasVenda === 1 ? "fechamento" : "fechamentos"}` : ""}`, b: "+ " + brl(d.vendas), tom: "ok" as const },
+                   { a: "= Entrou no caixa", b: brl(Math.round((d.tinha + d.vendas) * 100) / 100), forte: true }],
+          cmp: falta ? [falta] : ["A abertura vem do Cria Fluxo › Parâmetros; as vendas em dinheiro, de cada fechamento do caixa."] },
+        { et: "Meio · saiu em dinheiro", lado: d.pagos.length === 1 ? "1 pagamento" : `${d.pagos.length} pagamentos`, valor: (d.pagoTotal + d.sangria ? "− " : "") + brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100), tom: d.pagoTotal + d.sangria ? "bad" : "",
+          linhas: d.pagos.length || d.sangria ? [
                    ...(d.sangria ? [{ a: "Sangria", b: "− " + brl(d.sangria) }] : []),
                    ...dias.slice(0, 3).map(([dia, t]) => ({ a: `Pago em dinheiro ${quando(dia)} · ${t.qtd}`, b: "− " + brl(Math.round(t.total * 100) / 100) })),
                    ...(dias.length > 3 ? [{ a: `Pago em dinheiro · outros ${dias.length - 3} dias`, b: "− " + brl(Math.round(dias.slice(3).reduce((s, [, t]) => s + t.total, 0) * 100) / 100) }] : []),
-                   { a: "= Mudou", b: sinal(mudou), forte: true }],
-          cmp: falta ? [falta] : undefined },
+                   { a: "= Saiu", b: "− " + brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100), forte: true }] : undefined,
+          cmp: ["Compras e contas pagas com o dinheiro da gaveta (forma Dinheiro ou Sangria em Boletos)."],
+          vazio: d.pagos.length || d.sangria ? undefined : "Nada pago em dinheiro desde a abertura." },
         { et: "Fim · deve ter em dinheiro agora", lado: "gaveta + cofre", valor: brl(d.agora), tom: "laranja",
-          linhas: [{ a: `Tinha na abertura`, b: brl(d.tinha) }, { a: "Entrou e saiu", b: sinal(mudou) }, { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
-          cmp: [falta ?? "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou a sangria."] },
+          linhas: [{ a: "Entrou no caixa", b: brl(Math.round((d.tinha + d.vendas) * 100) / 100) },
+                   { a: "− Saiu em dinheiro", b: "− " + brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100) },
+                   { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
+          cmp: [falta ?? "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou a sangria.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
       ],
     });
   }
