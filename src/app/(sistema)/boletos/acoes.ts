@@ -12,7 +12,7 @@ import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categor
 import { itensDoPdf } from "@/lib/pdf";
 import { chaveDda, conciliarDda, lerDda, MOTIVOS_EXCLUIR, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
 
-export type Resultado = { ok: boolean; erro?: string; aviso?: string };
+export type Resultado = { ok: boolean; erro?: string; aviso?: string; /** id do boleto salvo (o primeiro, se forem vários). */ id?: string };
 
 const FORMAS = ["Boleto", "Pix", "Sangria", "Dinheiro"];
 
@@ -25,8 +25,10 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   const vencimento = String(form.get("vencimento") ?? "");
   const valor = lerValor(String(form.get("valor") ?? ""));
   const forma = String(form.get("forma") ?? "Boleto");
-  // Pagamento não previsto: já foi pago na data informada e fica marcado para os relatórios separarem do programado
+  // Pagamento não previsto: já foi pago na data informada e fica marcado para os relatórios separarem do programado.
+  // Já pago: despesa normal (ex.: gasolina) que já saiu; entra como paga, sem a marca de "não previsto".
   const naoPrevisto = form.get("nao_previsto") === "1";
+  const jaPago = naoPrevisto || form.get("ja_pago") === "1";
   const obsDigitada = String(form.get("observacao") ?? "").trim();
   const observacao = naoPrevisto ? [NAO_PREVISTO, obsDigitada].filter(Boolean).join(" · ") : obsDigitada;
   const categoria = String(form.get("categoria") ?? "Mercadoria");
@@ -35,41 +37,56 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   const codigoBarras = codTxt ? codigoDeBarras(codTxt) : null;
   const competencia = String(form.get("competencia") ?? "");
   const arquivo = form.get("anexo");
+  // Outros boletos da mesma compra (ex.: Ceasa em várias parcelas): só vencimento e valor; o resto é igual.
+  const extraV = form.getAll("extra_vencimento").map(String), extraR = form.getAll("extra_valor").map((x) => lerValor(String(x)));
 
   if (!fornecedor) return { ok: false, erro: "Informe o fornecedor." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return { ok: false, erro: "Informe a data de vencimento." };
   if (!(valor > 0)) return { ok: false, erro: "Informe um valor maior que zero, por exemplo 1.234,56." };
+  if (extraV.some((v) => !/^\d{4}-\d{2}-\d{2}$/.test(v)) || extraR.some((v) => !(v > 0)) || extraV.length !== extraR.length) return { ok: false, erro: "Confira o vencimento e o valor de cada boleto a mais." };
   if (!FORMAS.includes(forma)) return { ok: false, erro: "Forma de pagamento inválida." };
   if (!ehCategoria(categoria)) return { ok: false, erro: "Escolha a categoria." };
   if (competencia && !/^\d{4}-\d{2}$/.test(competencia)) return { ok: false, erro: "Mês de consumo inválido." };
   if (codTxt && !codigoBarras) return { ok: false, erro: "Código de barras inválido: confira os números (44, 47 ou 48 dígitos)." };
   const mercadoria = ehMercadoria(categoria);
 
+  const todos = [{ vencimento, valor, codigo: codigoBarras }, ...extraV.map((v, k) => ({ vencimento: v, valor: extraR[k], codigo: null as string | null }))];
+  const n = todos.length;
   const supabase = await supabaseServidor();
-  const base = { loja_id: sessao.loja.id, fornecedor, documento: documento || null, vencimento, valor, forma, observacao: observacao || null, ...(naoPrevisto ? { pago: true, pago_em: vencimento } : {}) };
   const extra = { categoria, conta: mercadoria ? null : conta || null, competencia: !mercadoria && competencia ? competencia + "-01" : null };
-  let { data, error } = await supabase.from("boletos").insert({ ...base, ...extra, ...(codigoBarras ? { codigo_barras: codigoBarras } : {}) }).select("id").single();
-  const semCodigo = !!error && /codigo_barras/.test(error.message);
-  if (semCodigo) ({ data, error } = await supabase.from("boletos").insert({ ...base, ...extra }).select("id").single());
-  if (error) return { ok: false, erro: /categoria|conta|competencia/.test(error.message) ? "Falta rodar a etapa 14 do banco de dados no Supabase." : "Não foi possível salvar: " + error.message };
-  if (!data) return { ok: false, erro: "Não foi possível salvar." };
-  const avisos: string[] = semCodigo ? ["o código de barras não foi guardado (falta rodar a etapa 19 do banco de dados no Supabase)"] : [];
-  // Por enquanto, a planilha de Compras continua sendo atualizada junto (BASE DE NOTAS) — só para mercadoria.
-  if (mercadoria) {
-    const a = await acrescentarBoletoNaPlanilha(sessao.loja.id, { fornecedor, documento: documento || null, valor, vencimento, forma, observacao, hoje: hojeISO() });
-    if (a) avisos.push(a);
-    if (naoPrevisto) {
-      const p = await marcarPagoNaPlanilha(sessao.loja.id, { fornecedor, documento: documento || null, valor, vencimento }, true);
-      if (p) avisos.push(p);
+  const avisos: string[] = [];
+  let primeiro: string | null = null;
+  for (const [k, t] of todos.entries()) {
+    const doc = n > 1 ? [documento, `${k + 1}/${n}`].filter(Boolean).join(" · ") : documento;
+    const base = { loja_id: sessao.loja.id, fornecedor, documento: doc || null, vencimento: t.vencimento, valor: t.valor, forma, observacao: observacao || null, ...(jaPago ? { pago: true, pago_em: t.vencimento } : {}) };
+    let { data, error } = await supabase.from("boletos").insert({ ...base, ...extra, ...(t.codigo ? { codigo_barras: t.codigo } : {}) }).select("id").single();
+    const semCodigo = !!error && /codigo_barras/.test(error.message);
+    if (semCodigo) ({ data, error } = await supabase.from("boletos").insert({ ...base, ...extra }).select("id").single());
+    if (error || !data) {
+      const msg = error && /categoria|conta|competencia/.test(error.message) ? "Falta rodar a etapa 14 do banco de dados no Supabase." : "Não foi possível salvar" + (error ? ": " + error.message : ".");
+      if (!primeiro) return { ok: false, erro: msg };
+      avisos.push(`o boleto ${k + 1}/${n} não foi salvo (${msg})`);
+      continue;
+    }
+    primeiro ??= data.id as string;
+    if (semCodigo) avisos.push("o código de barras não foi guardado (falta rodar a etapa 19 do banco de dados no Supabase)");
+    // Por enquanto, a planilha de Compras continua sendo atualizada junto (BASE DE NOTAS) — só para mercadoria.
+    if (mercadoria) {
+      const a = await acrescentarBoletoNaPlanilha(sessao.loja.id, { fornecedor, documento: doc || null, valor: t.valor, vencimento: t.vencimento, forma, observacao, hoje: hojeISO() });
+      if (a) avisos.push(a);
+      if (jaPago) {
+        const p = await marcarPagoNaPlanilha(sessao.loja.id, { fornecedor, documento: doc || null, valor: t.valor, vencimento: t.vencimento }, true);
+        if (p) avisos.push(p);
+      }
     }
   }
-  if (arquivo instanceof File && arquivo.size > 0) {
-    const r = await guardarAnexo(sessao.loja.id, sessao.email, data.id, "fatura", arquivo, descricaoDe({ fornecedor, conta, competencia, vencimento }));
+  if (arquivo instanceof File && arquivo.size > 0 && primeiro) {
+    const r = await guardarAnexo(sessao.loja.id, sessao.email, primeiro, "fatura", arquivo, descricaoDe({ fornecedor, conta, competencia, vencimento }));
     if (!r.ok) avisos.push("o arquivo não foi anexado: " + r.erro);
   }
   revalidatePath("/boletos");
-  if (naoPrevisto) revalidatePath("/");
-  return { ok: true, aviso: avisos.join("; ") || undefined };
+  if (jaPago) revalidatePath("/");
+  return { ok: true, id: primeiro ?? undefined, aviso: [...new Set(avisos)].join("; ") || undefined };
 }
 
 export async function marcarPago(id: string, pago: boolean): Promise<Resultado> {

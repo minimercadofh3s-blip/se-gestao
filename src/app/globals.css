@@ -1200,3 +1200,10 @@ tr.bol-sel td{background:var(--brandSoft)}
 .pl-q:not(.sel) .pl-lz.bad{animation:none}
 @media(max-width:700px){.pl-globo svg{animation:none}.pl-q.esq,.pl-q.dir{transform:scale(.92)}}
 @media(prefers-reduced-motion:reduce){.pl *,.pl *::before,.pl *::after,.pl-globo svg{animation:none!important;transition:none!important}.pl-hist{opacity:1;transform:none}}
+
+/* Boletos: outros boletos da mesma compra e outros arquivos */
+.bol-mais{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px dashed var(--line);border-radius:12px}
+.bol-mais>b{align-self:center;min-width:72px;font-size:13px}
+.bol-mais label{flex:1;min-width:130px}
+.bol-arqs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bol-arqs .pill button{border:0;background:none;cursor:pointer;font-size:14px;margin-left:4px;color:inherit}

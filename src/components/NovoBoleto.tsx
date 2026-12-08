@@ -6,7 +6,7 @@
 // Ao escolher o arquivo (foto ou PDF), o sistema lê o código de barras / QR Code do Pix / texto do PDF,
 // de graça e sem IA, e preenche os campos que conseguir. Os campos preenchidos ficam marcados para conferir.
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
-import { lancarBoleto, type Resultado } from "@/app/(sistema)/boletos/acoes";
+import { enviarAnexo, lancarBoleto, type Resultado } from "@/app/(sistema)/boletos/acoes";
 import { CATEGORIAS, MERCADORIA } from "@/lib/categorias";
 import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import { lerArquivoConta } from "@/lib/lerArquivoConta";
@@ -30,6 +30,11 @@ export function NovoBoleto() {
   const [categoria, setCategoria] = useState("Contas de consumo");
   const [preparando, setPreparando] = useState(false);
   const [np, setNp] = useState(false); // pagamento não previsto (já pago)
+  const [jaPago, setJaPago] = useState(false); // despesa que já saiu (ex.: gasolina)
+  const pago = jaPago || np;
+  const [mais, setMais] = useState<number[]>([]); // outros boletos da mesma compra (chaves das linhas)
+  const [arquivos, setArquivos] = useState<File[]>([]); // outros arquivos (nota, comprovante…)
+  const [enviando, setEnviando] = useState("");
   const hojeSP = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
   const [leitura, setLeitura] = useState("");
   const conta = modo === "conta";
@@ -84,6 +89,26 @@ export function NovoBoleto() {
   const tirarMarca = (e: FormEvent<HTMLFormElement>) => (e.target as HTMLElement).classList?.remove("auto");
 
   useEffect(() => {
+    if (!estado?.ok) return;
+    let vivo = true;
+    (async () => {
+      const falhas: string[] = [];
+      if (estado.id && arquivos.length) {
+        for (const [k, f] of arquivos.entries()) {
+          setEnviando(`Enviando arquivo ${k + 1} de ${arquivos.length}…`);
+          const fd = new FormData(); fd.set("boleto", estado.id); fd.set("tipo", "outro"); fd.set("arquivo", f);
+          const r = await enviarAnexo(fd).catch(() => ({ ok: false, erro: "sem internet" }));
+          if (!r.ok) falhas.push(f.name);
+        }
+      }
+      if (!vivo) return;
+      setEnviando(""); setArquivos([]); setMais([]); setJaPago(false);
+      if (falhas.length) setAviso(`Não consegui anexar: ${falhas.join(", ")}. Anexe depois pelo boleto.`);
+    })();
+    return () => { vivo = false; };
+  }, [estado]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
     if (estado?.ok) {
       form.current?.reset();
       form.current?.querySelectorAll(".auto").forEach((el) => el.classList.remove("auto"));
@@ -109,7 +134,7 @@ export function NovoBoleto() {
     <div className="card c12">
       <div className="ch">
         <h2>{conta ? "Lançar conta de consumo" : "Lançar boleto (fornecedor)"}</h2>
-        <button className="btn-sec" type="button" onClick={() => { setModo(null); setLeitura(""); setNp(false); }}>Fechar</button>
+        <button className="btn-sec" type="button" onClick={() => { setModo(null); setLeitura(""); setNp(false); setJaPago(false); setMais([]); setArquivos([]); }}>Fechar</button>
       </div>
       <form key={modo} ref={form} action={acao} className="form-grade" data-modo={modo} onInput={tirarMarca}>
         <label className="c-12 arquivo-ler">{conta ? "Fatura (foto ou PDF)" : "Boleto (foto ou PDF)"}
@@ -140,18 +165,52 @@ export function NovoBoleto() {
           </>
         )}
         <label className="c-12 np-marca">
-          <input type="checkbox" name="nao_previsto" value="1" checked={np} onChange={(e) => setNp(e.target.checked)} />
-          <span><b>Pagamento não previsto (já pago)</b><small>Ex.: serralheiro, conserto, compra de emergência. Entra como pago na data abaixo e aparece separado do que estava programado.</small></span>
+          <input type="checkbox" name="ja_pago" value="1" checked={pago} onChange={(e) => { setJaPago(e.target.checked); if (!e.target.checked) setNp(false); }} />
+          <span><b>Já foi pago</b><small>Ex.: gasolina, compra no balcão. Entra como pago na data abaixo, pela forma escolhida (Dinheiro sai do caixa da loja; Pix sai do Itaú).</small></span>
         </label>
-        <label className="c-4">{np ? "Data do pagamento" : "Vencimento"}<input key={np ? "np" : "v"} name="vencimento" type="date" required defaultValue={np ? hojeSP : undefined} max={np ? hojeSP : undefined} /></label>
-        <label className="c-4">Valor (R$)<input name="valor" required inputMode="decimal" autoComplete="off" placeholder="1.234,56" /></label>
+        {pago && (
+          <label className="c-12 np-marca" style={{ marginLeft: 26 }}>
+            <input type="checkbox" name="nao_previsto" value="1" checked={np} onChange={(e) => setNp(e.target.checked)} />
+            <span><b>Não estava previsto</b><small>Só para imprevisto: serralheiro, conserto, compra de emergência. Aparece separado do que estava programado.</small></span>
+          </label>
+        )}
+        <label className="c-4">{pago ? "Data do pagamento" : mais.length ? "Vencimento do 1º boleto" : "Vencimento"}<input key={pago ? "p" : "v"} name="vencimento" type="date" required defaultValue={pago ? hojeSP : undefined} max={pago ? hojeSP : undefined} /></label>
+        <label className="c-4">Valor (R$){mais.length ? " do 1º boleto" : ""}<input name="valor" required inputMode="decimal" autoComplete="off" placeholder="1.234,56" /></label>
         <label className="c-4">Forma
-          <select key={np ? "np" : "v"} name="forma" defaultValue={np ? "Pix" : "Boleto"}><option>Boleto</option><option>Pix</option><option>Sangria</option><option>Dinheiro</option></select>
+          <select key={pago ? "p" : "v"} name="forma" defaultValue={pago ? (conta ? "Dinheiro" : "Pix") : "Boleto"}><option>Boleto</option><option>Pix</option><option>Sangria</option><option>Dinheiro</option></select>
         </label>
-        {!np && <label className="c-12">Código de barras ou linha digitável<input name="codigo_barras" inputMode="numeric" autoComplete="off" placeholder="Opcional · com ele, o boleto pode ser pago pelo app do banco sem o papel em mãos" /></label>}
+        {mais.map((k, i) => (
+          <div key={k} className="c-12 bol-mais">
+            <b>{i + 2}º boleto</b>
+            <label>Vencimento<input name="extra_vencimento" type="date" required /></label>
+            <label>Valor (R$)<input name="extra_valor" required inputMode="decimal" autoComplete="off" placeholder="1.234,56" /></label>
+            <button type="button" className="btn-sec" aria-label="Tirar este boleto" onClick={() => setMais((m) => m.filter((x) => x !== k))}>×</button>
+          </div>
+        ))}
+        {!pago && (
+          <div className="c-12">
+            <button type="button" className="btn-sec" onClick={() => setMais((m) => [...m, Date.now()])}>+ Adicionar outro boleto da mesma compra</button>
+            {mais.length > 0 && <span className="sub2" style={{ marginLeft: 10 }}>Vão ficar {mais.length + 1} boletos do mesmo fornecedor, numerados 1/{mais.length + 1}, 2/{mais.length + 1}…</span>}
+          </div>
+        )}
+        <div className="c-12 bol-arqs">
+          {arquivos.map((f, i) => (
+            <span key={i} className="pill p-mute">📎 {f.name} <button type="button" aria-label="Tirar arquivo" onClick={() => setArquivos((a) => a.filter((_, j) => j !== i))}>×</button></span>
+          ))}
+          <label className="btn-sec" style={{ cursor: "pointer" }}>+ Adicionar outro arquivo (nota, comprovante…)
+            <input type="file" multiple accept="image/*,application/pdf" style={{ display: "none" }} onChange={async (e) => {
+              const fs = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = "";
+              const prontos: File[] = [], grandes: string[] = [];
+              for (const f of fs) { const m = await prepararEnvio(f); if (m.size > LIMITE_ENVIO) grandes.push(f.name); else prontos.push(m); }
+              setArquivos((a) => [...a, ...prontos]);
+              if (grandes.length) setLeitura(`Ficou de fora (maior que 4 MB): ${grandes.join(", ")}. Tire uma foto.`);
+            }} />
+          </label>
+        </div>
+        {!pago && <label className="c-12">Código de barras ou linha digitável<input name="codigo_barras" inputMode="numeric" autoComplete="off" placeholder="Opcional · com ele, o boleto pode ser pago pelo app do banco sem o papel em mãos" /></label>}
         <label className="c-12">Observação<input name="observacao" autoComplete="off" placeholder="Opcional" /></label>
         <div className="c-12" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <button className="btn" disabled={salvando || preparando} style={{ minHeight: 42, padding: "10px 22px", fontSize: 14 }}>{salvando ? "Salvando…" : preparando ? "Lendo…" : conta ? "Salvar conta" : "Salvar boleto"}</button>
+          <button className="btn" disabled={salvando || preparando || !!enviando} style={{ minHeight: 42, padding: "10px 22px", fontSize: 14 }}>{enviando || (salvando ? "Salvando…" : preparando ? "Lendo…" : conta ? "Salvar conta" : mais.length ? `Salvar ${mais.length + 1} boletos` : "Salvar boleto")}</button>
           {estado && !estado.ok && <span className="entrada-msg erro">{estado.erro}</span>}
           {aviso && <span className="pill p-ok">{aviso}</span>}
           <span className="sub2">

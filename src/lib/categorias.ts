@@ -20,6 +20,7 @@ export const CATEGORIAS: [string, string[]][] = [
   ["Taxas e licenças", ["ECAD (música ambiente)", "Alvará", "Vigilância sanitária"]],
   ["Manutenção", ["Manutenção de refrigeração", "Manutenção de equipamentos", "Reforma / obras"]],
   ["Financeiro", ["Parcelas de empréstimos / financiamentos", "Parcelas de equipamentos", "Tarifas bancárias e IOF", "Taxas de cartão"]],
+  ["Veículo", ["Combustível", "Manutenção do carro"]],
   ["Outras despesas", []],
 ];
 
