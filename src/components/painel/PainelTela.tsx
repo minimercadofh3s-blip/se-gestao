@@ -51,12 +51,13 @@ function dataPorExtenso(iso: string) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, contaAgora, construcao, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [], naoPrevistos, whats, foto }: {
+export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, saldo, contaAgora, dinheiroLoja, construcao, conta, hh, metas, semanas, dados, operacao, conciliar, ocultos = [], naoPrevistos, whats, foto }: {
   nome: string; hoje: string; hora: string; saudacao: string; apelido: string;
   p: ReturnType<typeof montarPainel>; itens: ItemAtencao[];
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
   /** Último saldo do Itaú − boletos pagos depois. */
   construcao?: Construcao | null;
+  dinheiroLoja?: { abertura: string; tinha: number; vendas: number; diasVenda: number; sangria: number; pagos: { dia: string; nome: string; valor: number }[]; pagoTotal: number; agora: number; semFech: string[] } | null;
   contaAgora?: { data: string; saldo: number; boletos: number; qtd: number; lista: { dia: string; nome: string; forma: string; valor: number }[]; agora: number } | null;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
   operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
@@ -153,6 +154,31 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       ],
     });
   }
+  if (dinheiroLoja) {
+    const d = dinheiroLoja, mudou = Math.round((d.vendas - d.sangria - d.pagoTotal) * 100) / 100;
+    const porDia = new Map<string, { qtd: number; total: number }>();
+    for (const x of d.pagos) { const t = porDia.get(x.dia) ?? { qtd: 0, total: 0 }; t.qtd++; t.total += x.valor; porDia.set(x.dia, t); }
+    const dias = [...porDia].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+    const falta = d.semFech.length ? `Falta lançar o fechamento de ${d.semFech.slice(-3).map((x) => quando(x)).join(", ")}: o dinheiro das vendas desse dia ainda não entrou.` : null;
+    linhas.push({
+      n: "", titulo: "Dinheiro da loja", sub: "o dinheiro da gaveta e do cofre: com quanto começou, o que entrou e saiu e o que tem que ter agora",
+      link: { href: "/banco/caixa", texto: "caixa da loja" }, mais: { href: "/banco/caixa", texto: "Ver mais no Caixa da loja" },
+      quadros: [
+        { et: "Começo · tinha em dinheiro", lado: `abertura ${ddmm(d.abertura)}`, valor: brl(d.tinha),
+          cmp: ["O dinheiro no caixa na abertura (Cria Fluxo › Parâmetros).", "Daqui para frente, entra o dinheiro das vendas e sai o que for pago em dinheiro."] },
+        { et: "Meio · entrou e saiu", lado: d.pagos.length === 1 ? "1 pagamento" : `${d.pagos.length} pagamentos`, valor: sinal(mudou), tom: mudou >= 0 ? "ok" : "bad",
+          linhas: [{ a: `Vendas em dinheiro${d.diasVenda ? ` · ${d.diasVenda} ${d.diasVenda === 1 ? "dia" : "dias"}` : ""}`, b: "+ " + brl(d.vendas), tom: "ok" as const },
+                   ...(d.sangria ? [{ a: "Sangria", b: "− " + brl(d.sangria) }] : []),
+                   ...dias.slice(0, 3).map(([dia, t]) => ({ a: `Pago em dinheiro ${quando(dia)} · ${t.qtd}`, b: "− " + brl(Math.round(t.total * 100) / 100) })),
+                   ...(dias.length > 3 ? [{ a: `Pago em dinheiro · outros ${dias.length - 3} dias`, b: "− " + brl(Math.round(dias.slice(3).reduce((s, [, t]) => s + t.total, 0) * 100) / 100) }] : []),
+                   { a: "= Mudou", b: sinal(mudou), forte: true }],
+          cmp: falta ? [falta] : undefined },
+        { et: "Fim · deve ter em dinheiro agora", lado: "gaveta + cofre", valor: brl(d.agora), tom: "laranja",
+          linhas: [{ a: `Tinha na abertura`, b: brl(d.tinha) }, { a: "Entrou e saiu", b: sinal(mudou) }, { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
+          cmp: [falta ?? "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou a sangria."] },
+      ],
+    });
+  }
   const maxPag = Math.max(...p.pagamentos.map((c) => c.valor ?? 0), 1);
   const pHoje = p.pagamentos[0];
   const maior = p.pagamentos.reduce((a, c) => ((c.valor ?? 0) > (a.valor ?? 0) ? c : a), p.pagamentos[0]);
@@ -179,6 +205,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
     ],
   });
 
+  linhas.forEach((l, i) => { l.n = String(i + 1).padStart(2, "0"); });
   return (
     <div className="grid painel">
       <PainelLinhas linhas={linhas} topo={

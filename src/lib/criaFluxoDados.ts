@@ -77,7 +77,8 @@ export async function fluxoDaLoja(loja: Loja, cfg: ConfigFluxo, hoje: string, at
   ];
   const dias = fluxoDeCaixa({
     saldoBanco: saldo.saldo, saldoEm: saldo.data, especie, hoje, ate, fechamentos: fech,
-    titulos: boletos.filter((b) => b.pagarEm > saldo.data && !b.pago).map((b) => ({ pagarEm: b.pagarEm, valor: b.valor, forma: b.forma, fornecedor: b.fornecedor, pago: b.pago })),
+    // Pago em dinheiro sai da gaveta no dia, mesmo já marcado como pago (o saldo do banco não sabe dele).
+    titulos: boletos.filter((b) => b.pagarEm > saldo.data && (!b.pago || /^(dinheiro|sangria)/i.test(b.forma))).map((b) => ({ pagarEm: b.pagarEm, valor: b.valor, forma: b.forma, fornecedor: b.fornecedor, pago: b.pago })),
     extras, despesasPorDiaUtil: 0, // só o que é pagamento efetivo: sem média de despesas
   });
   return { dias, saldoBanco: saldo.saldo, saldoEm: saldo.data, especie, despesasDia, outrasDia: outras, baseOutras, folhaMes, decimo, temRoteiro: !!rot };
