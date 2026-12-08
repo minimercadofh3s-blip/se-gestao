@@ -145,7 +145,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
           linhas: contaAgora.lista.length ? [...dias.slice(0, 3).map(([d, t]) => ({ a: `Pago ${quando(d)} · ${t.qtd} ${t.qtd === 1 ? "boleto" : "boletos"}`, b: "− " + brl(Math.round(t.total * 100) / 100) })),
                    ...(dias.length > 3 ? [{ a: `Outros ${dias.length - 3} dias`, b: "− " + brl(Math.round(dias.slice(3).reduce((s, [, t]) => s + t.total, 0) * 100) / 100) }] : []),
                    { a: "= Total pago", b: "− " + brl(contaAgora.boletos), forte: true }] : undefined,
-          cmp: contaAgora.lista.length ? ["Só boletos e transferências da conta. Pix e cartão aparecem no extrato do dia seguinte."] : undefined,
+          cmp: contaAgora.lista.length ? ["Boletos e Pix pagos pela conta do Itaú. O que foi pago em dinheiro do caixa não entra aqui."] : undefined,
           vazio: contaAgora.lista.length ? undefined : "Nenhum pagamento lançado depois do saldo." },
         { et: "Fim · deve ter na conta agora", lado: "Itaú", valor: brl(contaAgora.agora), tom: "laranja",
           linhas: [{ a: `Saldo Itaú ${quando(contaAgora.data)}`, b: brl(contaAgora.saldo) }, { a: "Pago depois", b: "− " + brl(contaAgora.boletos) }, { a: "= Deve ter agora", b: brl(contaAgora.agora), forte: true }],
