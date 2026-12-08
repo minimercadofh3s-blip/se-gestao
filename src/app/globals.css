@@ -328,6 +328,10 @@ tr.bol-anx td{background:var(--soft);padding:12px}
 .anx-acoes,.anx-cat{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .anx-acoes select,.anx-cat select,.anx-cat input{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px;background:var(--card);color:var(--ink);min-height:40px;max-width:100%}
 .anx-cat input[list]{flex:1;min-width:160px}
+.anx-cor{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.anx-cor label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
+.anx-cor input,.anx-cor select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px;background:var(--card);color:var(--ink);min-height:40px;width:100%}
+.anx-cor .anx-cat,.anx-cor .anx-mute{grid-column:1/-1}
 .form-grade input[type=file]{padding:8px;font-size:13px}
 /* Campos preenchidos pela leitura do arquivo (código de barras / Pix / PDF): conferir */
 .form-grade .auto{background:var(--brandSoft);border-color:#fb923c;box-shadow:0 0 0 2px #ffedd5}

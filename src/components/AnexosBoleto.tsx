@@ -1,8 +1,8 @@
 "use client";
 // Arquivos de um boleto (fatura, comprovante): ver, anexar (foto pelo celular ou arquivo do computador) e apagar.
-// Também deixa mudar a categoria da conta (ex.: a Enel que veio da planilha como mercadoria).
+// Também deixa mudar a categoria da conta (ex.: a Enel que veio da planilha como mercadoria), corrigir o lançamento e excluir.
 import { useEffect, useRef, useState } from "react";
-import { anexosDoBoleto, apagarAnexo, classificarBoleto, enviarAnexo, excluirBoleto, salvarCodigoBarras, type Anexo } from "@/app/(sistema)/boletos/acoes";
+import { anexosDoBoleto, apagarAnexo, classificarBoleto, corrigirBoleto, enviarAnexo, excluirBoleto, salvarCodigoBarras, type Anexo } from "@/app/(sistema)/boletos/acoes";
 import { lerArquivoConta } from "@/lib/lerArquivoConta";
 import { MOTIVOS_EXCLUIR } from "@/lib/dda";
 import { CATEGORIAS, ehMercadoria } from "@/lib/categorias";
@@ -89,9 +89,40 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
     setCatMsg(r.ok ? "Categoria salva." : r.erro ?? "Erro.");
   }
   const sugestoes = CATEGORIAS.find(([c]) => c === cat.categoria)?.[1] ?? [];
+  // Corrigir o lançamento (fornecedor, nota, valor, vencimento, forma): muda no site e na planilha de Compras
+  const inicial = { fornecedor: b.fornecedor, documento: b.documento, valor: b.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), vencimento: b.vencimento, forma: b.forma };
+  const [cor, setCor] = useState({ aberto: false, ...inicial, msg: "", ok: false, fazendo: false });
+  async function corrigir() {
+    setCor((x) => ({ ...x, fazendo: true, msg: "" }));
+    const r = await corrigirBoleto(b.id, { fornecedor: cor.fornecedor, documento: cor.documento, valor: cor.valor, vencimento: cor.vencimento, forma: cor.forma })
+      .catch(() => ({ ok: false, erro: "Não consegui salvar. Confira a internet.", aviso: undefined }));
+    setCor((x) => ({ ...x, fazendo: false, ok: r.ok, aberto: !r.ok, msg: r.ok ? "Corrigido no site" + (ehMercadoria(b.categoria) && !r.aviso ? " e na planilha de Compras." : ".") + (r.aviso ? " Atenção: " + r.aviso : "") : r.erro ?? "Erro." }));
+  }
 
   return (
     <div className="anx">
+      <div className="anx-bloco">
+        <b>Corrigir lançamento</b>
+        {!cor.aberto ? (
+          <div><button type="button" className="btn-sec" onClick={() => setCor((x) => ({ ...x, aberto: true, ok: false, msg: "" }))}>✏️ Corrigir forma, valor, data ou fornecedor</button></div>
+        ) : (
+          <div className="anx-cor">
+            <label>Fornecedor<input value={cor.fornecedor} onChange={(e) => setCor((x) => ({ ...x, fornecedor: e.target.value }))} /></label>
+            <label>Nº da nota<input value={cor.documento} onChange={(e) => setCor((x) => ({ ...x, documento: e.target.value }))} /></label>
+            <label>Valor (R$)<input inputMode="decimal" value={cor.valor} onChange={(e) => setCor((x) => ({ ...x, valor: e.target.value }))} /></label>
+            <label>Vencimento<input type="date" value={cor.vencimento} onChange={(e) => setCor((x) => ({ ...x, vencimento: e.target.value }))} /></label>
+            <label>Forma de pagamento<select value={cor.forma} onChange={(e) => setCor((x) => ({ ...x, forma: e.target.value }))}>
+              {["Boleto", "Pix", "Dinheiro", "Sangria"].map((f) => <option key={f}>{f}</option>)}
+            </select></label>
+            <div className="anx-cat">
+              <button type="button" className="btn" disabled={cor.fazendo} onClick={corrigir}>{cor.fazendo ? "Salvando…" : "Salvar correção"}</button>
+              <button type="button" className="anx-excluir" onClick={() => setCor((x) => ({ ...x, ...inicial, aberto: false, msg: "" }))}>cancelar</button>
+            </div>
+            {ehMercadoria(b.categoria) && <p className="anx-mute">A linha deste boleto na planilha de Compras (BASE DE NOTAS) é corrigida junto.</p>}
+          </div>
+        )}
+        {cor.msg && <p className={"entrada-msg " + (cor.ok ? "ok" : "erro")}>{cor.msg}</p>}
+      </div>
       <div className="anx-bloco">
         <b>Arquivos</b>
         {anexos === null ? <p className="anx-mute">Abrindo…</p> : anexos.length === 0 ? <p className="anx-mute">Nenhum arquivo anexado ainda.</p> : (

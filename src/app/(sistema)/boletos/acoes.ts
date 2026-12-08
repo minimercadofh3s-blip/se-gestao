@@ -7,7 +7,7 @@ import { lojaAtual } from "@/lib/dados";
 import { hojeISO, somarDias } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
 import { codigoDeBarras } from "@/lib/leituraConta";
-import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
+import { acrescentarBoletoNaPlanilha, apagarDaPlanilha, corrigirNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 import { itensDoPdf } from "@/lib/pdf";
 import { chaveDda, conciliarDda, lerDda, MOTIVOS_EXCLUIR, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
@@ -293,9 +293,12 @@ export async function excluirBoleto(id: string, motivo: string, comentario: stri
   if (b.pago) return { ok: false, erro: "Este boleto está marcado como pago. Para excluir, toque antes em “Desfazer” (não pago)." };
   const nomeMotivo = MOTIVOS_EXCLUIR.find(([k]) => k === motivo)![1];
   const obs = String(b.observacao ?? "");
-  // Boleto que vem da planilha de Compras: a planilha manda. Excluir só no site não adianta (a leitura seguinte traz de volta).
+  // Mercadoria: a linha da BASE DE NOTAS sai junto (senão a próxima leitura da planilha traria o boleto de volta).
   const daPlanilha = !!b.chave_planilha;
-  if (!daPlanilha) {
+  const naPlanilha = daPlanilha || ehMercadoria(b.categoria);
+  const ap = naPlanilha ? await apagarDaPlanilha(sessao.loja.id, { fornecedor: String(b.fornecedor), documento: b.documento ? String(b.documento) : null, valor: Number(b.valor), vencimento: String(b.vencimento) }) : "nao-achei";
+  const travado = daPlanilha && ap !== "";
+  if (!travado) {
     const { error } = await supabase.from("boletos").delete().eq("id", id).eq("loja_id", sessao.loja.id);
     if (error) return { ok: false, erro: "Não foi possível excluir: " + error.message };
   }
@@ -311,10 +314,52 @@ export async function excluirBoleto(id: string, motivo: string, comentario: stri
   revalidatePath("/boletos");
   revalidatePath("/");
   const valorBR = Number(b.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  if (daPlanilha) return { ok: false, erro: `Este boleto vem da planilha de Compras, e ela manda nos boletos de mercadoria. Para tirar do site: apague a linha de ${b.fornecedor} (${valorBR}, vencimento ${String(b.vencimento).split("-").reverse().join("/")}) na aba BASE DE NOTAS e, no fim da página de Boletos, toque em “Atualizar das planilhas”. Ele sai do site sozinho.` + (/Lançado pelo DDA/.test(obs) ? ` No DDA, ele já ficou marcado como “${nomeMotivo}”.` : "") };
-  // A planilha de Compras não é alterada pelo site: se o boleto está lá, a próxima leitura traria ele de volta.
-  const naPlanilha = ehMercadoria(b.categoria);
-  return { ok: true, aviso: naPlanilha ? `apague também a linha deste boleto na BASE DE NOTAS da planilha de Compras (${b.fornecedor}, ${Number(b.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}). Se ficar lá, ele volta para o site na próxima leitura da planilha.` : undefined };
+  if (travado) return { ok: false, erro: `Não consegui apagar a linha deste boleto na planilha de Compras${ap !== "nao-achei" ? ` (${ap.replace(/^planilha não atualizada: /, "")})` : ""}. Apague à mão a linha de ${b.fornecedor} (${valorBR}, vencimento ${String(b.vencimento).split("-").reverse().join("/")}) na aba BASE DE NOTAS e, no fim da página de Boletos, toque em “Atualizar das planilhas”.` + (/Lançado pelo DDA/.test(obs) ? ` No DDA, ele já ficou marcado como “${nomeMotivo}”.` : "") };
+  return { ok: true, aviso: naPlanilha && ap !== "" && ap !== "nao-achei" ? ap : undefined };
+}
+
+// ───────────────────────── Correção ─────────────────────────
+/** Corrige um lançamento (fornecedor, nº da nota, valor, vencimento e forma). Mercadoria: a linha da BASE DE NOTAS muda junto. */
+export async function corrigirBoleto(id: string, d: { fornecedor: string; documento: string; valor: string; vencimento: string; forma: string }): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const fornecedor = d.fornecedor.trim(), documento = d.documento.trim(), valor = lerValor(d.valor), vencimento = d.vencimento;
+  if (!fornecedor) return { ok: false, erro: "Informe o fornecedor." };
+  if (!(valor > 0)) return { ok: false, erro: "Informe um valor maior que zero, por exemplo 1.234,56." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return { ok: false, erro: "Informe a data de vencimento." };
+  if (!FORMAS.includes(d.forma)) return { ok: false, erro: "Escolha a forma de pagamento." };
+  const supabase = await supabaseServidor();
+  const { data: b, error: e1 } = await supabase.from("boletos").select("*").eq("id", id).eq("loja_id", sessao.loja.id).maybeSingle();
+  if (e1 || !b) return { ok: false, erro: "Boleto não encontrado." };
+  const antes = { fornecedor: String(b.fornecedor), documento: b.documento ? String(b.documento) : null, valor: Number(b.valor), vencimento: String(b.vencimento) };
+  const mudouVenc = vencimento !== antes.vencimento;
+  const pagarEm = mudouVenc ? null : (b.pagar_em ? String(b.pagar_em) : null);
+  // Mercadoria (ou que veio da planilha): a planilha muda primeiro; se ela não deixar, nada muda no site.
+  const daPlanilha = !!b.chave_planilha;
+  let aviso: string | undefined;
+  if (daPlanilha || ehMercadoria(b.categoria)) {
+    const r = await corrigirNaPlanilha(sessao.loja.id, antes, { fornecedor, documento: documento || null, valor, vencimento, forma: d.forma, pagarEm });
+    if (r === "nao-achei") {
+      if (daPlanilha) return { ok: false, erro: `Não achei este boleto na aba BASE DE NOTAS da planilha de Compras. Corrija lá a linha de ${antes.fornecedor} e toque em “Atualizar das planilhas”.` };
+    } else if (r) {
+      if (daPlanilha) return { ok: false, erro: "Não consegui corrigir a planilha de Compras: " + r.replace(/^planilha não atualizada: /, "") + ". Nada foi mudado." };
+      aviso = r;
+    }
+  }
+  // Mudou fornecedor, nota ou valor: a chave da linha na planilha muda. Solto, o boleto é reconhecido de novo na próxima leitura
+  // (mesmo fornecedor, valor e vencimento) e continua o mesmo, com categoria e arquivos.
+  const mudouChave = fornecedor !== antes.fornecedor || (documento || null) !== antes.documento || Math.abs(valor - antes.valor) > 0.004;
+  const { error } = await supabase.from("boletos").update({
+    fornecedor, documento: documento || null, valor, vencimento, forma: d.forma,
+    ...(mudouVenc ? { pagar_em: null } : {}),
+    ...(b.pago && mudouVenc && b.pago_em === b.vencimento ? { pago_em: vencimento } : {}),
+    ...(daPlanilha && mudouChave ? { chave_planilha: null, hash_planilha: null } : {}),
+  }).eq("id", id).eq("loja_id", sessao.loja.id);
+  if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
+  revalidatePath("/boletos");
+  revalidatePath("/");
+  revalidatePath("/compras");
+  return { ok: true, aviso };
 }
 
 // ───────────────────────── Categoria ─────────────────────────

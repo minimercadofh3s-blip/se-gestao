@@ -243,6 +243,20 @@ async function planilhaDoVencimento(lojaId: string, vencimento: string): Promise
   return [...ligadas].reverse().find((p) => p.mes + "-01" <= vencimento) ?? null;
 }
 
+/** Acha a linha do boleto na BASE DE NOTAS (mesmo fornecedor, nº da nota, valor e vencimento). `r` conta do 0 (a linha 1 é o cabeçalho). */
+function acharLinhas(linhas: Celula[][], b: BoletoPlanilha) {
+  const doc = (b.documento ?? "").replace(/\D/g, "");
+  const chave = chaveFornecedor(b.fornecedor.replace(/\(.*?\)/g, ""));
+  return linhas.map((l, r) => ({ l, r })).filter(({ l, r }) => {
+    if (r === 0) return false;
+    const f = chaveFornecedor(String(l[1] ?? "").replace(/\(.*?\)/g, ""));
+    return f.length > 0 && (f === chave || f.startsWith(chave) || chave.startsWith(f))
+      && String(l[2] ?? "").replace(/\D/g, "") === doc
+      && Math.abs(lerValor(l[3]) - b.valor) < 0.005 && lerData(l[4]) === b.vencimento;
+  });
+}
+const marcado = (c: Celula) => c === true || /^(TRUE|VERDADEIRO|SIM)$/i.test(String(c ?? ""));
+
 /** Marcou (ou desmarcou) pago no site: muda a coluna PAGO? da linha desse boleto na BASE DE NOTAS. */
 export async function marcarPagoNaPlanilha(lojaId: string, b: BoletoPlanilha, pago: boolean): Promise<string> {
   if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return "";
@@ -250,18 +264,60 @@ export async function marcarPagoNaPlanilha(lojaId: string, b: BoletoPlanilha, pa
     const p = await planilhaDoVencimento(lojaId, b.vencimento);
     if (!p) return "planilha não atualizada: falta ligar a planilha de Compras do mês";
     const [linhas] = await lerFaixas(p.id, ["'BASE DE NOTAS'!A1:I3000"]);
-    const doc = (b.documento ?? "").replace(/\D/g, "");
-    const chave = chaveFornecedor(b.fornecedor.replace(/\(.*?\)/g, ""));
-    const iguais = linhas.map((l, r) => ({ l, r })).filter(({ l, r }) => {
-      if (r === 0) return false;
-      const f = chaveFornecedor(String(l[1] ?? "").replace(/\(.*?\)/g, ""));
-      return f.length > 0 && (f === chave || f.startsWith(chave) || chave.startsWith(f))
-        && String(l[2] ?? "").replace(/\D/g, "") === doc
-        && Math.abs(lerValor(l[3]) - b.valor) < 0.005 && lerData(l[4]) === b.vencimento;
-    });
-    const alvo = iguais.find(({ l }) => (l[7] === true || /^(TRUE|VERDADEIRO|SIM)$/i.test(String(l[7] ?? ""))) !== pago) ?? iguais[0];
+    const iguais = acharLinhas(linhas, b);
+    const alvo = iguais.find(({ l }) => marcado(l[7]) !== pago) ?? iguais[0];
     if (!alvo) return "planilha não atualizada: não achei esse boleto na BASE DE NOTAS";
     await escreverGoogle(`${p.id}/values:batchUpdate`, { valueInputOption: "USER_ENTERED", data: [{ range: `'BASE DE NOTAS'!H${alvo.r + 1}`, values: [[pago]] }] });
+    return "";
+  } catch (e) {
+    return "planilha não atualizada: " + (e instanceof Error ? e.message : "erro");
+  }
+}
+
+async function apagarLinha(planilha: string, r: number) {
+  const aba = (await abasComId(planilha)).find((a) => a.titulo === "BASE DE NOTAS");
+  if (!aba) throw new Error("não achei a aba BASE DE NOTAS");
+  await escreverGoogle(`${planilha}:batchUpdate`, { requests: [{ deleteDimension: { range: { sheetId: aba.sheetId, dimension: "ROWS", startIndex: r, endIndex: r + 1 } } }] });
+}
+
+/** Corrigiu o boleto no site: a mesma linha da BASE DE NOTAS recebe fornecedor, nota, valor, vencimento, pagar em e forma.
+ *  A data da compra (A), o PAGO? (H) e a observação (I) ficam como estão. Se o vencimento mudou de mês, a linha vai para a planilha do novo mês.
+ *  Devolve "" se deu certo, "nao-achei" se a linha não está na planilha, ou o aviso do erro. */
+export async function corrigirNaPlanilha(lojaId: string, antes: BoletoPlanilha, depois: BoletoPlanilha & { forma: string; pagarEm: string | null }): Promise<string> {
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return "";
+  try {
+    const p = await planilhaDoVencimento(lojaId, antes.vencimento);
+    if (!p) return "nao-achei";
+    const [linhas] = await lerFaixas(p.id, ["'BASE DE NOTAS'!A1:I3000"]);
+    const alvo = acharLinhas(linhas, antes)[0];
+    if (!alvo) return "nao-achei";
+    const pagar = depois.pagarEm ?? (depois.vencimento === antes.vencimento ? lerData(alvo.l[5]) || proximoDiaUtil(depois.vencimento) : proximoDiaUtil(depois.vencimento));
+    const meio = [texto(depois.fornecedor.toUpperCase()), depois.documento ?? "", reais(depois.valor), br(depois.vencimento), br(pagar), depois.forma];
+    const novo = await planilhaDoVencimento(lojaId, depois.vencimento);
+    if (novo && novo.id !== p.id) {
+      const a = alvo.l[0];
+      const linha = [typeof a === "string" && a ? a : "", ...meio, marcado(alvo.l[7]), texto(String(alvo.l[8] ?? ""))];
+      await escreverGoogle(`${novo.id}/values/${encodeURIComponent("'BASE DE NOTAS'!A:I")}:append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE`, { values: [linha] });
+      await apagarLinha(p.id, alvo.r);
+      return "";
+    }
+    await escreverGoogle(`${p.id}/values:batchUpdate`, { valueInputOption: "USER_ENTERED", data: [{ range: `'BASE DE NOTAS'!B${alvo.r + 1}:G${alvo.r + 1}`, values: [meio] }] });
+    return "";
+  } catch (e) {
+    return "planilha não atualizada: " + (e instanceof Error ? e.message : "erro");
+  }
+}
+
+/** Excluiu o boleto no site: apaga a linha dele na BASE DE NOTAS. Devolve "" se apagou, "nao-achei" ou o aviso do erro. */
+export async function apagarDaPlanilha(lojaId: string, b: BoletoPlanilha): Promise<string> {
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return "nao-achei";
+  try {
+    const p = await planilhaDoVencimento(lojaId, b.vencimento);
+    if (!p) return "nao-achei";
+    const [linhas] = await lerFaixas(p.id, ["'BASE DE NOTAS'!A1:I3000"]);
+    const alvo = acharLinhas(linhas, b).find(({ l }) => !marcado(l[7])) ?? acharLinhas(linhas, b)[0];
+    if (!alvo) return "nao-achei";
+    await apagarLinha(p.id, alvo.r);
     return "";
   } catch (e) {
     return "planilha não atualizada: " + (e instanceof Error ? e.message : "erro");
