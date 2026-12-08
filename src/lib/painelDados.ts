@@ -4,6 +4,7 @@
 // 3. gráficos: venda dos últimos 14 dias (com a semana anterior), formas de pagamento, saldo previsto, pagamentos;
 // 4. Pendências: lista curta, o mais grave primeiro, cada item com o botão que resolve.
 import "server-only";
+import { supabaseServidor } from "@/lib/supabase/servidor";
 import type { ItemAtencao } from "@/components/painel/Atencao";
 import type { ItemDado } from "@/components/painel/PainelTela";
 import { montarHoraHora } from "@/lib/horaHora";
@@ -106,14 +107,26 @@ export async function dadosDoPainel(loja: Loja) {
     construcao.faltam = Math.round(Math.max(0, construcao.meta - construcao.construido + aPagarSemana) * 100) / 100;
   }
   // ── Conta da empresa agora: último saldo do Itaú − boletos pagos depois dele (Pix e cartões não entram: só se sabe no outro dia).
-  // Boleto do mesmo dia do saldo entra, a não ser que já apareça no extrato (aí já está dentro do saldo). ──
+  // Boleto do mesmo dia do saldo entra só se foi lançado depois do saldo e ainda não aparece no extrato. ──
   const contaAgora = saldo ? await (async () => {
     const D = saldo.data;
     const bols = await seguro(boletosDaLoja(loja.id, somarDias(D, -20), hoje), []);
     const dia = (b: (typeof bols)[number]) => b.saiu?.data ?? b.pagarEm;
     // Fora: o que foi pago em dinheiro do caixa e o que a conciliação lançou a partir do próprio extrato (já está no saldo).
+    // Pagamento do mesmo dia do saldo: se foi lançado como pago ANTES de você digitar o saldo, ele já saiu da conta
+    // quando você olhou o app do banco (está dentro do saldo). Só o que foi lançado depois é descontado.
+    const supabase = await supabaseServidor();
+    const { data: sb } = await supabase.from("saldos_banco").select("atualizado_em").eq("loja_id", loja.id).eq("data", D).maybeSingle();
+    const saldoEm = sb?.atualizado_em ? Date.parse(String(sb.atualizado_em)) : null;
+    const mesmoDia = bols.filter((b) => b.pago && dia(b) === D && !b.saiu?.extrato).map((b) => b.id);
+    const lancadoEm = new Map<string, number>();
+    if (saldoEm && mesmoDia.length) {
+      const { data: ts } = await supabase.from("boletos").select("id, atualizado_em").eq("loja_id", loja.id).in("id", mesmoDia);
+      for (const t of ts ?? []) lancadoEm.set(String(t.id), Date.parse(String(t.atualizado_em)));
+    }
+    const depoisDoSaldo = (id: string) => !saldoEm || !lancadoEm.has(id) || lancadoEm.get(id)! > saldoEm;
     const pagos = bols.filter((b) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && !b.observacao.includes(MARCA_CONCILIACAO)
-      && (dia(b) > D || (dia(b) === D && !b.saiu?.extrato)) && dia(b) <= hoje);
+      && (dia(b) > D || (dia(b) === D && !b.saiu?.extrato && depoisDoSaldo(b.id))) && dia(b) <= hoje);
     const boletos = Math.round(pagos.reduce((s, b) => s + (b.saiu?.valor ?? b.valor), 0) * 100) / 100;
     return { data: D, saldo: saldo.saldo, boletos, qtd: pagos.length,
       lista: pagos.map((b) => ({ dia: dia(b), nome: b.fornecedor, forma: b.forma, valor: b.saiu?.valor ?? b.valor })).sort((a, b) => (a.dia < b.dia ? -1 : 1)), agora: Math.round((saldo.saldo - boletos) * 100) / 100 };

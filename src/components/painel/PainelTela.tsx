@@ -141,7 +141,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       link: { href: "/banco", texto: "banco" }, mais: { href: "/banco", texto: "Ver mais no Banco" },
       quadros: [
         { et: "Começo · a conta tinha", lado: `Itaú ${quando(contaAgora.data)}`, valor: brl(contaAgora.saldo),
-          cmp: [<Fragment key="c">Saldo do Itaú em <b>{ddmm(contaAgora.data)}</b>, pelo extrato ou pelo que você informou no Painel.</Fragment>, "Daqui para frente, o que for pago sai desse valor."] },
+          cmp: [<Fragment key="c">Saldo do Itaú em <b>{ddmm(contaAgora.data)}</b>, pelo extrato ou pelo que você informou no Painel.</Fragment>, "O que você já tinha lançado como pago antes de digitar o saldo está dentro dele. O que for pago depois sai desse valor."] },
         { et: "Meio · pago depois desse saldo", lado: contaAgora.qtd === 1 ? "1 pagamento" : `${contaAgora.qtd} pagamentos`, valor: (contaAgora.boletos ? "− " : "") + brl(contaAgora.boletos), tom: contaAgora.boletos ? "bad" : "",
           linhas: contaAgora.lista.length ? [...dias.slice(0, 3).map(([d, t]) => ({ a: `Pago ${quando(d)} · ${t.qtd} ${t.qtd === 1 ? "boleto" : "boletos"}`, b: "− " + brl(Math.round(t.total * 100) / 100) })),
                    ...(dias.length > 3 ? [{ a: `Outros ${dias.length - 3} dias`, b: "− " + brl(Math.round(dias.slice(3).reduce((s, [, t]) => s + t.total, 0) * 100) / 100) }] : []),
