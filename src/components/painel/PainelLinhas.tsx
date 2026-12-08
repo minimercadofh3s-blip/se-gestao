@@ -3,6 +3,7 @@
 // O quadro selecionado de todas as linhas fica no mesmo centro; as linhas andam juntas, para a direita, sem fim.
 // Fundo: globo girando e números laranja caindo bem claros. Tudo para se o celular pedir menos movimento.
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 
 export type Tom = "ok" | "bad" | "laranja" | "";
@@ -13,17 +14,19 @@ export type Quadro = {
   tom?: Tom;
   pill?: { texto: string; bom: boolean };
   cmp?: ReactNode[];
-  linhas?: { a: string; b: string; tom?: Tom }[];
+  linhas?: { a: string; b: string; tom?: Tom; forte?: boolean }[];
   barra?: { pct: number; marca?: number };
   barras?: { rot: string; txt: string; pct: number; hoje?: boolean }[];
   acoes?: { tom: "bad" | "warn" | "ok"; titulo: string; texto?: string; href?: string; botao?: string }[];
   vazio?: string;
+  /** Para onde o quadro leva (se não tiver, usa o da linha). */
+  mais?: { href: string; texto: string };
 };
-export type Linha = { n: string; titulo: string; sub: string; link?: { href: string; texto: string }; quadros: Quadro[] };
+export type Linha = { n: string; titulo: string; sub: string; link?: { href: string; texto: string }; mais?: { href: string; texto: string }; quadros: Quadro[] };
 
 const cls = (t?: Tom) => (t === "ok" ? " pl-ok" : t === "bad" ? " pl-bad" : t === "laranja" ? " pl-laranja" : "");
 
-function QuadroV({ q, copia }: { q: Quadro; copia: boolean }) {
+function QuadroV({ q, copia, mais }: { q: Quadro; copia: boolean; mais?: { href: string; texto: string } }) {
   return (
     <div className="pl-q" aria-hidden={copia || undefined}>
       <div className="pl-in" />
@@ -37,7 +40,7 @@ function QuadroV({ q, copia }: { q: Quadro; copia: boolean }) {
           <i style={{ ["--w" as string]: Math.min(100, Math.max(0, q.barra.pct * 100)) + "%" }} />
         </div>
       )}
-      {q.linhas?.map((l, k) => <div key={k} className="pl-ln"><span>{l.a}</span><b className={cls(l.tom).trim()}>{l.b}</b></div>)}
+      {q.linhas?.map((l, k) => <div key={k} className={"pl-ln" + (l.forte ? " forte" : "")}><span>{l.a}</span><b className={cls(l.tom).trim()}>{l.b}</b></div>)}
       {q.barras && (
         <div className="pl-barras">
           {q.barras.map((b, k) => (
@@ -53,6 +56,7 @@ function QuadroV({ q, copia }: { q: Quadro; copia: boolean }) {
         </div>
       ))}
       {q.vazio && <div className="pl-cmp">{q.vazio}</div>}
+      {mais && (copia ? <span className="pl-ver">{mais.texto} ›</span> : <Link className="pl-ver" href={mais.href}>{mais.texto} ›</Link>)}
     </div>
   );
 }
@@ -64,6 +68,8 @@ function Fila({ l, registrar }: { l: Linha; registrar: (c: Controle) => () => vo
   const navRef = useRef<HTMLDivElement>(null);
   const rotRef = useRef<HTMLSpanElement>(null);
   const n = l.quadros.length;
+  const router = useRouter();
+  const destino = (k: number) => l.quadros[k % n].mais ?? l.mais;
   // Três voltas da história: a do meio é a de verdade; as outras são cópias para sempre ter quadro dos dois lados.
   const todos = [...l.quadros, ...l.quadros, ...l.quadros];
 
@@ -98,7 +104,13 @@ function Fila({ l, registrar }: { l: Linha; registrar: (c: Controle) => () => vo
     const roda = (e: WheelEvent) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) parar(); };
     f.addEventListener("wheel", roda, { passive: true });
     const cliques = qs.map((q, k) => {
-      const h = (e: Event) => { if ((e.target as HTMLElement).closest("a")) return; parar(); ir(k); };
+      const h = (e: Event) => {
+        if ((e.target as HTMLElement).closest("a")) return;
+        // Quadro do centro: leva para a tela do assunto. Quadro do lado: traz para o centro.
+        const d = destino(k);
+        if (q.classList.contains("sel") && d) { router.push(d.href); return; }
+        parar(); ir(k);
+      };
       q.addEventListener("click", h); return () => q.removeEventListener("click", h);
     });
     const pc = pts.map((b, k) => { const h = () => { parar(); ir(n + k); }; b.addEventListener("click", h); return () => b.removeEventListener("click", h); });
@@ -116,7 +128,7 @@ function Fila({ l, registrar }: { l: Linha; registrar: (c: Controle) => () => vo
       sE.removeEventListener("click", ant); sD.removeEventListener("click", prox);
       window.removeEventListener("resize", iniciar);
     };
-  }, [l, n, registrar]);
+  }, [l, n, registrar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className="pl-hist" aria-label={l.titulo}>
@@ -126,7 +138,7 @@ function Fila({ l, registrar }: { l: Linha; registrar: (c: Controle) => () => vo
       </div>
       <div className="pl-palco">
         <div className="pl-fila" ref={ref}>
-          {todos.map((q, k) => <QuadroV key={k} q={q} copia={k < n || k >= 2 * n} />)}
+          {todos.map((q, k) => <QuadroV key={k} q={q} copia={k < n || k >= 2 * n} mais={q.mais ?? l.mais} />)}
         </div>
         <button className="pl-sf e" aria-label="Anterior">‹</button>
         <button className="pl-sf d" aria-label="Próximo">›</button>

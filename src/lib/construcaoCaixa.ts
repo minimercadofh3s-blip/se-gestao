@@ -11,6 +11,8 @@ export type DiaConstrucao = {
   venda: number | null; vendaPlan: number;
   /** null = ainda sem extrato ou sem fechamento do dia. */
   caixa: number | null; caixaPlan: number;
+  /** O que o saldo do Itaú mudou e o que ficou de dinheiro na loja (as duas partes do caixa). */
+  banco: number | null; especie: number | null;
   parcial: boolean;
 };
 export type Construcao = {
@@ -20,6 +22,8 @@ export type Construcao = {
   mes: { meta: number; construido: number; planejado: number };
   /** Boletos em aberto que ainda vencem nesta semana (preenchido pelo Painel). */
   aPagarSemana?: number;
+  /** As partes do construído na semana e o último dia que entrou na conta. */
+  doBanco: number; daLoja: number; ate: string | null;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -47,6 +51,7 @@ export function construcaoDoCaixa(p: {
     return {
       data: d, venda: f?.vendaSistema ? f.vendaSistema : null, vendaPlan,
       caixa: banco == null ? null : r2(banco + (especie ?? 0)), caixaPlan: r2(vendaPlan * p.pctMeta),
+      banco: banco == null ? null : r2(banco), especie: banco == null || especie == null ? null : r2(especie),
       parcial: d === p.hoje || d === p.extratoParcialEm || (banco != null && !f),
     };
   };
@@ -66,6 +71,7 @@ export function construcaoDoCaixa(p: {
   return {
     abertura: p.abertura, ini: sem.ini, fim: sem.fim,
     meta: sem.meta, vendaSemana: r2(sem.venda), planejado, construido, diferenca, vaiFechar: r2(sem.meta + diferenca),
+    doBanco: r2(feitos.reduce((s, d) => s + (d.banco ?? 0), 0)), daLoja: r2(feitos.reduce((s, d) => s + (d.especie ?? 0), 0)), ate: feitos.at(-1)?.data ?? null,
     dias, faltam: r2(Math.max(0, sem.meta - construido)), diasQueFaltam,
     mes: { meta: r2(p.semanas.reduce((s, w) => s + w.meta, 0)), construido: r2(mf.reduce((s, d) => s + d.caixa!, 0)), planejado: r2(mf.reduce((s, d) => s + d.caixaPlan, 0)) },
   };

@@ -9,7 +9,7 @@ import { Colunas, LinhaSaldo, MiniGrafico } from "./Graficos";
 import { Atencao, type ItemAtencao } from "./Atencao";
 import { MetasPainel } from "./MetasPainel";
 import { brl } from "@/lib/formato";
-import { ddmm } from "@/lib/datas";
+import { ddmm, somarDias } from "@/lib/datas";
 import type { Construcao } from "@/lib/construcaoCaixa";
 import { PainelLinhas, type Linha, type Quadro } from "./PainelLinhas";
 type Acao = NonNullable<Quadro["acoes"]>[number];
@@ -97,7 +97,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   const metaVenda = metas.linhas.find((l) => l.chave === "venda" && l.meta && l.progresso != null);
   const qMes = ind(vMes, vMes.rotulo.split(" · ")[1] ?? "");
   const linhas: Linha[] = [{
-    n: "01", titulo: "Venda", sub: "de hoje, de ontem e do mês, sempre contra o mesmo período anterior", link: { href: "/vendas", texto: "ver vendas" },
+    n: "01", titulo: "Venda", sub: "de hoje, de ontem e do mês, sempre contra o mesmo período anterior", link: { href: "/vendas", texto: "ver vendas" }, mais: { href: "/vendas", texto: "Ver mais em Vendas" },
     quadros: [
       hh?.temHoje
         ? { et: `Hoje até ${hh.hora}h`, lado: "ao vivo", valor: brl(hh.vendido),
@@ -109,33 +109,56 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       metaVenda ? { ...qMes, barra: { pct: metaVenda.progresso!, marca: metaVenda.marca }, cmp: [...(qMes.cmp ?? []), `${Math.round(metaVenda.progresso! * 100)}% da meta de ${metaVenda.meta}`] } : qMes,
     ],
   }];
+  const sinal = (v: number) => (v < 0 ? "− " : "+ ") + brl(Math.abs(v));
+  const quando = (d: string) => (d === hoje ? "hoje" : d === somarDias(hoje, -1) ? "ontem" : ddmm(d));
   if (construcao) linhas.push({
-    n: "02", titulo: "Construção do caixa", sub: `semana ${ddmm(construcao.ini)} a ${ddmm(construcao.fim)} · a meta, o que já se construiu e onde a semana vai fechar`, link: { href: "/cria-fluxo/mensal", texto: "plano do mês" },
+    n: "02", titulo: "Construção do caixa", sub: `semana ${ddmm(construcao.ini)} a ${ddmm(construcao.fim)} · a meta, o caixa que já se gerou e onde a semana vai fechar`,
+    link: { href: "/cria-fluxo/mensal", texto: "plano do mês" }, mais: { href: "/cria-fluxo", texto: "Ver mais no Cria Fluxo" },
     quadros: [
-      { et: "Começo · a meta", lado: "da semana", valor: brl(construcao.meta), cmp: [<Fragment key="vs">Venda planejada na semana: <b>{brl(construcao.vendaSemana)}</b></Fragment>, <Fragment key="ph">Planejado até hoje: <b>{brl(construcao.planejado)}</b></Fragment>] },
-      { et: "Meio · construído até hoje", lado: "parcial", valor: (construcao.construido < 0 ? "− " : "") + brl(Math.abs(construcao.construido)), tom: construcao.construido >= 0 ? "ok" : "bad",
+      { et: "Começo · a meta da semana", lado: `${ddmm(construcao.ini)} a ${ddmm(construcao.fim)}`, valor: brl(construcao.meta),
+        cmp: ["Quanto a loja precisa sobrar (guardar) nesta semana, depois de pagar tudo."],
+        linhas: [{ a: "Venda planejada na semana", b: brl(construcao.vendaSemana) }, { a: "Meta planejada até hoje", b: brl(construcao.planejado) }] },
+      { et: "Meio · caixa gerado até agora", lado: construcao.ate ? `até ${quando(construcao.ate)}` : "parcial", valor: (construcao.construido < 0 ? "− " : "") + brl(Math.abs(construcao.construido)), tom: construcao.construido >= 0 ? "ok" : "bad",
         pill: { texto: `${construcao.diferenca >= 0 ? "▲" : "▼"} ${brl(Math.abs(construcao.diferenca))} ${construcao.diferenca >= 0 ? "acima" : "abaixo"} do planejado`, bom: construcao.diferenca >= 0 },
-        cmp: ["Quanto o saldo do Itaú mudou + o dinheiro que ficou na loja"] },
+        linhas: [{ a: `Itaú ${construcao.doBanco >= 0 ? "subiu" : "desceu"} na semana`, b: sinal(construcao.doBanco) },
+                 { a: "Dinheiro que ficou na loja", b: sinal(construcao.daLoja) },
+                 { a: "= Caixa gerado", b: sinal(construcao.construido), forte: true }] },
       { et: "Fim · vai fechar em", lado: `domingo ${ddmm(construcao.fim)}`, valor: (construcao.vaiFechar < 0 ? "− " : "") + brl(Math.abs(construcao.vaiFechar)), tom: construcao.vaiFechar >= construcao.meta ? "ok" : "bad",
-        linhas: [...(construcao.aPagarSemana ? [{ a: "Boletos que ainda vencem", b: "− " + brl(construcao.aPagarSemana), tom: "bad" as const }] : []),
-                 { a: construcao.faltam > 0 ? "Para bater a meta, falta" : "Meta da semana", b: construcao.faltam > 0 ? brl(construcao.faltam) : "batida ✓" }] },
+        linhas: [{ a: "Meta da semana", b: brl(construcao.meta) },
+                 { a: construcao.diferenca >= 0 ? "Acima do planejado" : "Abaixo do planejado", b: sinal(construcao.diferenca), tom: construcao.diferenca >= 0 ? "ok" : "bad" },
+                 ...(construcao.aPagarSemana ? [{ a: "Boletos que ainda vencem", b: "− " + brl(construcao.aPagarSemana), tom: "bad" as const }] : []),
+                 { a: "= Vai fechar em", b: (construcao.vaiFechar < 0 ? "− " : "") + brl(Math.abs(construcao.vaiFechar)), forte: true }],
+        cmp: [construcao.faltam > 0 ? <Fragment key="f">Para bater a meta, falta <b>{brl(construcao.faltam)}</b></Fragment> : "Meta da semana batida ✓"] },
     ],
   });
-  if (contaAgora) linhas.push({
-    n: "03", titulo: "Conta da empresa", sub: "o saldo do Itaú, o que já foi pago depois e o que tem que ter agora", link: { href: "/banco", texto: "banco" },
-    quadros: [
-      { et: "Começo · saldo inicial", lado: `Itaú ${ddmm(contaAgora.data)}`, valor: brl(contaAgora.saldo), cmp: ["Último saldo do extrato ou informado no Painel"] },
-      { et: "Meio · pagamentos depois", lado: contaAgora.qtd === 1 ? "1 pagamento" : `${contaAgora.qtd} pagamentos`, valor: (contaAgora.boletos ? "− " : "") + brl(contaAgora.boletos), tom: contaAgora.boletos ? "bad" : "",
-        linhas: contaAgora.lista.slice(0, 3).map((x) => ({ a: `${ddmm(x.dia)} · ${x.nome} · ${x.forma}`, b: brl(x.valor) })), vazio: contaAgora.lista.length ? undefined : "Nenhum pagamento lançado depois do saldo." },
-      { et: "Fim · deve ter na conta agora", lado: "Itaú", valor: brl(contaAgora.agora), tom: "laranja", cmp: ["Confira no app do banco: se não bater, falta lançar algum pagamento."] },
-    ],
-  });
+  if (contaAgora) {
+    const porDia = new Map<string, { qtd: number; total: number }>();
+    for (const x of contaAgora.lista) { const t = porDia.get(x.dia) ?? { qtd: 0, total: 0 }; t.qtd++; t.total += x.valor; porDia.set(x.dia, t); }
+    const dias = [...porDia].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+    linhas.push({
+      n: "03", titulo: "Conta da empresa", sub: "com quanto a conta começou, o que foi pago depois e o que tem que ter agora",
+      link: { href: "/banco", texto: "banco" }, mais: { href: "/banco", texto: "Ver mais no Banco" },
+      quadros: [
+        { et: "Começo · a conta tinha", lado: `Itaú ${quando(contaAgora.data)}`, valor: brl(contaAgora.saldo),
+          cmp: [<Fragment key="c">Saldo do Itaú em <b>{ddmm(contaAgora.data)}</b>, pelo extrato ou pelo que você informou no Painel.</Fragment>, "Daqui para frente, o que for pago sai desse valor."] },
+        { et: "Meio · pago depois desse saldo", lado: contaAgora.qtd === 1 ? "1 pagamento" : `${contaAgora.qtd} pagamentos`, valor: (contaAgora.boletos ? "− " : "") + brl(contaAgora.boletos), tom: contaAgora.boletos ? "bad" : "",
+          linhas: contaAgora.lista.length ? [...dias.slice(0, 3).map(([d, t]) => ({ a: `Pago ${quando(d)} · ${t.qtd} ${t.qtd === 1 ? "boleto" : "boletos"}`, b: "− " + brl(Math.round(t.total * 100) / 100) })),
+                   ...(dias.length > 3 ? [{ a: `Outros ${dias.length - 3} dias`, b: "− " + brl(Math.round(dias.slice(3).reduce((s, [, t]) => s + t.total, 0) * 100) / 100) }] : []),
+                   { a: "= Total pago", b: "− " + brl(contaAgora.boletos), forte: true }] : undefined,
+          cmp: contaAgora.lista.length ? ["Só boletos e transferências da conta. Pix e cartão aparecem no extrato do dia seguinte."] : undefined,
+          vazio: contaAgora.lista.length ? undefined : "Nenhum pagamento lançado depois do saldo." },
+        { et: "Fim · deve ter na conta agora", lado: "Itaú", valor: brl(contaAgora.agora), tom: "laranja",
+          linhas: [{ a: `Saldo Itaú ${quando(contaAgora.data)}`, b: brl(contaAgora.saldo) }, { a: "Pago depois", b: "− " + brl(contaAgora.boletos) }, { a: "= Deve ter agora", b: brl(contaAgora.agora), forte: true }],
+          cmp: ["Confira no app do banco: se não bater, falta lançar algum pagamento."] },
+      ],
+    });
+  }
   const maxPag = Math.max(...p.pagamentos.map((c) => c.valor ?? 0), 1);
   const pHoje = p.pagamentos[0];
   const maior = p.pagamentos.reduce((a, c) => ((c.valor ?? 0) > (a.valor ?? 0) ? c : a), p.pagamentos[0]);
   const atras = p.financeiro.find((d) => d.rotulo.startsWith("Boletos atrasados"));
   linhas.push({
-    n: "04", titulo: "Pagamentos", sub: "o que sai hoje, o resto da semana e o total", link: { href: "/boletos", texto: "boletos" },
+    n: "04", titulo: "Pagamentos", sub: "o que sai hoje, o resto da semana e o total", link: { href: "/boletos", texto: "boletos" }, mais: { href: "/boletos", texto: "Ver mais em Boletos" },
     quadros: [
       { et: "Hoje", lado: pHoje?.dica[0].replace(" (hoje)", "") ?? "", valor: brl(pHoje?.valor ?? 0),
         acoes: pHoje?.valor ? [{ tom: "bad", titulo: pHoje.dica[2] ?? "boletos de hoje", texto: "vencem hoje", href: "/boletos", botao: "Pagar" }] : [{ tom: "ok", titulo: "Nada para pagar hoje" }] },
