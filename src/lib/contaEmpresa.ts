@@ -10,10 +10,12 @@ import { boletosDaLoja, fechamentosDaLoja, type Boleto } from "@/lib/dados";
 import type { Fechamento } from "@/lib/fluxo";
 import { proximoDiaUtil, somarDias } from "@/lib/datas";
 import { supabaseServidor } from "@/lib/supabase/servidor";
+import { creditoLiquido, debitoLiquido, folgaCartoes } from "@/lib/taxasCartao";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export type Entradas = { pix: number; debito: number; creditoVale: number; total: number; diasPix: string[] };
+/** Débito e crédito/vale já sem a taxa da maquininha; `taxa` = quanto a maquininha ficou. */
+export type Entradas = { pix: number; debito: number; creditoVale: number; taxa: number; total: number; diasPix: string[] };
 export type PagoConta = { dia: string; nome: string; forma: string; valor: number };
 export type Conferencia = {
   de: string; saldoDe: number; para: string; entrou: Entradas; pago: number; previsto: number; informado: number;
@@ -30,15 +32,15 @@ export type ContaEmpresa = {
 
 /** Pix de [de, ate] (dias com fechamento) + débito e crédito/vale que caem em (de, ate]. */
 export function entradasDasVendas(fech: Fechamento[], de: string, ate: string, pixAte: string): Entradas {
-  let pix = 0, debito = 0, creditoVale = 0;
+  let pix = 0, debito = 0, creditoVale = 0, bruto = 0;
   const diasPix: string[] = [];
   for (const f of fech) {
     if (f.data >= de && f.data <= pixAte && f.pix) { pix += f.pix; diasPix.push(f.data); }
     const deb = proximoDiaUtil(somarDias(f.data, 1)), cre = proximoDiaUtil(somarDias(f.data, 30));
-    if (deb > de && deb <= ate) debito += f.debito;
-    if (cre > de && cre <= ate) creditoVale += f.credito + f.alimentacao;
+    if (deb > de && deb <= ate) { debito += debitoLiquido(f.debito); bruto += f.debito; }
+    if (cre > de && cre <= ate) { creditoVale += creditoLiquido(f.credito, f.alimentacao); bruto += f.credito + f.alimentacao; }
   }
-  return { pix: r2(pix), debito: r2(debito), creditoVale: r2(creditoVale), total: r2(pix + debito + creditoVale), diasPix };
+  return { pix: r2(pix), debito: r2(debito), creditoVale: r2(creditoVale), taxa: r2(bruto - debito - creditoVale), total: r2(pix + debito + creditoVale), diasPix };
 }
 
 const pelaConta = (b: Boleto) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma);
@@ -87,8 +89,8 @@ export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<Cont
     const e = entradasDasVendas(fech, ant.data, atual.data, somarDias(atual.data, -1));
     const p = r2(pagosEntre(ant, atual, atual.data).reduce((s, x) => s + (x.saiu?.valor ?? x.valor), 0));
     const previsto = r2(ant.saldo + e.total - p), diferenca = r2(atual.saldo - previsto);
-    // A Cielo cai com a taxa descontada: até 3% dos cartões (mínimo R$ 20) não conta como erro.
-    const tolerancia = r2(Math.max(20, (e.debito + e.creditoVale) * 0.03));
+    // Os cartões já entram sem a taxa da Cielo; a folga cobre a mistura de bandeiras e arredondamentos.
+    const tolerancia = folgaCartoes(e.debito + e.creditoVale + e.taxa);
     const faltaFech: string[] = [];
     for (let d = ant.data; d < atual.data; d = somarDias(d, 1)) if (!temFech.has(d)) faltaFech.push(d);
     conf = { de: ant.data, saldoDe: ant.saldo, para: atual.data, entrou: e, pago: p, previsto, informado: atual.saldo, diferenca, tolerancia, bateu: Math.abs(diferenca) <= tolerancia, faltaFech };

@@ -3,6 +3,7 @@
 // (dinheiro das vendas − sangria − compras pagas em dinheiro). Planejado no dia = venda prevista do dia × meta de geração (%).
 // Função pura: recebe tudo pronto.
 import { proximoDiaUtil, somarDias } from "./datas";
+import { creditoLiquido, debitoLiquido } from "./taxasCartao";
 import { previsaoDoDia, type Fechamento } from "./fluxo";
 import type { SemanaPlano } from "./criaFluxo";
 
@@ -115,8 +116,8 @@ export function historiaDaSemana(p: {
     }
     // Débito: vendas cujo próximo dia útil é hoje (D+1 útil). Crédito e vale: vendas de 30 dias atrás (D+30, no dia útil).
     for (const g of p.fechamentos) {
-      if (proximoDiaUtil(somarDias(g.data, 1)) === d) debito += g.debito;
-      if (proximoDiaUtil(somarDias(g.data, 30)) === d) creditoVale += g.credito + g.alimentacao;
+      if (proximoDiaUtil(somarDias(g.data, 1)) === d) debito += debitoLiquido(g.debito);
+      if (proximoDiaUtil(somarDias(g.data, 30)) === d) creditoVale += creditoLiquido(g.credito, g.alimentacao);
     }
   }
   const naSemana = p.pagos.filter((x) => x.data >= p.ini && x.data <= ate);

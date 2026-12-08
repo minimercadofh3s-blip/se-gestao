@@ -12,6 +12,7 @@ import { brl } from "@/lib/formato";
 import { ddmm, somarDias } from "@/lib/datas";
 import type { Construcao, HistoriaSemana } from "@/lib/construcaoCaixa";
 import type { ContaEmpresa } from "@/lib/contaEmpresa";
+import { TAXAS_CARTAO } from "@/lib/taxasCartao";
 import { PainelLinhas, type Linha, type Quadro } from "./PainelLinhas";
 type Acao = NonNullable<Quadro["acoes"]>[number];
 import type { montarPainel } from "@/lib/painelHome";
@@ -261,13 +262,13 @@ export function linhaConstrucao(h: HistoriaSemana, hoje: string): Linha {
       quadros: [
         { et: "Começo · entrou na semana", lado: `${ddmm(h.ini)} até ${ate}`, valor: brl(h.entrou), tom: "ok",
           linhas: [{ a: "Pix (cai na hora)", b: "+ " + brl(h.pix) },
-                   { a: "Débito (cai no dia útil seguinte)", b: "+ " + brl(h.debito) },
-                   { a: "Crédito e vale (vendas de 30 dias atrás)", b: "+ " + brl(h.creditoVale) },
+                   { a: "Débito (dia útil seguinte, sem a taxa)", b: "+ " + brl(h.debito) },
+                   { a: "Crédito e vale (de 30 dias atrás, sem a taxa)", b: "+ " + brl(h.creditoVale) },
                    { a: "= Caiu no Itaú", b: brl(h.itau), forte: true },
                    { a: `Dinheiro das vendas · ${h.diasFech} ${h.diasFech === 1 ? "fechamento" : "fechamentos"}`, b: "+ " + brl(h.dinheiro) },
                    { a: "= Entrou", b: brl(h.entrou), forte: true }],
           cmp: [<Fragment key="r">A receber: <b>{brl(h.aReceber)}</b> de crédito e vale vendidos nesta semana (caem daqui a 30 dias).</Fragment>,
-                "Pelos fechamentos do caixa; no banco, o cartão cai com a taxa da Cielo descontada."] },
+                "Pelos fechamentos do caixa, com os cartões já sem a taxa da Cielo."] },
         { et: "Meio · pagou e sobrou", lado: `até ${ate}`, valor: sinalV(h.sobrou), tom: h.sobrou >= 0 ? "ok" : "bad",
           linhas: [{ a: "Entrou", b: brl(h.entrou) },
                    { a: `Boletos e Pix pagos pelo Itaú · ${h.qtdBanco}`, b: "− " + brl(h.pagoBanco) },
@@ -309,13 +310,13 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
         { et: "Meio · entrou e pagou depois", lado: `desde ${quando(c.data)}`, valor: "+ " + brl(c.entrou.total), tom: "ok",
           pill: c.pago ? { texto: `− ${brl(c.pago)} pagos`, bom: false } : undefined,
           linhas: [{ a: "Pix das vendas (cai na hora)", b: "+ " + brl(c.entrou.pix), tom: "ok" },
-                   { a: "Débito (dia útil seguinte)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
-                   { a: "Crédito e vale (30 dias)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" },
+                   { a: "Débito (dia útil seguinte, sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
+                   { a: "Crédito e vale (30 dias, sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" },
                    { a: `Pago pela conta · ${c.pagos.length}`, b: "− " + brl(c.pago), tom: c.pago ? "bad" : "" }],
           cmp: [...(nomes.length ? [nomes.slice(0, 4).join(" · ") + (nomes.length > 4 ? ` e mais ${nomes.length - 4}` : "")] : []), ...(faltaPix ? [faltaPix] : [])] },
         { et: "Fim · provisionado agora", lado: "Itaú", valor: brl(c.agora), tom: "laranja",
           linhas: [{ a: `Saldo ${quando(c.data)}`, b: brl(c.saldo) }, { a: "+ Entrou das vendas", b: "+ " + brl(c.entrou.total) }, { a: "− Pago pela conta", b: "− " + brl(c.pago) }, { a: "= Deve ter agora", b: brl(c.agora), forte: true }],
-          cmp: ["Quando você informar o próximo saldo, o site confere com este valor e mostra a diferença.", "No banco, o cartão cai com a taxa da Cielo: até 3% de diferença nos cartões conta como bateu."] },
+          cmp: ["Quando você informar o próximo saldo, o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
       ],
     };
 }
