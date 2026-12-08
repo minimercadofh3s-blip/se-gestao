@@ -117,7 +117,8 @@ function Fila({ l, registrar }: { l: Linha; registrar: (c: Controle) => () => vo
     const sE = f.parentElement!.querySelector(".pl-sf.e") as HTMLButtonElement, sD = f.parentElement!.querySelector(".pl-sf.d") as HTMLButtonElement;
     const ant = () => { parar(); ir(marca() - 1); }, prox = () => { parar(); ir(marca() + 1); };
     sE.addEventListener("click", ant); sD.addEventListener("click", prox);
-    const iniciar = () => { ir(n, false); marca(); };
+    let largF = 0;
+    const iniciar = () => { if (f.clientWidth === largF) return; largF = f.clientWidth; ir(n, false); marca(); };
     const r0 = requestAnimationFrame(iniciar);
     window.addEventListener("resize", iniciar);
     const sair = registrar({ proximo: () => ir(marca() + 1), parado: () => parado });
@@ -189,9 +190,10 @@ export function PainelLinhas({ topo, linhas }: { topo: ReactNode; linhas: Linha[
     let parar = false, t = 0;
     const c = cv.current!, cx = c.getContext("2d");
     if (cx && !calmo) {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = 1; // leve: a chuva é bem clara, não precisa de tela retina
       let W = 0, H = 0, ys: number[] = [];
-      const tam = () => { W = c.width = innerWidth * dpr; H = c.height = innerHeight * dpr; ys = Array.from({ length: Math.floor(innerWidth / 20) }, () => Math.random() * H); };
+      let larg = 0;
+      const tam = () => { if (innerWidth === larg) return; larg = innerWidth; W = c.width = innerWidth * dpr; H = c.height = innerHeight * dpr; ys = Array.from({ length: Math.floor(innerWidth / 20) }, () => Math.random() * H); };
       tam(); window.addEventListener("resize", tam);
       const dig = "0123456789R$%,.+−";
       const chove = () => {
