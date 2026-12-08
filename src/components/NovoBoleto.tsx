@@ -8,6 +8,7 @@
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { enviarAnexo, lancarBoleto, type Resultado } from "@/app/(sistema)/boletos/acoes";
 import { CATEGORIAS, MERCADORIA } from "@/lib/categorias";
+import { linhaDaDre, textoDre } from "@/lib/dreContas";
 import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import { lerArquivoConta } from "@/lib/lerArquivoConta";
 import { linhaDigitavel, linhaFormatada, type LeituraConta } from "@/lib/leituraConta";
@@ -30,6 +31,7 @@ export function NovoBoleto() {
   const [categoria, setCategoria] = useState("Contas de consumo");
   const [preparando, setPreparando] = useState(false);
   const [np, setNp] = useState(false); // pagamento não previsto (já pago)
+  const [contaTxt, setContaTxt] = useState("");
   const [jaPago, setJaPago] = useState(false); // despesa que já saiu (ex.: gasolina)
   const pago = jaPago || np;
   const [mais, setMais] = useState<number[]>([]); // outros boletos da mesma compra (chaves das linhas)
@@ -54,7 +56,7 @@ export function NovoBoleto() {
     if (preencher("vencimento", l.vencimento)) feitos.push("vencimento");
     if (preencher("fornecedor", l.empresa)) feitos.push(conta ? "empresa" : "fornecedor");
     if (conta) {
-      if (preencher("conta", l.conta)) { feitos.push("conta"); const g = grupoDa(l.conta!); if (g) setCategoria(g); }
+      if (preencher("conta", l.conta)) { feitos.push("conta"); setContaTxt(l.conta!); const g = grupoDa(l.conta!); if (g) setCategoria(g); }
       if (preencher("competencia", l.competencia)) feitos.push("mês de consumo");
       if (preencher("documento", l.documento)) feitos.push("documento");
     }
@@ -102,7 +104,7 @@ export function NovoBoleto() {
         }
       }
       if (!vivo) return;
-      setEnviando(""); setArquivos([]); setMais([]); setJaPago(false);
+      setEnviando(""); setArquivos([]); setMais([]); setJaPago(false); setContaTxt("");
       if (falhas.length) setAviso(`Não consegui anexar: ${falhas.join(", ")}. Anexe depois pelo boleto.`);
     })();
     return () => { vivo = false; };
@@ -145,7 +147,7 @@ export function NovoBoleto() {
           <>
             <label className="c-4">Conta
               <input name="conta" list="contas-sugeridas" required autoComplete="off" placeholder="Ex.: Energia elétrica, Água, Contador"
-                onChange={(e) => { const g = grupoDa(e.target.value); if (g) setCategoria(g); }} />
+                onChange={(e) => { setContaTxt(e.target.value); const g = grupoDa(e.target.value); if (g) setCategoria(g); }} />
             </label>
             <datalist id="contas-sugeridas">{CONTAS.map(([c]) => <option key={c} value={c} />)}</datalist>
             <label className="c-4">Categoria
@@ -153,6 +155,7 @@ export function NovoBoleto() {
                 {GRUPOS.map(([c]) => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
+            <p className="c-12 dre-onde">Na DRE: <b>{textoDre(linhaDaDre(categoria, contaTxt))}</b></p>
             <label className="c-4">Mês de consumo<input name="competencia" type="month" /></label>
             <label className="c-6">Empresa<input name="fornecedor" required autoComplete="off" placeholder="Ex.: Enel, Sabesp, Vivo, RCA Contábil" /></label>
             <label className="c-6">Documento<input name="documento" autoComplete="off" placeholder="Ex.: nº da fatura ou do boleto" /></label>
@@ -160,6 +163,7 @@ export function NovoBoleto() {
         ) : (
           <>
             <input type="hidden" name="categoria" value={MERCADORIA} />
+            <p className="c-12 dre-onde">Na DRE: <b>{textoDre(linhaDaDre(MERCADORIA))}</b></p>
             <label className="c-6">Fornecedor<input name="fornecedor" required autoComplete="off" placeholder="Ex.: Atacadão" /></label>
             <label className="c-6">Documento<input name="documento" autoComplete="off" placeholder="Ex.: NF 146512 · 1/3" /></label>
           </>
