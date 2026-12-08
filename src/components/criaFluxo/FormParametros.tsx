@@ -16,11 +16,11 @@ export function FormParametros({ v, hoje, podeEditar }: { v: ValoresParametros; 
         <label className="c4">Data de abertura
           <input name="abertura" type="date" defaultValue={v.abertura} max={hoje} />
         </label>
-        <label className="c4">Saldo bancário na abertura (Itaú)
+        <label className="c4">Conta Itaú: saldo na abertura
           <input name="saldo_banco" inputMode="decimal" autoComplete="off" placeholder="Ex.: 3.849,00" defaultValue={v.saldoBanco} />
         </label>
-        <label className="c4">Caixa físico na abertura (gaveta + cofre)
-          <input name="caixa_fisico" inputMode="decimal" autoComplete="off" placeholder="Opcional" defaultValue={v.caixaFisico} />
+        <label className="c4">Dinheiro no caixa na abertura (gaveta + cofre)
+          <input name="caixa_fisico" inputMode="decimal" autoComplete="off" placeholder="Ex.: 1.482,00" defaultValue={v.caixaFisico} />
         </label>
         <label className="c3">Meta de geração de caixa (% da venda)
           <input name="pct_meta" inputMode="decimal" autoComplete="off" required defaultValue={v.pctMeta} />
