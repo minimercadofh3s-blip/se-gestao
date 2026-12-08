@@ -15,11 +15,13 @@ export type LeituraNotinhas = {
   achou: string[];                    // notinhas encontradas, para mostrar ("Fita do sistema", "Cielo"…)
   avisos: string[];
   sangriaFita: number | null;         // sangria total da fita, para conferir com as sangrias digitadas
-  caixaFita?: { x0: number; y0: number; x1: number; y1: number }; // onde a fita está na foto (para ler de novo, ampliada)
+  caixas: Partial<Record<Tipo, Caixa>>;
+  poolFita?: PoolFita;                 // números da fita, para juntar com outras leituras // onde cada notinha está na foto (para ler de novo, ampliada)
 };
 
 type Linha = { texto: string; norm: string; y: number; x: number; xc: number };
-type Tipo = "fita" | "cielo" | "pix" | "itau";
+export type Tipo = "fita" | "cielo" | "pix" | "itau";
+export type Caixa = { x0: number; y0: number; x1: number; y1: number };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const soma = (l: number[]) => r2(l.reduce((s, x) => s + x, 0));
@@ -242,10 +244,12 @@ type Saida = { campos: Record<string, CampoLido>; avisos: string[] };
 // Nomes como o leitor costuma ler: "DINMETRO", "DIN EIRO", "0EBITO".
 const DINHEIRO = /^D[I1]N?[HM]?[EF]?[I1T]?R[O0]/;
 const DEBITO = /^[D0O]EB[I1]T[O0Q]/;
+const CONVENIO = /^C[O0][NM][VUY][EÊ]N[IT1L][O0]/;
+const ORDEM_FITA = ["dinheiro", "debito", "credito", "pix", "convenio"];
 
 /** Escolhe um valor por forma de pagamento para somar o total. Todas lidas e somando exato: ótimo. Senão, uma delas
  *  é calculada (total − as outras) e precisa ficar a um dígito de um valor lido dela. */
-function resolverPelaSoma(opcoes: number[][], total: number): { valores: number[]; calc: number } | null {
+function resolverPelaSoma(opcoes: number[][], total: number, extras: number[] = []): { valores: number[]; calc: number } | null {
   const combos = (lista: number[][]): number[][] => lista.reduce<number[][]>((acc, op) => acc.flatMap((a) => op.map((v) => [...a, v])), [[]]);
   if (opcoes.every((o) => o.length) && opcoes.reduce((n, o) => n * o.length, 1) <= 5000)
     for (const c of combos(opcoes)) if (igual(soma(c), total)) return { valores: c, calc: -1 };
@@ -254,7 +258,7 @@ function resolverPelaSoma(opcoes: number[][], total: number): { valores: number[
     if (!outras.every((o) => o.length) || outras.reduce((n, o) => n * o.length, 1) > 5000) continue;
     for (const c of combos(outras)) {
       const resto = r2(total - soma(c));
-      if (resto <= 0 || !opcoes[i].some((v) => umDigito(v, resto))) continue;
+      if (resto <= 0 || ![...opcoes[i], ...extras].some((v) => umDigito(v, resto))) continue;
       const valores = [...c.slice(0, i), resto, ...c.slice(i)];
       return { valores, calc: i };
     }
@@ -276,7 +280,7 @@ function lerFita(ls: Linha[]) {
     else if (/^CREDITO(?! ?S\b)/.test(n) && !/GERADO|CONSUMIDO/.test(n)) cand.credito.push(Math.max(...vs));
     else if (/^P[I1L]X/.test(n)) cand.pix.push(Math.max(...vs));
     // Convênio: na tabela FECHAMENTO CAIXA o valor sai duas vezes ("em caixa" e "fechado"); as duas contam.
-    else if (/^CONVEN[IT1L]O/.test(n)) { const m = Math.max(...vs); cand.convenio.push(...vs.filter((v) => igual(v, m))); }
+    else if (CONVENIO.test(n)) { const m = Math.max(...vs); cand.convenio.push(...vs.filter((v) => igual(v, m))); }
     else if (/^SUPRIMENTO/.test(n)) cand.suprimento.push(vs.at(-1)!);
     else if (/^SANGRIA/.test(n)) cand.sangria.push(vs.at(-1)!);
   }
@@ -286,8 +290,10 @@ function lerFita(ls: Linha[]) {
   // Serve quando a sombra apagou os valores de cima; só vale se a soma der o total da sessão (conferido abaixo).
   const ordem: string[] = [], linhasTabela: number[] = [], valoresTabela: number[][] = [];
   let parte: "" | "formas" | "tabela" = "";
+  const secao: number[] = [], rotulosTabela: string[] = []; // todos os valores do bloco "Forma Pag.", na ordem (a coluna dos valores pode estar meia linha fora)
   for (const l of ls) {
     const n = l.norm;
+    if (parte === "formas" || /^F[O0]RMA P/.test(n)) secao.push(...valores(l.texto).filter((v) => v > 0));
     if (/^F[O0]RMA P/.test(n)) { parte = "formas"; continue; }
     if (/FECHADO|DIFEREN[CÇ]A$|EM CAIXA/.test(n) && parte !== "tabela") { parte = "tabela"; continue; }
     if (/T[O0]TAL VENDID|T[O0]TAL DA SESS/.test(n)) { if (parte === "tabela") break; parte = parte === "formas" ? "" : parte; continue; }
@@ -295,6 +301,8 @@ function lerFita(ls: Linha[]) {
       const f = DINHEIRO.test(n) ? "dinheiro" : DEBITO.test(n) ? "debito" : /^CREDITO/.test(n) ? "credito" : /^CONVEN/.test(n) ? "convenio" : /^P[I1L]X/.test(n) ? "pix" : null;
       if (f && !ordem.includes(f)) ordem.push(f);
     } else if (parte === "tabela") {
+      const f = DINHEIRO.test(n) ? "dinheiro" : DEBITO.test(n) ? "debito" : /^CREDITO/.test(n) ? "credito" : CONVENIO.test(n) ? "convenio" : /^P[I1L]X/.test(n) ? "pix" : null;
+      if (f) rotulosTabela.push(f);
       const vs = valores(l.texto);
       if (vs.length) { linhasTabela.push(Math.max(...vs)); valoresTabela.push(vs.filter((v) => v > 0)); }
     }
@@ -327,25 +335,24 @@ function lerFita(ls: Linha[]) {
     total = somaTabela; fecha = true;
     campos.s_total = { valor: total, estado: "lido" };
   }
-  // Ainda não fechou: monta as formas pela soma. Cada forma tem os valores lidos na lista "Forma Pag." e na sua
-  // linha da tabela FECHAMENTO CAIXA (em caixa, e a diferença, que é o mesmo valor quando nada foi fechado).
-  // Se todas menos uma batem exato com o total, a que falta é o total menos as outras, e ela tem que parecer
-  // com o que foi lido (o leitor trocou um dígito: 782,83 lido como 182,83).
-  if (!fecha && total != null && ordem.length >= 2 && ordem.length === valoresTabela.length) {
-    const opcoes = ordem.map((f, i) => [...new Set([...(cand[f] ?? []), ...valoresTabela[i]].map(r2))].filter((v) => v > 0 && v < total! + 0.005));
-    const achado = resolverPelaSoma(opcoes, total);
-    if (achado) {
+  // Números desta leitura, por forma (nomes vistos na lista e na tabela), para montar pela soma aqui e juntar com
+  // outras leituras depois.
+  const nomes = ORDEM_FITA.filter((f) => ordem.includes(f) || rotulosTabela.includes(f));
+  const porForma: Record<string, number[]> = {};
+  for (const f of nomes) porForma[f] = [...cand[f]];
+  if (nomes.length === valoresTabela.length) nomes.forEach((f, i) => porForma[f].push(...valoresTabela[i]));
+  // "Valor Fechamento": o que o caixa fechou na hora, que nesta loja é só o convênio.
+  const fechado = ls.filter((l) => /VAL[O0]R FECHAMENT/.test(l.norm)).flatMap((l) => valores(l.texto)).filter((v) => v > 0);
+  const pool: PoolFita = { nomes, totais: cand.total.filter((v) => v > 0), porForma, soltos: [...secao, ...valoresTabela.flat()], fechado };
+  // Ainda não fechou: monta as formas pela soma (ver fitaPelasLeituras). Ex.: o leitor trocou um dígito e
+  // 782,83 saiu 182,83: o dinheiro é o total menos as outras formas.
+  if (!fecha && total != null) {
+    const j = fitaPelasLeituras([{ ...pool, totais: [total] }]);
+    if (j && Object.keys(j).length > 1) {
       for (const k of Object.keys(formas)) formas[k as keyof typeof formas] = null;
-      ordem.forEach((f, i) => {
-        const k = ("s_" + f) as keyof typeof formas;
-        formas[k] = null;
-        campos[k] = i === achado.calc
-          ? { valor: achado.valores[i], estado: "calculado", nota: "a fita saiu apagada: calculei pelo total da sessão menos as outras formas" }
-          : { valor: achado.valores[i], estado: "lido" };
-      });
-      campos.s_total = { valor: total, estado: "lido" };
+      Object.assign(campos, j);
       fecha = true;
-    }
+    } else if (j) campos.s_total = j.s_total; // a soma confirmou o total, mas não dá para saber qual valor é de qual forma
   }
   for (const [k, f] of Object.entries(formas)) {
     if (!f || (!fecha && f.votos < 2)) continue;
@@ -355,7 +362,74 @@ function lerFita(ls: Linha[]) {
   const sup = escolha("suprimento");
   if (sup) campos.s_suprimento = { valor: sup.valor, estado: sup.votos >= 2 || sup.valor === 0 ? "lido" : "confira" };
   const sang = escolha("sangria");
-  return { campos, avisos, sangria: sang ? sang.valor : null };
+  return { campos, avisos, sangria: sang ? sang.valor : null, pool };
+}
+
+/** Números da fita de uma leitura, para juntar com outras (a página inteira e a fita recortada acertam pedaços diferentes). */
+export type PoolFita = { nomes: string[]; totais: number[]; porForma: Record<string, number[]>; soltos: number[]; fechado: number[] };
+
+/** Monta as formas de pagamento da fita com os números de todas as leituras. Vale se somam exatamente um total
+ *  lido; ou se só uma forma não fecha e o que falta difere em um dígito de um número lido (marcada "calculado"). */
+export function fitaPelasLeituras(pools: PoolFita[]): Record<string, CampoLido> | null {
+  const nomes = ORDEM_FITA.filter((f) => pools.some((p) => p.nomes.includes(f)));
+  if (nomes.length < 2) return null;
+  const votos = new Map<number, number>();
+  for (const p of pools) for (const t of p.totais) votos.set(r2(t), (votos.get(r2(t)) ?? 0) + 1);
+  const totais = [...votos.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0]).map(([t]) => t);
+  const opcoes = nomes.map((f) => [...new Set(pools.flatMap((p) => p.porForma[f] ?? []).map(r2))].filter((v) => v > 0));
+  const soltos = [...new Set(pools.flatMap((p) => p.soltos).map(r2))];
+  // Achados os valores que somam o total, decide qual é de qual forma: o que mais foi lido na linha de cada forma
+  // (e o "Valor Fechamento" é o convênio). Sem pista, fica a ordem em que apareceram.
+  const conta = (f: string, v: number) => pools.reduce((n, p) => n + (p.porForma[f] ?? []).filter((x) => igual(x, v)).length + (f === "convenio" && p.fechado.some((x) => igual(x, v)) ? 3 : 0), 0);
+  const permuta = (vs: number[]): number[][] => vs.length <= 1 ? [vs] : vs.flatMap((v, i) => permuta([...vs.slice(0, i), ...vs.slice(i + 1)]).map((r) => [v, ...r]));
+  // Ordem dos valores pelas formas: a única que tem a maior pista (e toda forma com pista). Senão, null.
+  const melhorOrdem = (vs: number[]): number[] | null => {
+    if (vs.length > 5) return null;
+    const ps = permuta(vs).map((p) => ({ p, n: p.reduce((t, v, i) => t + conta(nomes[i], v), 0), todas: p.every((v, i) => conta(nomes[i], v) > 0) }));
+    const max = Math.max(...ps.map((x) => x.n)), melhores = ps.filter((x) => x.n === max);
+    return melhores.length === 1 && melhores[0].todas ? melhores[0].p : null;
+  };
+  const monta = (total: number, valoresAchados: number[], calc: number) => {
+    const valores = calc < 0 ? melhorOrdem(valoresAchados) : valoresAchados;
+    // A soma confirma o total; sem saber com certeza qual valor é de qual forma, as formas ficam em branco
+    // (não fazem falta para o fechamento).
+    if (!valores) return { s_total: { valor: total, estado: "lido" } } as Record<string, CampoLido>;
+    // Com uma forma calculada, o total também pode ter saído com um dígito trocado: fica para conferir.
+    const campos: Record<string, CampoLido> = { s_total: calc < 0 ? { valor: total, estado: "lido" } : { valor: total, estado: "confira", nota: "confira o TOTAL DA SESSÃO na fita" } };
+    nomes.forEach((f, i) => {
+      campos["s_" + f] = i === calc
+        ? { valor: valores[i], estado: "calculado", nota: "a fita saiu apagada: calculei pelo total da sessão menos as outras formas" }
+        : { valor: valores[i], estado: calc < 0 ? "lido" : "confira" };
+    });
+    return campos;
+  };
+  // 1) Os números do bloco "Forma Pag." e da tabela, na ordem em que aparecem (um por forma, na ordem dos nomes),
+  // somando exato. 2) Cada forma com um número lido na linha dela, somando exato. 3) Uma forma calculada, a um dígito do lido.
+  for (const total of totais) for (const p of pools) {
+    const vs = p.soltos.map(r2).filter((v) => v > 0 && v < total - 0.005), n = nomes.length, escolha: number[] = [];
+    const busca = (i: number, falta: number): boolean => {
+      if (escolha.length === n) return igual(falta, 0);
+      for (let j = i; j <= vs.length - (n - escolha.length); j++) {
+        if (vs[j] > falta + 0.005) continue;
+        escolha.push(vs[j]);
+        if (busca(j + 1, r2(falta - vs[j]))) return true;
+        escolha.pop();
+      }
+      return false;
+    };
+    if (vs.length <= 30 && busca(0, total)) return monta(total, escolha, -1);
+  }
+  for (const total of totais) {
+    const ops = opcoes.map((o) => o.filter((v) => v < total - 0.005));
+    const r = ops.every((o) => o.length) ? resolverPelaSoma(ops, total) : null;
+    if (r && r.calc < 0) return monta(total, r.valores, -1);
+  }
+  for (const total of totais) {
+    const ops = opcoes.map((o) => o.filter((v) => v < total - 0.005));
+    const r = resolverPelaSoma(ops, total, soltos);
+    if (r) return monta(total, r.valores, r.calc);
+  }
+  return null;
 }
 
 const NOME_CIELO: Record<string, string> = { c_credito: "crédito", c_debito: "débito", c_refeicao: "refeição", c_alimentacao: "alimentação", c_voucher: "voucher" };
@@ -369,6 +443,8 @@ function lerCielo(ls: Linha[]): Saida {
   let atual: string | null = null;
   const candTotal: number[] = [];
   const doTexto = (t: string) => {
+    // Ponto do milhar virou espaço: "2 635.23" = 2.635,23 (antes de ler, para não sobrar só o "635.23").
+    t = t.replace(/(^|\s)(\d{1,2}) (\d{3}[.,]\d{2})(?!\d)/g, "$1$2$3");
     candTotal.push(...valores(t));
     const sv = semVirgula(t); if (sv != null) candTotal.push(sv);
     // Número partido pelo leitor: "0151 3 55835]" = 3.558,35 (o 1º dígito ficou separado).
@@ -384,7 +460,12 @@ function lerCielo(ls: Linha[]): Saida {
       doTexto(l.texto);
       // O valor às vezes cai na linha de baixo ("TOTAL VENDAS 0147" / "2635 23]").
       const prox = ls[i + 1];
-      if (prox && /^[\d\s.,R$|\]\[:;]+$/.test(prox.texto.trim())) doTexto(prox.texto);
+      if (prox && /^[\d\s.,R$|\]\[:;]+$/.test(prox.texto.trim())) {
+        doTexto(prox.texto);
+        // Quebrou nos centavos: "TOTAL VENDAS 0147 2635" / ".23" = 2.635,23.
+        const fim = /(\d{2,6})\W*$/.exec(l.texto), cent = /^\W*[.,]?\s*(\d{2})\W*$/.exec(prox.texto);
+        if (fim && cent) candTotal.push(Number(fim[1] + "." + cent[1]));
+      }
       atual = null; continue;
     }
     if (/^CREDITO/.test(n)) { atual = "c_credito"; totais[atual] ??= null; continue; }
@@ -394,7 +475,7 @@ function lerCielo(ls: Linha[]): Saida {
     if (/^VOUCHER(?!\s*\/)/.test(n) && !/BENEF/.test(n)) { atual = "c_voucher"; totais[atual] ??= null; continue; }
     if (!atual || totais[atual] != null) continue;
     // "TOTAL", e também como o leitor costuma errar: "TOTAM", "OTAL", "T0TAL", "TOTAI".
-    if (!/^\W*(?:T[O0U]?|[O0])TA[LMI1]\b/.test(n)) {
+    if (!/^\W*(?:T[O0U]?|[O0])TA[LMI1D]\b/.test(n)) {
       // Tipo com uma bandeira só às vezes não imprime a linha TOTAL: a linha única é o total (nada é somado).
       if (/BANDEIRA|QTDE|VALOR$|A VISTA|PARCELADO|^BAN$/.test(n)) continue;
       const v = ultimo(l.texto), sv = v == null ? semVirgula(l.texto) : null;
@@ -403,11 +484,30 @@ function lerCielo(ls: Linha[]): Saida {
       continue;
     }
     // "TOTAL 106 2.207,98": o valor é o último número (o leitor às vezes perde a vírgula: "220798").
-    const v = ultimo(l.texto);
-    totais[atual] = v ?? semVirgula(l.texto);
+    let v = ultimo(l.texto), sv = v == null ? semVirgula(l.texto) : null;
+    // Linha TOTAL sem valor: o valor saiu numa linha só de números logo acima ou abaixo ("038 89556" / "TOTAL 4").
+    if (v == null && sv == null) for (const viz of [ls[i - 1], ls[i + 1]]) {
+      if (!viz || !/^[\d\s.,«»"'“”|:;]+$/.test(viz.texto.trim())) continue;
+      v = ultimo(viz.texto); sv = v == null ? semVirgula(viz.texto) : null;
+      if (v != null || sv != null) break;
+    }
+    if (v == null && sv == null) continue;
+    totais[atual] = v ?? sv;
     conf[atual] = v != null ? 4 : 3;
   }
   for (const k of Object.keys(totais)) if (totais[k] == null && unicas[k]?.length === 1 && Number.isFinite(unicas[k][0].v)) { totais[k] = unicas[k][0].v; conf[k] = unicas[k][0].c; }
+  // Conferência pelas bandeiras: a soma delas é o TOTAL do tipo. Diferindo em um dígito só, o leitor trocou um
+  // número (no TOTAL, ex.: 895,58 no lugar de 895,56, ou numa bandeira): a soma das bandeiras é a outra opção,
+  // que só vale se fizer a soma geral fechar com o TOTAL VENDAS.
+  const alt: Record<string, number> = {};
+  for (const k of Object.keys(totais)) {
+    const b = (unicas[k] ?? []).map((u) => u.v).filter((v) => Number.isFinite(v) && v > 0);
+    const t = totais[k];
+    if (b.length < 2 || t == null) continue;
+    const sb = soma(b);
+    if (igual(sb, t)) conf[k] = (conf[k] ?? 0) + 2;
+    else if (umDigito(sb, t)) alt[k] = sb;
+  }
   const campos: Record<string, CampoLido> = {}, avisos: string[] = [];
   const lidos = Object.entries(totais).filter((e): e is [string, number] => e[1] != null);
   const faltam = Object.keys(totais).filter((k) => totais[k] == null);
@@ -416,14 +516,36 @@ function lerCielo(ls: Linha[]): Saida {
   // Conferência: a soma dos TOTAIS tem que dar o TOTAL VENDAS impresso no fim da notinha.
   const fecha = !faltam.length && cands.find((t) => igual(t, sm));
   if (fecha) {
-    for (const [k, v] of lidos) campos[k] = { valor: v, estado: "lido" };
+    // Fechou, mas a soma das bandeiras de um tipo discorda: dois números trocados que se compensaram. Confira.
+    for (const [k, v] of lidos) campos[k] = alt[k] != null
+      ? { valor: v, estado: "confira", nota: `as bandeiras somam ${br(alt[k])}` }
+      : { valor: v, estado: "lido" };
     campos.c_total = { valor: fecha, estado: "lido" };
     return { campos, avisos };
   }
+  // Não fechou: tenta trocar os TOTAIS pela soma das bandeiras (um ou mais tipos) para ver se fecha.
+  const ks = Object.keys(alt);
+  if (!faltam.length && ks.length && ks.length <= 4) {
+    for (let mask = 1; mask < 1 << ks.length; mask++) {
+      const troca = ks.filter((_, i) => mask & (1 << i));
+      const novo = lidos.map(([k, v]) => [k, troca.includes(k) ? alt[k] : v] as [string, number]);
+      const t = cands.find((c) => igual(c, soma(novo.map(([, v]) => v))));
+      if (t == null) continue;
+      for (const [k, v] of novo) campos[k] = troca.includes(k)
+        ? { valor: v, estado: "calculado", nota: `li ${br(totais[k]!)}; as bandeiras somam ${br(v)}, que fecha com o TOTAL VENDAS` }
+        : { valor: v, estado: "lido" };
+      campos.c_total = { valor: t, estado: "lido" };
+      return { campos, avisos };
+    }
+  }
   // Não fechou. Se faltou um tipo só (ou um saiu com um dígito errado), ele é o TOTAL VENDAS menos os outros.
   // Usa o TOTAL VENDAS mais perto da soma (o leitor às vezes lê também a quantidade de vendas, "0147").
-  const perto = cands.filter((t) => t > sm * 0.6 && t < sm * 1.6).sort((a, b) => Math.abs(a - sm) - Math.abs(b - sm))[0];
-  if (perto != null && faltam.length <= 1 && lidos.length >= 2) {
+  // Faltando um tipo, o TOTAL VENDAS é maior que a soma dos lidos: o menor candidato acima dela.
+  const perto = faltam.length === 1
+    ? cands.filter((t) => t > sm + 0.005).sort((a, b) => a - b)[0]
+    : cands.filter((t) => t > sm * 0.6 && t < sm * 1.6).sort((a, b) => Math.abs(a - sm) - Math.abs(b - sm))[0];
+  // Valor de centavos ("0,67") num total de tipo é leitura errada: aí não dá para calcular nada pela soma.
+  if (perto != null && faltam.length <= 1 && lidos.length >= 2 && lidos.every(([, v]) => v >= 1)) {
     const alvo = faltam[0] ?? lidos.reduce((m, [k]) => ((conf[k] ?? 0) < (conf[m] ?? 0) ? k : m), lidos[0][0]);
     const resto = r2(perto - soma(lidos.filter(([k]) => k !== alvo).map(([, v]) => v)));
     const antes = totais[alvo];
@@ -498,7 +620,8 @@ function lerItau(ls: Linha[]): Saida {
   // Só uma seção (o mais comum: só vale) e a coluna dos valores saiu torta, longe da linha TOTAL: o total da
   // seção é o mesmo total geral. Pega o valor que se repete, ou o maior; confere se as bandeiras somam ele.
   const secoes = Object.keys(totais);
-  const todosValores = ls.flatMap((l) => valores(l.texto)).filter((x) => x > 0);
+  // Só valores impressos com "R$" (a máquina do Itaú sempre imprime): números de outra notinha vizinha não entram.
+  const todosValores = ls.filter((l) => /[R$n]\s?\$|\$/.test(l.texto)).flatMap((l) => valores(l.texto)).filter((x) => x > 0);
   if (secoes.length <= 1 && todosValores.length >= 2 && !(todos.length >= 2 && igual(todos[0], todos.at(-1)!))) {
     const rep = maisVotado(todosValores);
     const t = rep && rep.votos >= 2 ? rep.valor : Math.max(...todosValores);
@@ -515,8 +638,8 @@ function lerItau(ls: Linha[]): Saida {
   const sm = r2(soma(Object.values(totais).map((x) => x ?? 0)));
   // Conferido só com duas linhas de total diferentes (a da seção e a final); uma linha só não confere nada.
   const fecha = geral != null && todos.length >= 2 && igual(sm, geral);
-  for (const [k, x] of Object.entries(totais)) if (x != null) campos[k] = { valor: x, estado: fecha ? "lido" : "confira" };
-  if (geral != null) {
+  for (const [k, x] of Object.entries(totais)) if (x) campos[k] = { valor: x, estado: fecha ? "lido" : "confira" };
+  if (geral) {
     campos.l_total = { valor: geral, estado: fecha ? "lido" : "confira" };
     if (!fecha && todos.length < 2) avisos.push(`Itaú: só consegui ler uma linha de TOTAL (${br(geral)}). Olhe na notinha e confira antes de salvar.`);
     else if (!fecha) avisos.push(`Itaú: os totais que li somam ${br(sm)} e o TOTAL geral é ${br(geral)}. Olhe na notinha e corrija os valores marcados antes de salvar.`);
@@ -535,20 +658,28 @@ const br = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDig
 // ───────────── 4. Tudo junto ─────────────
 
 export function lerNotinhas(palavras: Palavra[], largura: number): LeituraNotinhas {
-  const out: LeituraNotinhas = { campos: {}, achou: [], avisos: [], sangriaFita: null };
+  const out: LeituraNotinhas = { campos: {}, achou: [], avisos: [], sangriaFita: null, caixas: {} };
   const vistos = new Set<Tipo>();
   for (const col of colunas(palavras, largura)) {
     for (const { tipo, ls } of notinhasDaColuna(linhas(col))) {
-      if (vistos.has(tipo)) continue; // a mesma notinha não entra duas vezes
-      vistos.add(tipo);
-      out.achou.push(NOME[tipo]);
-      if (tipo === "fita") {
+      {
         const alt = [...col].map((p) => p.h).sort((a, b) => a - b)[Math.floor(col.length / 2)] || 10;
         const y0 = Math.min(...ls.map((l) => l.y)) - alt * 2, y1 = Math.max(...ls.map((l) => l.y)) + alt * 2;
         const dela = col.filter((p) => p.y + p.h / 2 >= y0 && p.y + p.h / 2 <= y1);
-        if (dela.length) out.caixaFita = { x0: Math.min(...dela.map((p) => p.x)), y0, x1: Math.max(...dela.map((p) => p.x + p.w)), y1 };
+        // Bordas pela maioria das palavras (5% de cada lado ficam de fora): uma palavra da notinha vizinha que
+        // entrou nesta coluna não estica o recorte por cima da outra notinha.
+        const xs0 = dela.map((p) => p.x).sort((a, b) => a - b), xs1 = dela.map((p) => p.x + p.w).sort((a, b) => a - b);
+        const q = Math.floor(dela.length * 0.05);
+        if (dela.length) {
+          const c: Caixa = { x0: xs0[q], y0, x1: xs1[xs1.length - 1 - q], y1 }, ja = out.caixas[tipo];
+          // Pedaço da mesma notinha em outra coluna (ex.: os valores do Itaú, bem à direita): o recorte cobre os dois.
+          out.caixas[tipo] = ja ? { x0: Math.min(ja.x0, c.x0), y0: Math.min(ja.y0, c.y0), x1: Math.max(ja.x1, c.x1), y1: Math.max(ja.y1, c.y1) } : c;
+        }
       }
-      if (tipo === "fita") { const f = lerFita(ls); Object.assign(out.campos, f.campos); out.avisos.push(...f.avisos); out.sangriaFita = f.sangria; }
+      if (vistos.has(tipo)) continue; // a mesma notinha não entra duas vezes
+      vistos.add(tipo);
+      out.achou.push(NOME[tipo]);
+      if (tipo === "fita") { const f = lerFita(ls); out.poolFita = f.pool; Object.assign(out.campos, f.campos); out.avisos.push(...f.avisos); out.sangriaFita = f.sangria; }
       else { const s = tipo === "cielo" ? lerCielo(ls) : tipo === "pix" ? lerPix(ls) : lerItau(ls); Object.assign(out.campos, s.campos); out.avisos.push(...s.avisos); }
     }
   }
