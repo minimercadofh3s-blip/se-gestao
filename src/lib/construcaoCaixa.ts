@@ -2,7 +2,7 @@
 // Construído no dia = o que o saldo do Itaú mudou no dia (pelo extrato) + o que mudou no dinheiro da loja
 // (dinheiro das vendas − sangria − compras pagas em dinheiro). Planejado no dia = venda prevista do dia × meta de geração (%).
 // Função pura: recebe tudo pronto.
-import { somarDias } from "./datas";
+import { proximoDiaUtil, somarDias } from "./datas";
 import { previsaoDoDia, type Fechamento } from "./fluxo";
 import type { SemanaPlano } from "./criaFluxo";
 
@@ -24,6 +24,8 @@ export type Construcao = {
   aPagarSemana?: number;
   /** As partes do construído na semana e o último dia que entrou na conta. */
   doBanco: number; daLoja: number; ate: string | null;
+  /** A semana contada como história (preenchida pelo Painel). */
+  historia?: HistoriaSemana;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -74,5 +76,61 @@ export function construcaoDoCaixa(p: {
     doBanco: r2(feitos.reduce((s, d) => s + (d.banco ?? 0), 0)), daLoja: r2(feitos.reduce((s, d) => s + (d.especie ?? 0), 0)), ate: feitos.at(-1)?.data ?? null,
     dias, faltam: r2(Math.max(0, sem.meta - construido)), diasQueFaltam,
     mes: { meta: r2(p.semanas.reduce((s, w) => s + w.meta, 0)), construido: r2(mf.reduce((s, d) => s + d.caixa!, 0)), planejado: r2(mf.reduce((s, d) => s + d.caixaPlan, 0)) },
+  };
+}
+
+// ───────────────────────── A semana contada como história ─────────────────────────
+// 1) Entrou: o que caiu no Itaú pelas vendas (Pix na hora, débito D+1 útil, crédito e vale D+30 útil) + o dinheiro das vendas.
+// 2) Pagou: boletos e Pix pela conta + o que foi pago em dinheiro (e a sangria). Sobrou = entrou − pagou (o caixa gerado de fato).
+// 3) Planejado × realizado: venda e construção de caixa, até o último fechamento lançado.
+export type HistoriaSemana = {
+  ini: string; fim: string; ate: string;
+  pix: number; debito: number; creditoVale: number; itau: number; dinheiro: number; entrou: number;
+  /** Crédito e vale vendidos na semana: ainda vão cair (D+30). */
+  aReceber: number;
+  pagoBanco: number; qtdBanco: number; pagoDinheiro: number; qtdDinheiro: number; sangria: number; pagou: number;
+  sobrou: number;
+  /** Último dia com fechamento lançado (null = nenhum na semana) e se hoje ainda está sem fechamento. */
+  ultimoFech: string | null; semFechHoje: boolean; diasFech: number;
+  vendaPlan: number; vendaReal: number; pctMeta: number; metaAte: number; metaSemana: number; falta: number;
+  /** Boletos e Pix em aberto que ainda saem do banco até domingo (preenchido pelo Painel). */
+  aPagar?: number;
+};
+
+export function historiaDaSemana(p: {
+  ini: string; fim: string; hoje: string; pctMeta: number; metaSemana: number;
+  fechamentos: Fechamento[];
+  /** Pagamentos feitos: data em que saíram, valor e forma (Boleto, Pix, Dinheiro, Sangria). */
+  pagos: { data: string; valor: number; forma: string }[];
+}): HistoriaSemana {
+  const ate = p.hoje < p.fim ? p.hoje : p.fim;
+  const fech = new Map(p.fechamentos.map((f) => [f.data, f]));
+  let pix = 0, debito = 0, creditoVale = 0, dinheiro = 0, sangria = 0, aReceber = 0, vendaPlan = 0, vendaReal = 0, diasFech = 0;
+  let ultimoFech: string | null = null;
+  for (let d = p.ini; d <= ate; d = somarDias(d, 1)) {
+    const f = fech.get(d);
+    if (f) {
+      pix += f.pix; dinheiro += f.dinheiro; sangria += f.sangria; aReceber += f.credito + f.alimentacao;
+      vendaReal += f.vendaSistema; vendaPlan += previsaoDoDia(p.fechamentos, d); diasFech++; ultimoFech = d;
+    }
+    // Débito: vendas cujo próximo dia útil é hoje (D+1 útil). Crédito e vale: vendas de 30 dias atrás (D+30, no dia útil).
+    for (const g of p.fechamentos) {
+      if (proximoDiaUtil(somarDias(g.data, 1)) === d) debito += g.debito;
+      if (proximoDiaUtil(somarDias(g.data, 30)) === d) creditoVale += g.credito + g.alimentacao;
+    }
+  }
+  const naSemana = p.pagos.filter((x) => x.data >= p.ini && x.data <= ate);
+  const emDinheiro = naSemana.filter((x) => /^(dinheiro|sangria)/i.test(x.forma));
+  const peloBanco = naSemana.filter((x) => !/^(dinheiro|sangria)/i.test(x.forma));
+  const pagoBanco = r2(peloBanco.reduce((s, x) => s + x.valor, 0)), pagoDinheiro = r2(emDinheiro.reduce((s, x) => s + x.valor, 0));
+  const itau = r2(pix + debito + creditoVale), entrou = r2(itau + dinheiro);
+  const pagou = r2(pagoBanco + pagoDinheiro + sangria), sobrou = r2(entrou - pagou);
+  const metaAte = r2(vendaPlan * p.pctMeta);
+  return {
+    ini: p.ini, fim: p.fim, ate,
+    pix: r2(pix), debito: r2(debito), creditoVale: r2(creditoVale), itau, dinheiro: r2(dinheiro), entrou, aReceber: r2(aReceber),
+    pagoBanco, qtdBanco: peloBanco.length, pagoDinheiro, qtdDinheiro: emDinheiro.length, sangria: r2(sangria), pagou, sobrou,
+    ultimoFech, semFechHoje: p.hoje <= p.fim && !fech.has(p.hoje), diasFech,
+    vendaPlan: r2(vendaPlan), vendaReal: r2(vendaReal), pctMeta: p.pctMeta, metaAte, metaSemana: r2(p.metaSemana), falta: r2(Math.max(0, p.metaSemana - sobrou)),
   };
 }

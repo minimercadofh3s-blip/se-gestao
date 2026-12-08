@@ -30,7 +30,7 @@ import { MARCA_CONCILIACAO } from "@/lib/extrato/marcas";
 import { configDaLoja } from "@/lib/criaFluxoDados";
 import { dinheiroDaLoja } from "@/lib/dinheiroLoja";
 import { planoDoMes } from "@/lib/criaFluxo";
-import { construcaoDoCaixa } from "@/lib/construcaoCaixa";
+import { construcaoDoCaixa, historiaDaSemana } from "@/lib/construcaoCaixa";
 import { cookies } from "next/headers";
 import { COOKIE_QUADROS, lerOcultos } from "@/lib/quadrosPainel";
 import { codificar, type ResumoFoto, type Tom } from "@/lib/resumoFoto";
@@ -101,6 +101,15 @@ export async function dadosDoPainel(loja: Loja) {
   })();
   // Boletos que ainda vão sair nesta semana (só para mostrar ao lado: o plano não conhece a agenda).
   const aPagarSemana = construcao ? Math.round(bolMes.filter((b) => !b.pago && b.pagarEm >= hoje && b.pagarEm <= construcao.fim && !/^(dinheiro|sangria)/i.test(b.forma)).reduce((s, b) => s + b.valor, 0) * 100) / 100 : 0;
+  if (construcao) {
+    const { cfg } = await seguro(configDaLoja(loja.id), { cfg: null as never, salvo: false, falta: true });
+    const dia = (b: (typeof bolMes)[number]) => b.saiu?.data ?? b.pagarEm;
+    construcao.historia = historiaDaSemana({
+      ini: construcao.ini, fim: construcao.fim, hoje, pctMeta: cfg?.pctMeta ?? 0, metaSemana: construcao.meta, fechamentos: fech,
+      pagos: bolMes.filter((b) => b.pago && b.forma !== "Cartão").map((b) => ({ data: dia(b), valor: b.saiu?.valor ?? b.valor, forma: b.forma })),
+    });
+  }
+  if (construcao?.historia) construcao.historia.aPagar = aPagarSemana;
   if (construcao && aPagarSemana) {
     construcao.aPagarSemana = aPagarSemana;
     construcao.vaiFechar = Math.round((construcao.vaiFechar - aPagarSemana) * 100) / 100;
