@@ -9,6 +9,7 @@ import "server-only";
 import { boletosDaLoja, fechamentosDaLoja, type Boleto } from "@/lib/dados";
 import type { Fechamento } from "@/lib/fluxo";
 import { proximoDiaUtil, somarDias } from "@/lib/datas";
+import { segundaDa } from "@/lib/capacidade";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { creditoLiquido, debitoLiquido, folgaCartoes } from "@/lib/taxasCartao";
 
@@ -25,6 +26,8 @@ export type Conferencia = {
 };
 export type ContaEmpresa = {
   data: string; saldo: number; entrou: Entradas; pagos: PagoConta[]; pago: number; agora: number;
+  /** Boletos e Pix ainda em aberto que saem pela conta: atrasados e de hoje até domingo. */
+  aPagar: { dia: string; nome: string; valor: number }[];
   /** Dias desde o saldo que ainda não têm fechamento (o Pix deles ainda não entrou). */
   semFech: string[];
   conf: Conferencia | null;
@@ -56,7 +59,7 @@ export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<Cont
   const inicio = ant?.data ?? atual.data;
   const [fech, bols] = await Promise.all([
     fechamentosDaLoja(lojaId, somarDias(inicio, -40), hoje).catch(() => [] as Fechamento[]),
-    boletosDaLoja(lojaId, somarDias(inicio, -5), hoje).catch(() => [] as Boleto[]),
+    boletosDaLoja(lojaId, somarDias(inicio, -5), somarDias(segundaDa(hoje), 6)).catch(() => [] as Boleto[]),
   ]);
   // Quando cada pagamento foi lançado como pago (só importa no dia de um saldo)
   const bordas = new Set([atual.data, ...(ant ? [ant.data] : [])]);
@@ -96,5 +99,8 @@ export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<Cont
     for (let d = ant.data; d < atual.data; d = somarDias(d, 1)) if (!temFech.has(d)) faltaFech.push(d);
     conf = { de: ant.data, saldoDe: ant.saldo, para: atual.data, entrou: e, pagos: pagosC, pago: p, previsto, informado: atual.saldo, diferenca, tolerancia, bateu: Math.abs(diferenca) <= tolerancia, faltaFech };
   }
-  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), semFech, conf };
+  const domingo = somarDias(segundaDa(hoje), 6);
+  const aPagar = bols.filter((b) => !b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && b.pagarEm <= domingo && b.pagarEm >= somarDias(hoje, -30))
+    .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : y.valor - x.valor));
+  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, conf };
 }

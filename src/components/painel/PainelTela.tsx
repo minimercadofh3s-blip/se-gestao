@@ -345,33 +345,35 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
       n: "03", titulo: "Conta da empresa", sub: `provisionado agora ${brl(c.agora)} no Itaú · saldo de ${quando(c.data)} + vendas que caíram − o que foi pago`,
       link: { href: "/banco", texto: "banco" }, mais: { href: "/banco", texto: "Ver mais no Banco" },
       quadros: [
-        cf ? { et: "Conferência · deveria ter", lado: `${ddmm(cf.de)} → ${ddmm(cf.para)}`, valor: brl(cf.previsto), tom: cf.faltaFech.length ? "" : cf.bateu ? "ok" : "bad",
-          pill: cf.faltaFech.length ? undefined : { texto: cf.bateu ? "✓ bateu com o saldo informado" : `${cf.diferenca > 0 ? "▲ sobrou" : "▼ faltou"} ${brl(Math.abs(cf.diferenca))}`, bom: cf.bateu },
+        cf ? { et: "Conferência do saldo", lado: `${ddmm(cf.de)} → ${ddmm(cf.para)}`, valor: brl(cf.previsto), tom: cf.faltaFech.length ? "" : cf.bateu ? "ok" : "bad",
+          pill: cf.faltaFech.length ? undefined : { texto: cf.bateu ? "✓ bateu com o saldo que você lançou" : `⚠ Não bateu: ${cf.diferenca > 0 ? "sobrou" : "faltou"} ${brl(Math.abs(cf.diferenca))}`, bom: cf.bateu },
           linhas: [{ a: `Saldo do Itaú ${ddmm(cf.de)}`, b: brl(cf.saldoDe) },
                    { a: `+ Pix das vendas${cf.entrou.diasPix.length ? ` (${cf.entrou.diasPix.map((x) => ddmm(x)).join(", ")})` : ""}`, b: "+ " + brl(cf.entrou.pix), tom: "ok" },
                    { a: "+ Débito que caiu (sem a taxa)", b: "+ " + brl(cf.entrou.debito), tom: "ok" },
                    ...(cf.entrou.creditoVale ? [{ a: "+ Crédito e vale que caíram (sem a taxa)", b: "+ " + brl(cf.entrou.creditoVale), tom: "ok" as const }] : []),
                    ...cf.pagos.slice(0, 4).map((x) => ({ a: `− ${ddmm(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor), tom: "bad" as const })),
                    ...(cf.pagos.length > 4 ? [{ a: `− e mais ${cf.pagos.length - 4} pagamentos`, b: "− " + brl(Math.round(cf.pagos.slice(4).reduce((s, x) => s + x.valor, 0) * 100) / 100), tom: "bad" as const }] : []),
-                   { a: `= Deveria ter em ${ddmm(cf.para)}`, b: brl(cf.previsto), forte: true },
-                   { a: "Você informou", b: brl(cf.informado) },
+                   { a: `= Pelos lançamentos deveria ter ${ddmm(cf.para)}`, b: brl(cf.previsto), forte: true },
+                   { a: `Saldo que você lançou ${ddmm(cf.para)}`, b: brl(cf.informado), forte: true },
                    { a: "= Diferença", b: (cf.diferenca < 0 ? "− " : cf.diferenca > 0 ? "+ " : "") + brl(Math.abs(cf.diferenca)), forte: true, tom: cf.bateu ? "ok" : "bad" }],
           cmp: [cf.faltaFech.length ? `Falta o fechamento de ${cf.faltaFech.map((d) => ddmm(d)).join(", ")}: sem ele o Pix e o débito desse dia não entram, e a conta não fecha.`
                  : cf.bateu ? "Pelo fechamento, pelo Pix e pelo que foi pago, o saldo está certo." : "A diferença virou pergunta no checklist: o que entrou ou saiu da conta sem estar lançado?"] }
-          : { et: "Conferência · deveria ter", lado: "saldo × saldo", vazio: "Para conferir, lance o saldo do Itaú todo dia de manhã: o site pega o saldo anterior, soma o Pix e o débito do fechamento, tira o que foi pago e mostra quanto deveria ter." },
-        { et: "Começo · tinha + entrou das vendas", lado: `Itaú ${quando(c.data)}`, valor: brl(Math.round((c.saldo + c.entrou.total) * 100) / 100), tom: "ok",
-          linhas: [{ a: `Saldo do Itaú ${quando(c.data)}`, b: brl(c.saldo) },
-                   { a: "+ Pix das vendas (cai na hora)", b: "+ " + brl(c.entrou.pix), tom: "ok" },
-                   { a: "+ Débito (dia útil seguinte, sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
-                   ...(c.entrou.creditoVale ? [{ a: "+ Crédito e vale (30 dias, sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" as const }] : []),
-                   { a: "= Tem com as vendas", b: brl(Math.round((c.saldo + c.entrou.total) * 100) / 100), forte: true }],
-          cmp: [...(faltaPix ? [faltaPix] : []), "Saldo que você informou (ou do extrato) + o que caiu das vendas depois dele."] },
-        { et: "Meio · pagou pela conta", lado: `desde ${quando(c.data)}`, valor: (c.pago ? "− " : "") + brl(c.pago), tom: c.pago ? "bad" : "",
-          linhas: c.pagos.length ? [
-                   ...c.pagos.slice(0, 5).map((x) => ({ a: `${quando(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor) })),
-                   ...(c.pagos.length > 5 ? [{ a: `e mais ${c.pagos.length - 5}`, b: "− " + brl(Math.round(c.pagos.slice(5).reduce((s, x) => s + x.valor, 0) * 100) / 100) }] : []),
-                   { a: "= Pagou", b: "− " + brl(c.pago), forte: true }] : undefined,
-          vazio: c.pagos.length ? undefined : "Nada pago pela conta desde o saldo." },
+          : { et: "Conferência do saldo", lado: "saldo × saldo", vazio: "Para conferir, lance o saldo do Itaú todo dia de manhã: o site pega o saldo anterior, soma o Pix e o débito do fechamento, tira o que foi pago e mostra quanto deveria ter." },
+        (() => {
+          const ate = c.aPagar.filter((x) => x.dia <= hoje), depois = c.aPagar.filter((x) => x.dia > hoje);
+          const soma = (l: typeof ate) => Math.round(l.reduce((s, x) => s + x.valor, 0) * 100) / 100;
+          const sHoje = Math.round((c.agora - soma(ate)) * 100) / 100, sDom = Math.round((sHoje - soma(depois)) * 100) / 100;
+          const item = (x: (typeof ate)[number]) => ({ a: `− ${x.dia < hoje ? `atrasado ${ddmm(x.dia)}` : x.dia === hoje ? "hoje" : ddmm(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor), tom: "bad" as const });
+          const lista = (l: typeof ate, n: number) => [...l.slice(0, n).map(item), ...(l.length > n ? [{ a: `− e mais ${l.length - n} boletos`, b: "− " + brl(soma(l.slice(n))), tom: "bad" as const }] : [])];
+          return { et: "Saldo − boletos", lado: "até domingo", valor: brl(sDom), tom: sDom < 0 ? "bad" : sHoje < 0 ? "bad" : "ok",
+            pill: sHoje < 0 ? { texto: `⚠ falta ${brl(-sHoje)} para os boletos de hoje`, bom: false } : sDom < 0 ? { texto: `⚠ falta ${brl(-sDom)} até domingo`, bom: false } : { texto: "✓ dá para pagar", bom: true },
+            linhas: [{ a: "Tem agora (provisionado)", b: brl(c.agora) },
+                     ...lista(ate, 5),
+                     { a: "= Sobra depois dos de hoje", b: brl(sHoje), forte: true, tom: sHoje < 0 ? "bad" as const : undefined },
+                     ...lista(depois, 5),
+                     { a: "= Sobra até domingo", b: brl(sDom), forte: true, tom: sDom < 0 ? "bad" as const : "ok" as const }],
+            cmp: ["Boletos e Pix em aberto que saem pela conta (os pagos em dinheiro ou sangria ficam fora). As vendas que ainda vão cair na semana não entram aqui."] };
+        })(),
         { et: "Fim · provisionado agora", lado: "Itaú", valor: brl(c.agora), tom: "laranja",
           linhas: [{ a: `Saldo do Itaú ${quando(c.data)}`, b: brl(c.saldo) },
                    { a: "+ Pix das vendas", b: "+ " + brl(c.entrou.pix), tom: "ok" },
@@ -379,7 +381,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
                    ...(c.entrou.creditoVale ? [{ a: "+ Crédito e vale (sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" as const }] : []),
                    { a: `− Pago pela conta · ${c.pagos.length}`, b: "− " + brl(c.pago), tom: c.pago ? "bad" as const : undefined },
                    { a: "= Deve ter agora", b: brl(c.agora), forte: true }],
-          cmp: [<SaldoRapido key="saldo" hoje={hoje} />, "Lance o saldo de manhã, antes de pagar os boletos do dia: o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
+          cmp: [<SaldoRapido key="saldo" hoje={hoje} />, ...(faltaPix ? [faltaPix] : []), "Lance o saldo de manhã, antes de pagar os boletos do dia: o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
       ],
     };
 }
