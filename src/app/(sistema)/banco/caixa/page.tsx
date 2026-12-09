@@ -40,14 +40,14 @@ export default async function Caixa({ searchParams }: PageProps<"/banco/caixa">)
             <tbody>
               <tr><td>Tinha na abertura ({ddmm(agora.abertura)}, Cria Fluxo › Parâmetros)</td><td className="n">{brl(agora.tinha)}</td></tr>
               <tr><td>+ Dinheiro dos fechamentos depois dela{agora.diasVenda ? ` (${agora.diasVenda} ${agora.diasVenda === 1 ? "dia" : "dias"})` : ""}</td><td className="n">+ {brl(agora.vendas)}</td></tr>
-              {agora.sangria > 0 && <tr><td>− Sangrias</td><td className="n">− {brl(agora.sangria)}</td></tr>}
+              {agora.sangria > 0 && <tr><td className="sub2">Sangrias: {brl(agora.sangria)} (já ficaram fora do dinheiro contado; não descontam de novo)</td><td /></tr>}
               {agora.pagos.map((p, i) => <tr key={i}><td>− Pago em dinheiro {ddmm(p.dia)} · {p.nome}</td><td className="n">− {brl(p.valor)}</td></tr>)}
               <tr style={{ fontWeight: 700, background: "var(--soft)" }}><td>= Deve ter agora</td><td className="n">{brl(agora.agora)}</td></tr>
             </tbody>
           </table></div>
           <div className="cb"><p className="sub2">{agora.semFech.length
             ? `Falta lançar o fechamento de ${agora.semFech.slice(-3).map(ddmm).join(", ")}: o dinheiro desse dia ainda não entrou.`
-            : "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou alguma sangria."}</p></div>
+            : "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro."}</p></div>
         </div>
       )}
       <Kpi icone="check" rotulo="Diferença acumulada" valor={(dif > 0 ? "+" : "") + brl(dif)}

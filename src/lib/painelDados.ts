@@ -96,7 +96,7 @@ export async function dadosDoPainel(loja: Loja) {
     return construcaoDoCaixa({
       hoje, abertura: cfg.abertura < mes + "-01" ? somarDias(mes + "-01", -1) : cfg.abertura, pctMeta: cfg.pctMeta, semanas,
       saldos: ext?.saldos ?? [], fechamentos: fech,
-      pagosEmDinheiro: bolMes.filter((b) => /^(dinheiro|sangria)/i.test(b.forma)).map((b) => ({ data: b.pagarEm, valor: b.valor })),
+      pagosEmDinheiro: bolMes.filter((b) => /^dinheiro/i.test(b.forma)).map((b) => ({ data: b.pagarEm, valor: b.valor })),
     });
   })();
   // Teto de compras (regra da planilha Fluxo Semanal): esta semana, a próxima e o pedido de hoje.

@@ -1,15 +1,23 @@
 // Dinheiro da loja agora (gaveta + cofre): o dinheiro da abertura (Cria Fluxo › Parâmetros) + o dinheiro contado
-// em cada fechamento depois dela − sangria − o que foi pago em dinheiro (Boletos com forma Dinheiro ou Sangria).
+// em cada fechamento depois dela − o que foi pago em dinheiro (Boletos com forma Dinheiro).
+// A sangria NÃO é descontada: o dinheiro contado no fechamento já é o que ficou depois dela (o fechamento confere
+// "sistema − sangria = contado"). Pela mesma razão, boleto com forma Sangria não desconta de novo.
+// Para o Painel, separa a semana (de segunda até hoje): tinha antes + cada fechamento − o que saiu em dinheiro.
 // Mesma conta no Painel, no Caixa da loja e no Cria Fluxo.
 import "server-only";
 import { boletosDaLoja, fechamentosDaLoja } from "@/lib/dados";
 import type { Fechamento } from "@/lib/fluxo";
 import { configDaLoja } from "@/lib/criaFluxoDados";
 import { somarDias } from "@/lib/datas";
+import { segundaDa } from "@/lib/capacidade";
 
 export type DinheiroLoja = {
   abertura: string; tinha: number; vendas: number; diasVenda: number; sangria: number;
   pagos: { dia: string; nome: string; valor: number }[]; pagoTotal: number; agora: number; semFech: string[];
+  /** A semana do Painel: desde `semIni` (segunda, ou o dia depois da abertura). */
+  semIni: string; tinhaAntes: number;
+  fechSemana: { dia: string; dinheiro: number; sangria: number }[];
+  pagosSemana: { dia: string; nome: string; valor: number }[]; saiuSemana: number;
 };
 
 /** `fech`: fechamentos já lidos (evita ler de novo), se cobrirem desde o dia seguinte à abertura. */
@@ -23,13 +31,22 @@ export async function dinheiroDaLoja(lojaId: string, hoje: string, fech?: Fecham
     boletosDaLoja(lojaId, de, hoje).catch(() => []),
   ]);
   const noPeriodo = fs.filter((f) => f.data >= de && f.data <= hoje);
-  const pagos = bs.filter((b) => /^(dinheiro|sangria)/i.test(b.forma) && b.pagarEm >= de && b.pagarEm <= hoje)
+  const pagos = bs.filter((b) => /^dinheiro/i.test(b.forma) && b.pagarEm >= de && b.pagarEm <= hoje)
     .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((a, b) => (a.dia < b.dia ? -1 : 1));
   const r = (n: number) => Math.round(n * 100) / 100;
   const vendas = r(noPeriodo.reduce((s, f) => s + f.dinheiro, 0)), sangria = r(noPeriodo.reduce((s, f) => s + f.sangria, 0));
   const pagoTotal = r(pagos.reduce((s, b) => s + b.valor, 0));
   const semFech: string[] = [];
   for (let d = de; d < hoje; d = somarDias(d, 1)) if (!noPeriodo.some((f) => f.data === d)) semFech.push(d);
+  // Semana: da segunda da semana de ontem (na segunda-feira, a semana passada inteira entra) até hoje.
+  const seg = segundaDa(somarDias(hoje, -1));
+  const semIni = seg > de ? seg : de;
+  const antes = r(cfg.caixaFisico + noPeriodo.filter((f) => f.data < semIni).reduce((s, f) => s + f.dinheiro, 0)
+    - pagos.filter((b) => b.dia < semIni).reduce((s, b) => s + b.valor, 0));
+  const fechSemana = noPeriodo.filter((f) => f.data >= semIni).sort((a, b) => (a.data < b.data ? -1 : 1))
+    .map((f) => ({ dia: f.data, dinheiro: r(f.dinheiro), sangria: r(f.sangria) }));
+  const pagosSemana = pagos.filter((b) => b.dia >= semIni);
+  const saiuSemana = r(pagosSemana.reduce((s, b) => s + b.valor, 0));
   return { abertura: cfg.abertura, tinha: cfg.caixaFisico, vendas, diasVenda: noPeriodo.filter((f) => f.dinheiro > 0).length, sangria, pagos, pagoTotal,
-    agora: r(cfg.caixaFisico + vendas - sangria - pagoTotal), semFech };
+    agora: r(cfg.caixaFisico + vendas - pagoTotal), semFech, semIni, tinhaAntes: antes, fechSemana, pagosSemana, saiuSemana };
 }

@@ -1,4 +1,5 @@
 // Tela do Painel (só o desenho). Os dados vêm prontos de src/app/(sistema)/page.tsx (montarPainel).
+import type { DinheiroLoja } from "@/lib/dinheiroLoja";
 import { TrocarApelido } from "../TrocarApelido";
 import { BotaoFoto } from "./BotaoFoto";
 import Link from "next/link";
@@ -61,7 +62,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   saldo: { rotulo: string; valor: string; velho: boolean } | null; conta: string;
   /** Último saldo do Itaú − boletos pagos depois. */
   construcao?: Construcao | null;
-  dinheiroLoja?: { abertura: string; tinha: number; vendas: number; diasVenda: number; sangria: number; pagos: { dia: string; nome: string; valor: number }[]; pagoTotal: number; agora: number; semFech: string[] } | null;
+  dinheiroLoja?: DinheiroLoja | null;
   contaAgora?: ContaEmpresa | null; teto?: TetoDaLoja | null;
   hh: ReturnType<typeof montarHoraHora> | null; metas: MetasDoPainel; semanas: Semana[]; dados: ItemDado[];
   operacao?: { op: OperacaoMes; base: OperacaoMes | null; nomeBase: string; rotulo: string } | null;
@@ -118,37 +119,7 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
   if (construcao?.historia) linhas.push(linhaConstrucao(construcao.historia, hoje, teto?.esta));
   if (contaAgora) linhas.push(linhaConta(contaAgora, hoje));
   if (teto) linhas.push(linhaTeto(teto));
-  if (dinheiroLoja) {
-    const d = dinheiroLoja;
-    const porDia = new Map<string, { qtd: number; total: number }>();
-    for (const x of d.pagos) { const t = porDia.get(x.dia) ?? { qtd: 0, total: 0 }; t.qtd++; t.total += x.valor; porDia.set(x.dia, t); }
-    const dias = [...porDia].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-    const falta = d.semFech.length ? `Falta lançar o fechamento de ${d.semFech.slice(-3).map((x) => quando(x)).join(", ")}: o dinheiro das vendas desse dia ainda não entrou.` : null;
-    linhas.push({
-      n: "", titulo: "Dinheiro da loja", sub: `deve ter agora ${brl(d.agora)} na gaveta e no cofre · ${brl(d.tinha)} da abertura + ${brl(d.vendas)} de vendas em dinheiro − ${brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100)} pagos em dinheiro`,
-      link: { href: "/banco/caixa", texto: "caixa da loja" }, mais: { href: "/banco/caixa", texto: "Ver mais no Caixa da loja" },
-      quadros: [
-        { et: "Começo · tinha + vendas em dinheiro", lado: `desde ${ddmm(d.abertura)}`, valor: brl(Math.round((d.tinha + d.vendas) * 100) / 100),
-          linhas: [{ a: `Tinha na abertura (${ddmm(d.abertura)})`, b: brl(d.tinha) },
-                   { a: `+ Vendas em dinheiro${d.diasVenda ? ` · ${d.diasVenda} ${d.diasVenda === 1 ? "fechamento" : "fechamentos"}` : ""}`, b: "+ " + brl(d.vendas), tom: "ok" as const },
-                   { a: "= Entrou no caixa", b: brl(Math.round((d.tinha + d.vendas) * 100) / 100), forte: true }],
-          cmp: falta ? [falta] : ["A abertura vem do Cria Fluxo › Parâmetros; as vendas em dinheiro, de cada fechamento do caixa."] },
-        { et: "Meio · saiu em dinheiro", lado: d.pagos.length === 1 ? "1 pagamento" : `${d.pagos.length} pagamentos`, valor: (d.pagoTotal + d.sangria ? "− " : "") + brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100), tom: d.pagoTotal + d.sangria ? "bad" : "",
-          linhas: d.pagos.length || d.sangria ? [
-                   ...(d.sangria ? [{ a: "Sangria", b: "− " + brl(d.sangria) }] : []),
-                   ...dias.slice(0, 3).map(([dia, t]) => ({ a: `Pago em dinheiro ${quando(dia)} · ${t.qtd}`, b: "− " + brl(Math.round(t.total * 100) / 100) })),
-                   ...(dias.length > 3 ? [{ a: `Pago em dinheiro · outros ${dias.length - 3} dias`, b: "− " + brl(Math.round(dias.slice(3).reduce((s, [, t]) => s + t.total, 0) * 100) / 100) }] : []),
-                   { a: "= Saiu", b: "− " + brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100), forte: true }] : undefined,
-          cmp: ["Compras e contas pagas com o dinheiro da gaveta (forma Dinheiro ou Sangria em Boletos)."],
-          vazio: d.pagos.length || d.sangria ? undefined : "Nada pago em dinheiro desde a abertura." },
-        { et: "Fim · deve ter em dinheiro agora", lado: "gaveta + cofre", valor: brl(d.agora), tom: "laranja",
-          linhas: [{ a: "Entrou no caixa", b: brl(Math.round((d.tinha + d.vendas) * 100) / 100) },
-                   { a: "− Saiu em dinheiro", b: "− " + brl(Math.round((d.pagoTotal + d.sangria) * 100) / 100) },
-                   { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
-          cmp: [falta ?? "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou a sangria.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
-      ],
-    });
-  }
+  if (dinheiroLoja) linhas.push(linhaDinheiro(dinheiroLoja, hoje));
   const maxPag = Math.max(...p.pagamentos.map((c) => c.valor ?? 0), 1);
   const pHoje = p.pagamentos[0];
   const maior = p.pagamentos.reduce((a, c) => ((c.valor ?? 0) > (a.valor ?? 0) ? c : a), p.pagamentos[0]);
@@ -276,7 +247,7 @@ export function linhaConstrucao(h: HistoriaSemana, hoje: string, teto?: TetoSema
           linhas: [{ a: "Entrou", b: brl(h.entrou) },
                    { a: `Boletos e Pix pagos pelo Itaú · ${h.qtdBanco}`, b: "− " + brl(h.pagoBanco) },
                    { a: `Pago em dinheiro · ${h.qtdDinheiro}`, b: "− " + brl(h.pagoDinheiro) },
-                   ...(h.sangria ? [{ a: "Sangria", b: "− " + brl(h.sangria) }] : []),
+                   ...(h.sangria ? [{ a: "Sangria (já ficou fora do dinheiro contado)", b: brl(h.sangria) }] : []),
                    { a: "= Sobrou (caixa gerado)", b: sinalV(h.sobrou), forte: true }],
           cmp: h.semFechHoje ? ["Hoje ainda sem fechamento: o que foi pago hoje já saiu, mas as vendas de hoje só entram quando o fechamento for lançado."] : undefined },
         { et: "Fim · planejado × realizado", lado: `semana até ${ddmm(h.fim)}`, valor: sinalV(vai), tom: vai >= h.metaSemana ? "ok" : "bad",
@@ -325,30 +296,65 @@ export function linhaTeto(t: TetoDaLoja): Linha {
 }
 
 /** Linha "Conta da empresa": saldo e conferência, o que entrou e foi pago depois, provisionado agora. */
+export function linhaDinheiro(d: DinheiroLoja, hoje: string): Linha {
+  const quando = (x: string) => (x === hoje ? "hoje" : x === somarDias(hoje, -1) ? "ontem" : ddmm(x));
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const entrou = r(d.fechSemana.reduce((s, f) => s + f.dinheiro, 0));
+  const comeco = r(d.tinhaAntes + entrou);
+  const sangria = r(d.fechSemana.reduce((s, f) => s + f.sangria, 0));
+  const ultimo = d.fechSemana.at(-1);
+  const deAbertura = d.semIni === somarDias(d.abertura, 1);
+  const falta = d.semFech.length ? `Falta lançar o fechamento de ${d.semFech.slice(-3).map((x) => quando(x)).join(", ")}: o dinheiro desse dia ainda não entrou.` : null;
+  return {
+    n: "", titulo: "Dinheiro da loja", sub: `deve ter agora ${brl(d.agora)} na gaveta e no cofre${ultimo ? ` · tinha ${brl(d.tinhaAntes)} + fechamento${d.fechSemana.length > 1 ? "s" : ""} ${brl(entrou)}` : ""}${d.saiuSemana ? ` − pago em dinheiro ${brl(d.saiuSemana)}` : ""}`,
+    link: { href: "/banco/caixa", texto: "caixa da loja" }, mais: { href: "/banco/caixa", texto: "Ver mais no Caixa da loja" },
+    quadros: [
+      { et: "Começo · tinha + fechamento", lado: ultimo ? `até ${quando(ultimo.dia)}` : `desde ${ddmm(d.semIni)}`, valor: brl(comeco),
+        linhas: [{ a: deAbertura ? `Tinha na abertura (${ddmm(d.abertura)})` : `Tinha no começo da semana (${ddmm(d.semIni)})`, b: brl(d.tinhaAntes) },
+                 ...d.fechSemana.map((f) => ({ a: `+ Fechamento ${quando(f.dia)} · dinheiro contado`, b: "+ " + brl(f.dinheiro), tom: "ok" as const })),
+                 { a: "= Tem com o fechamento", b: brl(comeco), forte: true }],
+        cmp: [falta ?? (sangria ? `Sangrias da semana: ${brl(sangria)}. Já ficaram fora do dinheiro contado, por isso não descontam de novo.` : "O dinheiro contado de cada fechamento entra aqui assim que o fechamento é lançado.")] },
+      { et: "Meio · saiu em dinheiro", lado: `desde ${ddmm(d.semIni)}`, valor: (d.saiuSemana ? "− " : "") + brl(d.saiuSemana), tom: d.saiuSemana ? "bad" : "",
+        linhas: d.pagosSemana.length ? [
+                 ...d.pagosSemana.slice(0, 5).map((x) => ({ a: `${quando(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor) })),
+                 ...(d.pagosSemana.length > 5 ? [{ a: `e mais ${d.pagosSemana.length - 5}`, b: "− " + brl(r(d.pagosSemana.slice(5).reduce((s, x) => s + x.valor, 0))) }] : []),
+                 { a: "= Saiu", b: "− " + brl(d.saiuSemana), forte: true }] : undefined,
+        cmp: ["Compras e contas pagas com o dinheiro do caixa (forma Dinheiro em Boletos)."],
+        vazio: d.pagosSemana.length ? undefined : "Nada pago em dinheiro nesta semana." },
+      { et: "Fim · deve ter em dinheiro agora", lado: "gaveta + cofre", valor: brl(d.agora), tom: "laranja",
+        linhas: [{ a: "Tem com o fechamento", b: brl(comeco) },
+                 { a: "− Saiu em dinheiro", b: "− " + brl(d.saiuSemana) },
+                 { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
+        cmp: ["Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
+    ],
+  };
+}
+
 export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
   const quando = (d: string) => (d === hoje ? "hoje" : d === somarDias(hoje, -1) ? "ontem" : ddmm(d));
     const c = conta, cf = c.conf;
-    const nomes = c.pagos.map((x) => `${x.nome.split(" ")[0]} ${brl(x.valor)}`);
     const faltaPix = c.semFech.length ? `O Pix de ${c.semFech.map((d) => quando(d)).join(", ")} entra quando o fechamento for lançado.` : null;
     return {
       n: "03", titulo: "Conta da empresa", sub: `provisionado agora ${brl(c.agora)} no Itaú · saldo de ${quando(c.data)} + vendas que caíram − o que foi pago`,
       link: { href: "/banco", texto: "banco" }, mais: { href: "/banco", texto: "Ver mais no Banco" },
       quadros: [
-        { et: "Começo · a conta tinha", lado: `Itaú ${quando(c.data)}`, valor: brl(c.saldo),
-          pill: cf && !cf.faltaFech.length ? { texto: cf.bateu ? "✓ bateu com o previsto" : `${cf.diferenca > 0 ? "▲ sobrou" : "▼ faltou"} ${brl(Math.abs(cf.diferenca))} × previsto`, bom: cf.bateu } : undefined,
-          linhas: cf ? [{ a: `Previsto para ${ddmm(cf.para)} (do saldo de ${ddmm(cf.de)})`, b: brl(cf.previsto) },
-                        { a: "Você informou", b: brl(cf.informado) },
-                        { a: "= Diferença", b: (cf.diferenca < 0 ? "− " : cf.diferenca > 0 ? "+ " : "") + brl(Math.abs(cf.diferenca)), forte: true, tom: cf.bateu ? "ok" : "bad" }] : undefined,
-          cmp: [cf?.faltaFech.length ? `A conferência espera o fechamento de ${cf.faltaFech.map((d) => ddmm(d)).join(", ")}.`
-                 : cf && !cf.bateu ? "A diferença virou pergunta no checklist: o que entrou ou saiu da conta sem estar lançado?"
-                 : "Saldo que você informou (ou do extrato). O que já estava lançado como pago antes dele está dentro."] },
-        { et: "Meio · entrou e pagou depois", lado: `desde ${quando(c.data)}`, valor: "+ " + brl(c.entrou.total), tom: "ok",
-          pill: c.pago ? { texto: `− ${brl(c.pago)} pagos`, bom: false } : undefined,
-          linhas: [{ a: "Pix das vendas (cai na hora)", b: "+ " + brl(c.entrou.pix), tom: "ok" },
-                   { a: "Débito (dia útil seguinte, sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
-                   { a: "Crédito e vale (30 dias, sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" },
-                   { a: `Pago pela conta · ${c.pagos.length}`, b: "− " + brl(c.pago), tom: c.pago ? "bad" : "" }],
-          cmp: [...(nomes.length ? [nomes.slice(0, 4).join(" · ") + (nomes.length > 4 ? ` e mais ${nomes.length - 4}` : "")] : []), ...(faltaPix ? [faltaPix] : [])] },
+        { et: "Começo · tinha + entrou das vendas", lado: `Itaú ${quando(c.data)}`, valor: brl(Math.round((c.saldo + c.entrou.total) * 100) / 100), tom: "ok",
+          pill: cf && !cf.faltaFech.length ? { texto: cf.bateu ? "✓ saldo bateu com o previsto" : `${cf.diferenca > 0 ? "▲ sobrou" : "▼ faltou"} ${brl(Math.abs(cf.diferenca))} × previsto`, bom: cf.bateu } : undefined,
+          linhas: [{ a: `Saldo do Itaú ${quando(c.data)}`, b: brl(c.saldo) },
+                   { a: "+ Pix das vendas (cai na hora)", b: "+ " + brl(c.entrou.pix), tom: "ok" },
+                   { a: "+ Débito (dia útil seguinte, sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
+                   ...(c.entrou.creditoVale ? [{ a: "+ Crédito e vale (30 dias, sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" as const }] : []),
+                   { a: "= Tem com as vendas", b: brl(Math.round((c.saldo + c.entrou.total) * 100) / 100), forte: true }],
+          cmp: [...(faltaPix ? [faltaPix] : []),
+                 cf?.faltaFech.length ? `A conferência do saldo espera o fechamento de ${cf.faltaFech.map((d) => ddmm(d)).join(", ")}.`
+                 : cf && !cf.bateu ? `Previsto para ${ddmm(cf.para)}: ${brl(cf.previsto)}; você informou ${brl(cf.informado)}. A diferença virou pergunta no checklist.`
+                 : "Saldo que você informou (ou do extrato) + o que caiu das vendas depois dele."] },
+        { et: "Meio · pagou pela conta", lado: `desde ${quando(c.data)}`, valor: (c.pago ? "− " : "") + brl(c.pago), tom: c.pago ? "bad" : "",
+          linhas: c.pagos.length ? [
+                   ...c.pagos.slice(0, 5).map((x) => ({ a: `${quando(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor) })),
+                   ...(c.pagos.length > 5 ? [{ a: `e mais ${c.pagos.length - 5}`, b: "− " + brl(Math.round(c.pagos.slice(5).reduce((s, x) => s + x.valor, 0) * 100) / 100) }] : []),
+                   { a: "= Pagou", b: "− " + brl(c.pago), forte: true }] : undefined,
+          vazio: c.pagos.length ? undefined : "Nada pago pela conta desde o saldo." },
         { et: "Fim · provisionado agora", lado: "Itaú", valor: brl(c.agora), tom: "laranja",
           linhas: [{ a: `Saldo ${quando(c.data)}`, b: brl(c.saldo) }, { a: "+ Entrou das vendas", b: "+ " + brl(c.entrou.total) }, { a: "− Pago pela conta", b: "− " + brl(c.pago) }, { a: "= Deve ter agora", b: brl(c.agora), forte: true }],
           cmp: ["Quando você informar o próximo saldo, o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },

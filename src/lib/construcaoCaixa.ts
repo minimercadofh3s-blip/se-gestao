@@ -1,6 +1,6 @@
 // Painel › Construção do caixa: quanto caixa a loja construiu desde a abertura do Cria Fluxo, em números.
 // Construído no dia = o que o saldo do Itaú mudou no dia (pelo extrato) + o que mudou no dinheiro da loja
-// (dinheiro das vendas − sangria − compras pagas em dinheiro). Planejado no dia = venda prevista do dia × meta de geração (%).
+// (dinheiro contado, que já é depois da sangria − compras pagas em dinheiro). Planejado no dia = venda prevista do dia × meta de geração (%).
 // Função pura: recebe tudo pronto.
 import { proximoDiaUtil, somarDias } from "./datas";
 import { creditoLiquido, debitoLiquido } from "./taxasCartao";
@@ -50,7 +50,7 @@ export function construcaoDoCaixa(p: {
     const vendaPlan = r2(previsaoDoDia(p.fechamentos, d));
     const antes = saldo.get(somarDias(d, -1)), agora = saldo.get(d);
     const banco = antes != null && agora != null ? agora - antes : null;
-    const especie = f ? f.dinheiro - f.sangria - dinheiroPago(d) : null;
+    const especie = f ? f.dinheiro - dinheiroPago(d) : null;
     return {
       data: d, venda: f?.vendaSistema ? f.vendaSistema : null, vendaPlan,
       caixa: banco == null ? null : r2(banco + (especie ?? 0)), caixaPlan: r2(vendaPlan * p.pctMeta),
@@ -82,7 +82,7 @@ export function construcaoDoCaixa(p: {
 
 // ───────────────────────── A semana contada como história ─────────────────────────
 // 1) Entrou: o que caiu no Itaú pelas vendas (Pix na hora, débito D+1 útil, crédito e vale D+30 útil) + o dinheiro das vendas.
-// 2) Pagou: boletos e Pix pela conta + o que foi pago em dinheiro (e a sangria). Sobrou = entrou − pagou (o caixa gerado de fato).
+// 2) Pagou: boletos e Pix pela conta + o que foi pago em dinheiro (a sangria já está fora do dinheiro contado: não desconta de novo). Sobrou = entrou − pagou (o caixa gerado de fato).
 // 3) Planejado × realizado: venda e construção de caixa, até o último fechamento lançado.
 export type HistoriaSemana = {
   ini: string; fim: string; ate: string;
@@ -121,11 +121,11 @@ export function historiaDaSemana(p: {
     }
   }
   const naSemana = p.pagos.filter((x) => x.data >= p.ini && x.data <= ate);
-  const emDinheiro = naSemana.filter((x) => /^(dinheiro|sangria)/i.test(x.forma));
+  const emDinheiro = naSemana.filter((x) => /^dinheiro/i.test(x.forma));
   const peloBanco = naSemana.filter((x) => !/^(dinheiro|sangria)/i.test(x.forma));
   const pagoBanco = r2(peloBanco.reduce((s, x) => s + x.valor, 0)), pagoDinheiro = r2(emDinheiro.reduce((s, x) => s + x.valor, 0));
   const itau = r2(pix + debito + creditoVale), entrou = r2(itau + dinheiro);
-  const pagou = r2(pagoBanco + pagoDinheiro + sangria), sobrou = r2(entrou - pagou);
+  const pagou = r2(pagoBanco + pagoDinheiro), sobrou = r2(entrou - pagou);
   const metaAte = r2(vendaPlan * p.pctMeta);
   return {
     ini: p.ini, fim: p.fim, ate,
