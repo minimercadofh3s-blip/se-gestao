@@ -92,11 +92,22 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
   // Corrigir o lançamento (fornecedor, nota, valor, vencimento, forma): muda no site e na planilha de Compras
   const inicial = { fornecedor: b.fornecedor, documento: b.documento, valor: b.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), vencimento: b.vencimento, forma: b.forma };
   const [cor, setCor] = useState({ aberto: false, ...inicial, msg: "", ok: false, fazendo: false });
+  // Outras parcelas: este boleto fica sendo a 1ª
+  const [parc, setParc] = useState<{ vencimento: string; valor: string }[]>([]);
+  const num = (t: string) => Number(t.replace(/\./g, "").replace(",", ".")) || 0;
+  const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const mais = (iso: string, d: number) => new Date(Date.parse(iso + "T12:00:00Z") + d * 864e5).toISOString().slice(0, 10);
+  const somaParc = num(cor.valor) + parc.reduce((t, p) => t + num(p.valor), 0);
+  function dividirIgual() {
+    const n = parc.length + 1, cada = Math.floor((b.valor / n) * 100) / 100, ult = Math.round((b.valor - cada * (n - 1)) * 100) / 100;
+    setCor((x) => ({ ...x, valor: fmt(cada) }));
+    setParc((l) => l.map((p, k) => ({ ...p, valor: fmt(k === l.length - 1 ? ult : cada) })));
+  }
   async function corrigir() {
     setCor((x) => ({ ...x, fazendo: true, msg: "" }));
-    const r = await corrigirBoleto(b.id, { fornecedor: cor.fornecedor, documento: cor.documento, valor: cor.valor, vencimento: cor.vencimento, forma: cor.forma })
+    const r = await corrigirBoleto(b.id, { fornecedor: cor.fornecedor, documento: cor.documento, valor: cor.valor, vencimento: cor.vencimento, forma: cor.forma, parcelas: parc })
       .catch(() => ({ ok: false, erro: "Não consegui salvar. Confira a internet.", aviso: undefined }));
-    setCor((x) => ({ ...x, fazendo: false, ok: r.ok, aberto: !r.ok, msg: r.ok ? "Corrigido no site" + (ehMercadoria(b.categoria) && !r.aviso ? " e na planilha de Compras." : ".") + (r.aviso ? " Atenção: " + r.aviso : "") : r.erro ?? "Erro." }));
+    setCor((x) => ({ ...x, fazendo: false, ok: r.ok, aberto: !r.ok, msg: r.ok ? (parc.length ? `Dividido em ${parc.length + 1} parcelas. ` : "") + "Corrigido no site" + (ehMercadoria(b.categoria) && !r.aviso ? " e na planilha de Compras." : ".") + (r.aviso ? " Atenção: " + r.aviso : "") : r.erro ?? "Erro." }));
   }
 
   return (
@@ -104,19 +115,32 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
       <div className="anx-bloco">
         <b>Corrigir lançamento</b>
         {!cor.aberto ? (
-          <div><button type="button" className="btn-sec" onClick={() => setCor((x) => ({ ...x, aberto: true, ok: false, msg: "" }))}>✏️ Corrigir forma, valor, data ou fornecedor</button></div>
+          <div><button type="button" className="btn-sec" onClick={() => setCor((x) => ({ ...x, aberto: true, ok: false, msg: "" }))}>✏️ Corrigir forma, valor, data, parcelas ou fornecedor</button></div>
         ) : (
           <div className="anx-cor">
             <label>Fornecedor<input value={cor.fornecedor} onChange={(e) => setCor((x) => ({ ...x, fornecedor: e.target.value }))} /></label>
             <label>Nº da nota<input value={cor.documento} onChange={(e) => setCor((x) => ({ ...x, documento: e.target.value }))} /></label>
-            <label>Valor (R$)<input inputMode="decimal" value={cor.valor} onChange={(e) => setCor((x) => ({ ...x, valor: e.target.value }))} /></label>
-            <label>Vencimento<input type="date" value={cor.vencimento} onChange={(e) => setCor((x) => ({ ...x, vencimento: e.target.value }))} /></label>
+            <label>{parc.length ? "Valor da 1ª parcela (R$)" : "Valor (R$)"}<input inputMode="decimal" value={cor.valor} onChange={(e) => setCor((x) => ({ ...x, valor: e.target.value }))} /></label>
+            <label>{parc.length ? "Vencimento da 1ª parcela" : "Vencimento"}<input type="date" value={cor.vencimento} onChange={(e) => setCor((x) => ({ ...x, vencimento: e.target.value }))} /></label>
             <label>Forma de pagamento<select value={cor.forma} onChange={(e) => setCor((x) => ({ ...x, forma: e.target.value }))}>
               {["Boleto", "Pix", "Dinheiro", "Sangria"].map((f) => <option key={f}>{f}</option>)}
             </select></label>
+            {parc.map((p, k) => (
+              <div key={k} style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+                <label style={{ flex: "1 1 140px" }}>Vencimento da {k + 2}ª parcela<input type="date" value={p.vencimento} onChange={(e) => setParc((l) => l.map((x, i) => (i === k ? { ...x, vencimento: e.target.value } : x)))} /></label>
+                <label style={{ flex: "1 1 120px" }}>Valor (R$)<input inputMode="decimal" value={p.valor} onChange={(e) => setParc((l) => l.map((x, i) => (i === k ? { ...x, valor: e.target.value } : x)))} /></label>
+                <button type="button" className="btn-sec" aria-label={`Tirar a ${k + 2}ª parcela`} style={{ minHeight: 40 }} onClick={() => setParc((l) => l.filter((_, i) => i !== k))}>✕</button>
+              </div>
+            ))}
+            <div className="anx-cat" style={{ gridColumn: "1 / -1" }}>
+              <button type="button" className="btn-sec" onClick={() => setParc((l) => [...l, { vencimento: mais(l.at(-1)?.vencimento ?? cor.vencimento, 7), valor: "" }])}>+ Parcela</button>
+              {parc.length > 0 && <button type="button" className="btn-sec" onClick={dividirIgual}>Dividir {fmt(b.valor)} igual</button>}
+            </div>
+            {parc.length > 0 && <p className="anx-mute" style={{ gridColumn: "1 / -1", margin: 0, color: Math.abs(somaParc - b.valor) > 0.05 ? "var(--bad)" : undefined }}>
+              {parc.length + 1} parcelas somam R$ {fmt(somaParc)}{Math.abs(somaParc - b.valor) > 0.05 ? ` · o lançamento era de R$ ${fmt(b.valor)}` : " ✓"}</p>}
             <div className="anx-cat">
               <button type="button" className="btn" disabled={cor.fazendo} onClick={corrigir}>{cor.fazendo ? "Salvando…" : "Salvar correção"}</button>
-              <button type="button" className="anx-excluir" onClick={() => setCor((x) => ({ ...x, ...inicial, aberto: false, msg: "" }))}>cancelar</button>
+              <button type="button" className="anx-excluir" onClick={() => { setParc([]); setCor((x) => ({ ...x, ...inicial, aberto: false, msg: "" })); }}>cancelar</button>
             </div>
             {ehMercadoria(b.categoria) && <p className="anx-mute">A linha deste boleto na planilha de Compras (BASE DE NOTAS) é corrigida junto.</p>}
           </div>

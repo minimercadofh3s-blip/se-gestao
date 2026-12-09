@@ -320,10 +320,15 @@ export async function excluirBoleto(id: string, motivo: string, comentario: stri
 
 // ───────────────────────── Correção ─────────────────────────
 /** Corrige um lançamento (fornecedor, nº da nota, valor, vencimento e forma). Mercadoria: a linha da BASE DE NOTAS muda junto. */
-export async function corrigirBoleto(id: string, d: { fornecedor: string; documento: string; valor: string; vencimento: string; forma: string }): Promise<Resultado> {
+export async function corrigirBoleto(id: string, d: { fornecedor: string; documento: string; valor: string; vencimento: string; forma: string; parcelas?: { vencimento: string; valor: string }[] }): Promise<Resultado> {
   const sessao = await lojaAtual();
   if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
-  const fornecedor = d.fornecedor.trim(), documento = d.documento.trim(), valor = lerValor(d.valor), vencimento = d.vencimento;
+  // Outras parcelas da mesma nota: este boleto vira a 1ª e as outras entram como boletos novos (igual a "Lançar boleto" com mais de um).
+  const extras = (d.parcelas ?? []).map((x) => ({ vencimento: x.vencimento, valor: lerValor(x.valor) }));
+  if (extras.some((x) => !/^\d{4}-\d{2}-\d{2}$/.test(x.vencimento) || !(x.valor > 0))) return { ok: false, erro: "Confira o vencimento e o valor de cada parcela." };
+  const n = extras.length + 1, docBase = d.documento.trim().replace(/\s*·\s*\d+\/\d+$/, "");
+  const comParcela = (k: number) => [docBase, `${k}/${n}`].filter(Boolean).join(" · ");
+  const fornecedor = d.fornecedor.trim(), documento = n > 1 ? comParcela(1) : d.documento.trim(), valor = lerValor(d.valor), vencimento = d.vencimento;
   if (!fornecedor) return { ok: false, erro: "Informe o fornecedor." };
   if (!(valor > 0)) return { ok: false, erro: "Informe um valor maior que zero, por exemplo 1.234,56." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return { ok: false, erro: "Informe a data de vencimento." };
@@ -356,10 +361,23 @@ export async function corrigirBoleto(id: string, d: { fornecedor: string; docume
     ...(daPlanilha && mudouChave ? { chave_planilha: null, hash_planilha: null } : {}),
   }).eq("id", id).eq("loja_id", sessao.loja.id);
   if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
+  const avisos = aviso ? [aviso] : [];
+  for (const [k, x] of extras.entries()) {
+    const doc = comParcela(k + 2);
+    const { error: e2 } = await supabase.from("boletos").insert({
+      loja_id: sessao.loja.id, fornecedor, documento: doc, vencimento: x.vencimento, valor: x.valor, forma: d.forma, observacao: b.observacao ?? null,
+      categoria: b.categoria ?? "Mercadoria", conta: b.conta ?? null, competencia: b.competencia ?? null,
+    });
+    if (e2) { avisos.push(`a parcela ${k + 2}/${n} não foi salva (${e2.message})`); continue; }
+    if (daPlanilha || ehMercadoria(b.categoria)) {
+      const a = await acrescentarBoletoNaPlanilha(sessao.loja.id, { fornecedor, documento: doc, valor: x.valor, vencimento: x.vencimento, forma: d.forma, observacao: String(b.observacao ?? ""), hoje: hojeISO() });
+      if (a) avisos.push(a);
+    }
+  }
   revalidatePath("/boletos");
   revalidatePath("/");
   revalidatePath("/compras");
-  return { ok: true, aviso };
+  return { ok: true, aviso: [...new Set(avisos)].join("; ") || undefined };
 }
 
 // ───────────────────────── Categoria ─────────────────────────
