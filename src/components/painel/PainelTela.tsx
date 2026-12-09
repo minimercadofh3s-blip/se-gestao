@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { SaldoBanco } from "@/components/SaldoBanco";
 import { SaldoRapido } from "./SaldoRapido";
+import { AntecipacaoRapida } from "./AntecipacaoRapida";
 import { Indicador } from "./Indicador";
 import { Colunas, LinhaSaldo, MiniGrafico } from "./Graficos";
 import { Atencao, type ItemAtencao } from "./Atencao";
@@ -351,6 +352,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
                    { a: `+ Pix das vendas${cf.entrou.diasPix.length ? ` (${cf.entrou.diasPix.map((x) => ddmm(x)).join(", ")})` : ""}`, b: "+ " + brl(cf.entrou.pix), tom: "ok" },
                    { a: "+ Débito que caiu (sem a taxa)", b: "+ " + brl(cf.entrou.debito), tom: "ok" },
                    ...(cf.entrou.creditoVale ? [{ a: "+ Crédito e vale que caíram (sem a taxa)", b: "+ " + brl(cf.entrou.creditoVale), tom: "ok" as const }] : []),
+                   ...(cf.entrou.antecipacao ? [{ a: "+ Antecipação do crédito (líquido)", b: "+ " + brl(cf.entrou.antecipacao), tom: "ok" as const }] : []),
                    ...cf.pagos.slice(0, 4).map((x) => ({ a: `− ${ddmm(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor), tom: "bad" as const })),
                    ...(cf.pagos.length > 4 ? [{ a: `− e mais ${cf.pagos.length - 4} pagamentos`, b: "− " + brl(Math.round(cf.pagos.slice(4).reduce((s, x) => s + x.valor, 0) * 100) / 100), tom: "bad" as const }] : []),
                    { a: `= Pelos lançamentos deveria ter ${ddmm(cf.para)}`, b: brl(cf.previsto), forte: true },
@@ -386,9 +388,10 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
                    { a: "+ Pix das vendas", b: "+ " + brl(c.entrou.pix), tom: "ok" },
                    { a: "+ Débito (sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
                    ...(c.entrou.creditoVale ? [{ a: "+ Crédito e vale (sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" as const }] : []),
+                   ...(c.entrou.antecipacao ? [{ a: "+ Antecipação do crédito (líquido)", b: "+ " + brl(c.entrou.antecipacao), tom: "ok" as const }] : []),
                    { a: `− Pago pela conta · ${c.pagos.length}`, b: "− " + brl(c.pago), tom: c.pago ? "bad" as const : undefined },
                    { a: "= Deve ter agora", b: brl(c.agora), forte: true }],
-          cmp: [<SaldoRapido key="saldo" hoje={hoje} />, ...(faltaPix ? [faltaPix] : []), "Lance o saldo de manhã, antes de pagar os boletos do dia: o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
+          cmp: [<SaldoRapido key="saldo" hoje={hoje} />, <AntecipacaoRapida key="antec" hoje={hoje} taxaPadrao={c.antecipacoes[0]?.taxaPct || 2.67} recentes={c.antecipacoes} />, ...(faltaPix ? [faltaPix] : []), "Lance o saldo de manhã, antes de pagar os boletos do dia: o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
       ],
     };
 }

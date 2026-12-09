@@ -28,3 +28,47 @@ export async function salvarSaldo(_antes: Resultado | null, form: FormData): Pro
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/** Antecipação do crédito: grava a antecipação (o líquido entra na conta no dia) e lança a taxa como despesa paga
+ *  (Financeiro › Taxas de cartão, forma Cartão: não sai da conta de novo, só vai para a DRE). */
+export async function salvarAntecipacao(_antes: (Resultado & { id?: string }) | null, form: FormData): Promise<Resultado & { id?: string }> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const data = String(form.get("data") ?? "");
+  const bruto = lerValor(String(form.get("bruto") ?? ""));
+  const liquido = lerValor(String(form.get("liquido") ?? ""));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data > hojeISO()) return { ok: false, erro: "Informe a data da antecipação (hoje ou antes)." };
+  if (!(bruto > 0)) return { ok: false, erro: "Informe o valor bruto antecipado, por exemplo 15.917,90." };
+  if (!(liquido > 0) || liquido > bruto) return { ok: false, erro: "Informe quanto caiu no Itaú (menor que o bruto)." };
+  const taxa = Math.round((bruto - liquido) * 100) / 100, pct = Math.round((taxa / bruto) * 1e6) / 1e4;
+  const supabase = await supabaseServidor();
+  let boletoTaxa: string | null = null;
+  if (taxa > 0) {
+    const { data: b } = await supabase.from("boletos").insert({
+      loja_id: sessao.loja.id, fornecedor: "CIELO (ANTECIPAÇÃO)", documento: null, vencimento: data, valor: taxa, forma: "Cartão",
+      pago: true, pago_em: data, categoria: "Financeiro", conta: "Taxas de cartão", competencia: data.slice(0, 7) + "-01",
+      observacao: `Taxa da antecipação do crédito: ${pct.toFixed(2).replace(".", ",")}% sobre R$ ${bruto.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} (lançada no Painel)`,
+    }).select("id").single();
+    boletoTaxa = b?.id ? String(b.id) : null;
+  }
+  const { data: a, error } = await supabase.from("antecipacoes").insert({ loja_id: sessao.loja.id, data, bruto, liquido, taxa_pct: pct, boleto_taxa: boletoTaxa }).select("id").single();
+  if (error || !a) {
+    if (boletoTaxa) await supabase.from("boletos").delete().eq("id", boletoTaxa).eq("loja_id", sessao.loja.id);
+    return { ok: false, erro: error && /antecipacoes/.test(error.message) ? "Falta rodar a etapa 21 do banco de dados no Supabase." : "Não foi possível salvar" + (error ? ": " + error.message : ".") };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, id: String(a.id) };
+}
+
+/** Desfaz uma antecipação lançada (e a taxa que foi para Boletos). */
+export async function apagarAntecipacao(id: string): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const supabase = await supabaseServidor();
+  const { data: a } = await supabase.from("antecipacoes").select("boleto_taxa").eq("id", id).eq("loja_id", sessao.loja.id).maybeSingle();
+  const { error } = await supabase.from("antecipacoes").delete().eq("id", id).eq("loja_id", sessao.loja.id);
+  if (error) return { ok: false, erro: "Não foi possível desfazer: " + error.message };
+  if (a?.boleto_taxa) await supabase.from("boletos").delete().eq("id", a.boleto_taxa).eq("loja_id", sessao.loja.id);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
