@@ -345,17 +345,27 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
       n: "03", titulo: "Conta da empresa", sub: `provisionado agora ${brl(c.agora)} no Itaú · saldo de ${quando(c.data)} + vendas que caíram − o que foi pago`,
       link: { href: "/banco", texto: "banco" }, mais: { href: "/banco", texto: "Ver mais no Banco" },
       quadros: [
+        cf ? { et: "Conferência · deveria ter", lado: `${ddmm(cf.de)} → ${ddmm(cf.para)}`, valor: brl(cf.previsto), tom: cf.faltaFech.length ? "" : cf.bateu ? "ok" : "bad",
+          pill: cf.faltaFech.length ? undefined : { texto: cf.bateu ? "✓ bateu com o saldo informado" : `${cf.diferenca > 0 ? "▲ sobrou" : "▼ faltou"} ${brl(Math.abs(cf.diferenca))}`, bom: cf.bateu },
+          linhas: [{ a: `Saldo do Itaú ${ddmm(cf.de)}`, b: brl(cf.saldoDe) },
+                   { a: `+ Pix das vendas${cf.entrou.diasPix.length ? ` (${cf.entrou.diasPix.map((x) => ddmm(x)).join(", ")})` : ""}`, b: "+ " + brl(cf.entrou.pix), tom: "ok" },
+                   { a: "+ Débito que caiu (sem a taxa)", b: "+ " + brl(cf.entrou.debito), tom: "ok" },
+                   ...(cf.entrou.creditoVale ? [{ a: "+ Crédito e vale que caíram (sem a taxa)", b: "+ " + brl(cf.entrou.creditoVale), tom: "ok" as const }] : []),
+                   ...cf.pagos.slice(0, 4).map((x) => ({ a: `− ${ddmm(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor), tom: "bad" as const })),
+                   ...(cf.pagos.length > 4 ? [{ a: `− e mais ${cf.pagos.length - 4} pagamentos`, b: "− " + brl(Math.round(cf.pagos.slice(4).reduce((s, x) => s + x.valor, 0) * 100) / 100), tom: "bad" as const }] : []),
+                   { a: `= Deveria ter em ${ddmm(cf.para)}`, b: brl(cf.previsto), forte: true },
+                   { a: "Você informou", b: brl(cf.informado) },
+                   { a: "= Diferença", b: (cf.diferenca < 0 ? "− " : cf.diferenca > 0 ? "+ " : "") + brl(Math.abs(cf.diferenca)), forte: true, tom: cf.bateu ? "ok" : "bad" }],
+          cmp: [cf.faltaFech.length ? `Falta o fechamento de ${cf.faltaFech.map((d) => ddmm(d)).join(", ")}: sem ele o Pix e o débito desse dia não entram, e a conta não fecha.`
+                 : cf.bateu ? "Pelo fechamento, pelo Pix e pelo que foi pago, o saldo está certo." : "A diferença virou pergunta no checklist: o que entrou ou saiu da conta sem estar lançado?"] }
+          : { et: "Conferência · deveria ter", lado: "saldo × saldo", vazio: "Para conferir, lance o saldo do Itaú todo dia de manhã: o site pega o saldo anterior, soma o Pix e o débito do fechamento, tira o que foi pago e mostra quanto deveria ter." },
         { et: "Começo · tinha + entrou das vendas", lado: `Itaú ${quando(c.data)}`, valor: brl(Math.round((c.saldo + c.entrou.total) * 100) / 100), tom: "ok",
-          pill: cf && !cf.faltaFech.length ? { texto: cf.bateu ? "✓ saldo bateu com o previsto" : `${cf.diferenca > 0 ? "▲ sobrou" : "▼ faltou"} ${brl(Math.abs(cf.diferenca))} × previsto`, bom: cf.bateu } : undefined,
           linhas: [{ a: `Saldo do Itaú ${quando(c.data)}`, b: brl(c.saldo) },
                    { a: "+ Pix das vendas (cai na hora)", b: "+ " + brl(c.entrou.pix), tom: "ok" },
                    { a: "+ Débito (dia útil seguinte, sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
                    ...(c.entrou.creditoVale ? [{ a: "+ Crédito e vale (30 dias, sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" as const }] : []),
                    { a: "= Tem com as vendas", b: brl(Math.round((c.saldo + c.entrou.total) * 100) / 100), forte: true }],
-          cmp: [...(faltaPix ? [faltaPix] : []),
-                 cf?.faltaFech.length ? `A conferência do saldo espera o fechamento de ${cf.faltaFech.map((d) => ddmm(d)).join(", ")}.`
-                 : cf && !cf.bateu ? `Previsto para ${ddmm(cf.para)}: ${brl(cf.previsto)}; você informou ${brl(cf.informado)}. A diferença virou pergunta no checklist.`
-                 : "Saldo que você informou (ou do extrato) + o que caiu das vendas depois dele."] },
+          cmp: [...(faltaPix ? [faltaPix] : []), "Saldo que você informou (ou do extrato) + o que caiu das vendas depois dele."] },
         { et: "Meio · pagou pela conta", lado: `desde ${quando(c.data)}`, valor: (c.pago ? "− " : "") + brl(c.pago), tom: c.pago ? "bad" : "",
           linhas: c.pagos.length ? [
                    ...c.pagos.slice(0, 5).map((x) => ({ a: `${quando(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor) })),

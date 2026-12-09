@@ -18,7 +18,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export type Entradas = { pix: number; debito: number; creditoVale: number; taxa: number; total: number; diasPix: string[] };
 export type PagoConta = { dia: string; nome: string; forma: string; valor: number };
 export type Conferencia = {
-  de: string; saldoDe: number; para: string; entrou: Entradas; pago: number; previsto: number; informado: number;
+  de: string; saldoDe: number; para: string; entrou: Entradas; pagos: PagoConta[]; pago: number; previsto: number; informado: number;
   diferenca: number; tolerancia: number; bateu: boolean;
   /** Dias entre os dois saldos ainda sem fechamento: sem eles a conta não fecha (não vira pergunta). */
   faltaFech: string[];
@@ -87,13 +87,14 @@ export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<Cont
   let conf: Conferencia | null = null;
   if (ant) {
     const e = entradasDasVendas(fech, ant.data, atual.data, somarDias(atual.data, -1));
-    const p = r2(pagosEntre(ant, atual, atual.data).reduce((s, x) => s + (x.saiu?.valor ?? x.valor), 0));
+    const pagosC = pagosEntre(ant, atual, atual.data).map((b) => ({ dia: diaDe(b), nome: b.fornecedor, forma: b.forma, valor: b.saiu?.valor ?? b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : 1));
+    const p = r2(pagosC.reduce((s, x) => s + x.valor, 0));
     const previsto = r2(ant.saldo + e.total - p), diferenca = r2(atual.saldo - previsto);
     // Os cartões já entram sem a taxa da Cielo; a folga cobre a mistura de bandeiras e arredondamentos.
     const tolerancia = folgaCartoes(e.debito + e.creditoVale + e.taxa);
     const faltaFech: string[] = [];
     for (let d = ant.data; d < atual.data; d = somarDias(d, 1)) if (!temFech.has(d)) faltaFech.push(d);
-    conf = { de: ant.data, saldoDe: ant.saldo, para: atual.data, entrou: e, pago: p, previsto, informado: atual.saldo, diferenca, tolerancia, bateu: Math.abs(diferenca) <= tolerancia, faltaFech };
+    conf = { de: ant.data, saldoDe: ant.saldo, para: atual.data, entrou: e, pagos: pagosC, pago: p, previsto, informado: atual.saldo, diferenca, tolerancia, bateu: Math.abs(diferenca) <= tolerancia, faltaFech };
   }
   return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), semFech, conf };
 }
