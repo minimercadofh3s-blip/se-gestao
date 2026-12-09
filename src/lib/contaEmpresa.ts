@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 // Conta da empresa (Itaú): o saldo provisionado e a conferência com o saldo que você informa.
 // Regra (a do dono): parte do último saldo informado (de manhã) e
 //   + Pix das vendas: cai na hora, a partir do dia do saldo (entra quando o fechamento do dia é lançado);
@@ -75,7 +76,8 @@ const comAntec = (e: Entradas, l: Antecipacao[]): Entradas => {
 const pelaConta = (b: Boleto) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma);
 const diaDe = (b: Boleto) => b.saiu?.data ?? b.pagarEm;
 
-export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<ContaEmpresa | null> {
+// cache: o Painel e o checklist pedem a mesma conta na mesma abertura de página; faz uma vez só.
+export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promise<ContaEmpresa | null> => {
   const supabase = await supabaseServidor();
   const { data: sb } = await supabase.from("saldos_banco").select("data, saldo, atualizado_em").eq("loja_id", lojaId).lte("data", hoje).order("data", { ascending: false }).limit(2);
   const saldos = (sb ?? []).map((s) => ({ data: String(s.data), saldo: Number(s.saldo), em: Date.parse(String(s.atualizado_em)) }));
@@ -140,4 +142,4 @@ export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<Cont
   const aPagar = bols.filter((b) => !b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && b.pagarEm <= limite && b.pagarEm >= somarDias(hoje, -30))
     .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : y.valor - x.valor));
   return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
-}
+});

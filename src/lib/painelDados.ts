@@ -74,7 +74,8 @@ export async function dadosDoPainel(loja: Loja) {
   const mes = hoje.slice(0, 7);
   const ontem = somarDias(hoje, -1);
 
-  const [fech, prev, pl, comp, prazos, notas, chk, mt, ext, ck, bolMes] = await Promise.all([
+  // Tudo o que não depende de outra consulta sai junto (cada consulta ao banco leva um vaivém pela internet).
+  const [fech, prev, pl, comp, prazos, notas, chk, mt, ext, ck, bolMes, cfgR, teto, contaAgora, semanaBol] = await Promise.all([
     seguro(fechamentosDaLoja(loja.id, somarMes(mes, -1) + "-01", hoje), []),
     seguro(previsaoDaLoja(loja, hoje, 14), null),
     seguro(painelDaLoja(loja.cnpj), null),
@@ -86,10 +87,17 @@ export async function dadosDoPainel(loja: Loja) {
     seguro(extratoDaLoja(loja, somarDias(hoje, -35), hoje), null),
     cookies(),
     seguro(boletosDaLoja(loja.id, mes + "-01", hoje), []),
+    seguro(configDaLoja(loja.id), { cfg: null as never, salvo: false, falta: true }),
+    // Teto de compras (regra da planilha Fluxo Semanal): esta semana, a próxima e o pedido de hoje.
+    seguro(tetoDaLoja(loja, hoje), null),
+    // Conta da empresa agora: último saldo + Pix e cartões das vendas − pagos pela conta (ver contaEmpresa.ts)
+    saldo ? seguro(contaDaEmpresa(loja.id, hoje), null) : Promise.resolve(null),
+    // Boletos das próximas 2 semanas (a construção do caixa usa os desta semana, até domingo)
+    seguro(boletosDaLoja(loja.id, hoje, somarDias(hoje, 13)), []),
   ]);
   // ── Construção do caixa (DCC em números): desde a abertura do Cria Fluxo, semana atual × plano ──
   const construcao = await (async () => {
-    const { cfg } = await seguro(configDaLoja(loja.id), { cfg: null as never, salvo: false, falta: true });
+    const { cfg } = cfgR;
     if (!cfg?.abertura) return null;
     const inicio = cfg.abertura.startsWith(mes) ? somarDias(cfg.abertura, 1) : mes + "-01";
     const semanas = planoDoMes({ mes, inicio, saldoAbertura: (cfg.saldoBanco ?? 0) + (cfg.caixaFisico ?? 0), pctMeta: cfg.pctMeta, prolaboreSemana: cfg.prolaboreSemana, fechamentos: fech, hoje, dias: [] });
@@ -99,13 +107,11 @@ export async function dadosDoPainel(loja: Loja) {
       pagosEmDinheiro: bolMes.filter((b) => /^dinheiro/i.test(b.forma)).map((b) => ({ data: b.pagarEm, valor: b.valor })),
     });
   })();
-  // Teto de compras (regra da planilha Fluxo Semanal): esta semana, a próxima e o pedido de hoje.
-  const teto = await seguro(tetoDaLoja(loja, hoje), null);
-  // Boletos que ainda vão sair nesta semana, até domingo (bolMes só vai até hoje: os da semana vêm do teto).
-  const restoSemana = construcao ? await seguro(boletosDaLoja(loja.id, hoje, construcao.fim), []) : [];
+  // Boletos que ainda vão sair nesta semana, até domingo (bolMes só vai até hoje).
+  const restoSemana = construcao ? (construcao.fim <= somarDias(hoje, 13) ? semanaBol : await seguro(boletosDaLoja(loja.id, hoje, construcao.fim), [])) : [];
   const aPagarSemana = construcao ? Math.round(restoSemana.filter((b) => !b.pago && b.pagarEm >= hoje && b.pagarEm <= construcao.fim && !/^(dinheiro|sangria)/i.test(b.forma)).reduce((s, b) => s + b.valor, 0) * 100) / 100 : 0;
   if (construcao) {
-    const { cfg } = await seguro(configDaLoja(loja.id), { cfg: null as never, salvo: false, falta: true });
+    const { cfg } = cfgR;
     const dia = (b: (typeof bolMes)[number]) => b.saiu?.data ?? b.pagarEm;
     construcao.historia = historiaDaSemana({
       ini: construcao.ini, fim: construcao.fim, hoje, pctMeta: cfg?.pctMeta ?? 0, metaSemana: construcao.meta, fechamentos: fech,
@@ -118,8 +124,6 @@ export async function dadosDoPainel(loja: Loja) {
     construcao.vaiFechar = Math.round((construcao.vaiFechar - aPagarSemana) * 100) / 100;
     construcao.faltam = Math.round(Math.max(0, construcao.meta - construcao.construido + aPagarSemana) * 100) / 100;
   }
-  // ── Conta da empresa agora: último saldo + Pix e cartões das vendas − pagos pela conta (ver contaEmpresa.ts) ──
-  const contaAgora = saldo ? await seguro(contaDaEmpresa(loja.id, hoje), null) : null;
   // ── Dinheiro da loja agora (mesma conta do Caixa da loja e do Cria Fluxo): ver dinheiroLoja.ts ──
   const dinheiroLoja = await seguro(dinheiroDaLoja(loja.id, hoje, fech), null);
   // Cartão do Itaú: quantos lançamentos do extrato ainda esperam resposta na Conciliação
