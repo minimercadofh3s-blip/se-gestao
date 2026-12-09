@@ -106,8 +106,10 @@ export async function boletosDaLoja(lojaId: string, de: string, ate: string): Pr
     const lanc = ((ext ?? []) as { chave: string; data: string; valor: number; descricao: string }[]).map((l) => ({ chave: l.chave, data: l.data, valor: -Number(l.valor), nome: nomeDo(l.descricao) }));
     const base = (l: Linha[]) => l.map((b) => ({ id: b.id, fornecedor: b.fornecedor, valor: Number(b.valor), vencimento: b.vencimento, pagarEm: b.pagar_em ?? proximoDiaUtil(b.vencimento) }));
     const usados = new Set<string>();
-    for (const [id, c] of casarComExtrato(base(emAberto), lanc, usados)) baixa.set(id, c);
+    // Primeiro os já pagos (pagamento confirmado): o "BOLETO PAGO" deles não pode dar baixa em outro boleto de mesmo valor
+    // (ex.: parcela 2/2 igual à 1/2, uma semana depois, que pegava o pagamento da 1/2 e aparecia como paga).
     for (const [id, c] of casarComExtrato(base(linhas.filter((b) => b.pago)), lanc, usados)) saida.set(id, c);
+    for (const [id, c] of casarComExtrato(base(emAberto), lanc, usados)) baixa.set(id, c);
   }
   return linhas
     .map((b) => {
