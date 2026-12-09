@@ -115,7 +115,6 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       metaVenda ? { ...qMes, barra: { pct: metaVenda.progresso!, marca: metaVenda.marca }, cmp: [...(qMes.cmp ?? []), `${Math.round(metaVenda.progresso! * 100)}% da meta de ${metaVenda.meta}`] } : qMes,
     ],
   }];
-  const quando = (d: string) => (d === hoje ? "hoje" : d === somarDias(hoje, -1) ? "ontem" : ddmm(d));
   if (construcao?.historia) linhas.push(linhaConstrucao(construcao.historia, hoje, teto?.esta));
   if (contaAgora) linhas.push(linhaConta(contaAgora, hoje));
   if (teto) linhas.push(linhaTeto(teto));
