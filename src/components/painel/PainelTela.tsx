@@ -360,19 +360,26 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
                  : cf.bateu ? "Pelo fechamento, pelo Pix e pelo que foi pago, o saldo está certo." : "A diferença virou pergunta no checklist: o que entrou ou saiu da conta sem estar lançado?"] }
           : { et: "Conferência do saldo", lado: "saldo × saldo", vazio: "Para conferir, lance o saldo do Itaú todo dia de manhã: o site pega o saldo anterior, soma o Pix e o débito do fechamento, tira o que foi pago e mostra quanto deveria ter." },
         (() => {
-          const ate = c.aPagar.filter((x) => x.dia <= hoje), depois = c.aPagar.filter((x) => x.dia > hoje);
+          const am = c.amanha, dAm = am.dia;
+          const ate = c.aPagar.filter((x) => x.dia <= hoje), deAm = c.aPagar.filter((x) => x.dia > hoje && x.dia <= dAm), depois = c.aPagar.filter((x) => x.dia > dAm);
           const soma = (l: typeof ate) => Math.round(l.reduce((s, x) => s + x.valor, 0) * 100) / 100;
-          const sHoje = Math.round((c.agora - soma(ate)) * 100) / 100, sDom = Math.round((sHoje - soma(depois)) * 100) / 100;
+          const sHoje = Math.round((c.agora - soma(ate)) * 100) / 100, sAm = Math.round((sHoje + am.entra.total - soma(deAm)) * 100) / 100;
+          const nomeAm = dAm === somarDias(hoje, 1) ? "amanhã" : `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date(dAm + "T12:00:00").getDay()]} ${ddmm(dAm)}`;
           const item = (x: (typeof ate)[number]) => ({ a: `− ${x.dia < hoje ? `atrasado ${ddmm(x.dia)}` : x.dia === hoje ? "hoje" : ddmm(x.dia)} · ${x.nome}`, b: "− " + brl(x.valor), tom: "bad" as const });
           const lista = (l: typeof ate, n: number) => [...l.slice(0, n).map(item), ...(l.length > n ? [{ a: `− e mais ${l.length - n} boletos`, b: "− " + brl(soma(l.slice(n))), tom: "bad" as const }] : [])];
-          return { et: "Saldo − boletos", lado: "até domingo", valor: brl(sDom), tom: sDom < 0 ? "bad" : sHoje < 0 ? "bad" : "ok",
-            pill: sHoje < 0 ? { texto: `⚠ falta ${brl(-sHoje)} para os boletos de hoje`, bom: false } : sDom < 0 ? { texto: `⚠ falta ${brl(-sDom)} até domingo`, bom: false } : { texto: "✓ dá para pagar", bom: true },
+          return { et: `Hoje → ${nomeAm}`, lado: "saldo − boletos", valor: brl(sAm), tom: sHoje < 0 || sAm < 0 ? "bad" : "ok",
+            pill: sHoje < 0 ? { texto: `⚠ falta ${brl(-sHoje)} para os boletos de hoje`, bom: false } : sAm < 0 ? { texto: `⚠ falta ${brl(-sAm)} para ${nomeAm}`, bom: false } : { texto: `✓ fica positivo para ${nomeAm}`, bom: true },
             linhas: [{ a: "Tem agora (provisionado)", b: brl(c.agora) },
-                     ...lista(ate, 5),
-                     { a: "= Sobra depois dos de hoje", b: brl(sHoje), forte: true, tom: sHoje < 0 ? "bad" as const : undefined },
-                     ...lista(depois, 5),
-                     { a: "= Sobra até domingo", b: brl(sDom), forte: true, tom: sDom < 0 ? "bad" as const : "ok" as const }],
-            cmp: ["Boletos e Pix em aberto que saem pela conta (os pagos em dinheiro ou sangria ficam fora). As vendas que ainda vão cair na semana não entram aqui."] };
+                     ...(ate.length ? lista(ate, 5) : [{ a: "− Boletos de hoje", b: brl(0) }]),
+                     { a: "= Sobra hoje", b: brl(sHoje), forte: true, tom: sHoje < 0 ? "bad" as const : undefined },
+                     ...(am.entra.debito ? [{ a: `+ Débito que cai ${nomeAm} (sem a taxa)`, b: "+ " + brl(am.entra.debito), tom: "ok" as const }] : []),
+                     ...(am.entra.creditoVale ? [{ a: `+ Crédito e vale que caem ${nomeAm}`, b: "+ " + brl(am.entra.creditoVale), tom: "ok" as const }] : []),
+                     ...(am.hojeSemFech ? [{ a: "+ Pix e débito de hoje", b: "no fechamento" }] : []),
+                     ...(deAm.length ? lista(deAm, 5) : [{ a: `− Boletos de ${nomeAm}`, b: brl(0) }]),
+                     { a: `= Fica para ${nomeAm}`, b: brl(sAm), forte: true, tom: sAm < 0 ? "bad" as const : "ok" as const }],
+            cmp: [am.hojeSemFech ? "Quando você lançar o fechamento de hoje, o Pix entra no saldo e o débito entra no dia seguinte: o número já se ajusta." : "O fechamento de hoje já está lançado: o Pix já entrou e o débito está no dia seguinte.",
+                  ...(depois.length ? [`Até domingo ainda vencem ${brl(soma(depois))} (${depois.length} ${depois.length === 1 ? "boleto" : "boletos"}).`] : []),
+                  "Só boletos e Pix pagos pela conta (dinheiro e sangria ficam fora)."] };
         })(),
         { et: "Fim · provisionado agora", lado: "Itaú", valor: brl(c.agora), tom: "laranja",
           linhas: [{ a: `Saldo do Itaú ${quando(c.data)}`, b: brl(c.saldo) },

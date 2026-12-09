@@ -30,6 +30,8 @@ export type ContaEmpresa = {
   aPagar: { dia: string; nome: string; valor: number }[];
   /** Dias desde o saldo que ainda não têm fechamento (o Pix deles ainda não entrou). */
   semFech: string[];
+  /** Próximo dia útil: o que já se sabe que cai do cartão (débito e crédito/vale de fechamentos já lançados). */
+  amanha: { dia: string; entra: Entradas; hojeSemFech: boolean };
   conf: Conferencia | null;
 };
 
@@ -59,7 +61,7 @@ export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<Cont
   const inicio = ant?.data ?? atual.data;
   const [fech, bols] = await Promise.all([
     fechamentosDaLoja(lojaId, somarDias(inicio, -40), hoje).catch(() => [] as Fechamento[]),
-    boletosDaLoja(lojaId, somarDias(inicio, -5), somarDias(segundaDa(hoje), 6)).catch(() => [] as Boleto[]),
+    boletosDaLoja(lojaId, somarDias(inicio, -5), somarDias(segundaDa(hoje), 9)).catch(() => [] as Boleto[]),
   ]);
   // Quando cada pagamento foi lançado como pago (só importa no dia de um saldo)
   const bordas = new Set([atual.data, ...(ant ? [ant.data] : [])]);
@@ -99,8 +101,11 @@ export async function contaDaEmpresa(lojaId: string, hoje: string): Promise<Cont
     for (let d = ant.data; d < atual.data; d = somarDias(d, 1)) if (!temFech.has(d)) faltaFech.push(d);
     conf = { de: ant.data, saldoDe: ant.saldo, para: atual.data, entrou: e, pagos: pagosC, pago: p, previsto, informado: atual.saldo, diferenca, tolerancia, bateu: Math.abs(diferenca) <= tolerancia, faltaFech };
   }
-  const domingo = somarDias(segundaDa(hoje), 6);
-  const aPagar = bols.filter((b) => !b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && b.pagarEm <= domingo && b.pagarEm >= somarDias(hoje, -30))
+  const domingo = somarDias(segundaDa(hoje), 6), dAm = proximoDiaUtil(somarDias(hoje, 1));
+  const limite = dAm > domingo ? dAm : domingo;
+  // Só o cartão: o Pix de hoje já entra no "agora" quando o fechamento de hoje é lançado.
+  const amanha = { dia: dAm, entra: entradasDasVendas(fech, hoje, dAm, somarDias(hoje, -1)), hojeSemFech: !temFech.has(hoje) };
+  const aPagar = bols.filter((b) => !b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && b.pagarEm <= limite && b.pagarEm >= somarDias(hoje, -30))
     .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : y.valor - x.valor));
-  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, conf };
+  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, amanha, conf };
 }
