@@ -115,10 +115,10 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
       metaVenda ? { ...qMes, barra: { pct: metaVenda.progresso!, marca: metaVenda.marca }, cmp: [...(qMes.cmp ?? []), `${Math.round(metaVenda.progresso! * 100)}% da meta de ${metaVenda.meta}`] } : qMes,
     ],
   }];
-  if (construcao?.historia) linhas.push(linhaConstrucao(construcao.historia, hoje, teto?.esta));
-  if (contaAgora) linhas.push(linhaConta(contaAgora, hoje));
-  if (teto) linhas.push(linhaTeto(teto));
-  if (dinheiroLoja) linhas.push(linhaDinheiro(dinheiroLoja, hoje));
+  if (construcao?.historia) linhas.push(resultadoPrimeiro(linhaConstrucao(construcao.historia, hoje, teto?.esta)));
+  if (contaAgora) linhas.push(resultadoPrimeiro(linhaConta(contaAgora, hoje)));
+  if (teto) linhas.push(resultadoPrimeiro(linhaTeto(teto)));
+  if (dinheiroLoja) linhas.push(resultadoPrimeiro(linhaDinheiro(dinheiroLoja, hoje)));
   const maxPag = Math.max(...p.pagamentos.map((c) => c.valor ?? 0), 1);
   const pHoje = p.pagamentos[0];
   const maior = p.pagamentos.reduce((a, c) => ((c.valor ?? 0) > (a.valor ?? 0) ? c : a), p.pagamentos[0]);
@@ -225,6 +225,12 @@ export function PainelTela({ nome, hoje, hora, saudacao, apelido, p, itens, sald
 }
 
 /** Linha "Construção do caixa": entrou, pagou e sobrou, planejado × realizado. */
+/** O primeiro quadro que aparece é o resultado (o que tem que ter agora); começo e meio vêm depois, para conferir. */
+export function resultadoPrimeiro(l: Linha): Linha {
+  const fim = l.quadros.at(-1)!;
+  return { ...l, quadros: [{ ...fim, et: fim.et.replace(/^Fim · /, "Agora · ") }, ...l.quadros.slice(0, -1)] };
+}
+
 export function linhaConstrucao(h: HistoriaSemana, hoje: string, teto?: TetoSemana): Linha {
     const ate = h.ate === hoje ? "hoje" : ddmm(h.ate);
     const sinalV = (v: number) => (v < 0 ? "− " : "") + brl(Math.abs(v));
@@ -321,8 +327,9 @@ export function linhaDinheiro(d: DinheiroLoja, hoje: string): Linha {
         cmp: ["Compras e contas pagas com o dinheiro do caixa (forma Dinheiro em Boletos)."],
         vazio: d.pagosSemana.length ? undefined : "Nada pago em dinheiro nesta semana." },
       { et: "Fim · deve ter em dinheiro agora", lado: "gaveta + cofre", valor: brl(d.agora), tom: "laranja",
-        linhas: [{ a: "Tem com o fechamento", b: brl(comeco) },
-                 { a: "− Saiu em dinheiro", b: "− " + brl(d.saiuSemana) },
+        linhas: [{ a: deAbertura ? `Tinha na abertura (${ddmm(d.abertura)})` : `Tinha no começo da semana (${ddmm(d.semIni)})`, b: brl(d.tinhaAntes) },
+                 ...d.fechSemana.map((f) => ({ a: `+ Fechamento ${quando(f.dia)} · dinheiro contado`, b: "+ " + brl(f.dinheiro), tom: "ok" as const })),
+                 ...(d.saiuSemana ? [{ a: `− Pago em dinheiro · ${d.pagosSemana.length}`, b: "− " + brl(d.saiuSemana), tom: "bad" as const }] : []),
                  { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
         cmp: ["Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
     ],
@@ -355,7 +362,12 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
                    { a: "= Pagou", b: "− " + brl(c.pago), forte: true }] : undefined,
           vazio: c.pagos.length ? undefined : "Nada pago pela conta desde o saldo." },
         { et: "Fim · provisionado agora", lado: "Itaú", valor: brl(c.agora), tom: "laranja",
-          linhas: [{ a: `Saldo ${quando(c.data)}`, b: brl(c.saldo) }, { a: "+ Entrou das vendas", b: "+ " + brl(c.entrou.total) }, { a: "− Pago pela conta", b: "− " + brl(c.pago) }, { a: "= Deve ter agora", b: brl(c.agora), forte: true }],
+          linhas: [{ a: `Saldo do Itaú ${quando(c.data)}`, b: brl(c.saldo) },
+                   { a: "+ Pix das vendas", b: "+ " + brl(c.entrou.pix), tom: "ok" },
+                   { a: "+ Débito (sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
+                   ...(c.entrou.creditoVale ? [{ a: "+ Crédito e vale (sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" as const }] : []),
+                   { a: `− Pago pela conta · ${c.pagos.length}`, b: "− " + brl(c.pago), tom: c.pago ? "bad" as const : undefined },
+                   { a: "= Deve ter agora", b: brl(c.agora), forte: true }],
           cmp: ["Quando você informar o próximo saldo, o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
       ],
     };
