@@ -5,6 +5,7 @@ import { BotaoFoto } from "./BotaoFoto";
 import Link from "next/link";
 import { Fragment } from "react";
 import { SaldoBanco } from "@/components/SaldoBanco";
+import { SaldoRapido } from "./SaldoRapido";
 import { Indicador } from "./Indicador";
 import { Colunas, LinhaSaldo, MiniGrafico } from "./Graficos";
 import { Atencao, type ItemAtencao } from "./Atencao";
@@ -368,7 +369,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
                    ...(c.entrou.creditoVale ? [{ a: "+ Crédito e vale (sem a taxa)", b: "+ " + brl(c.entrou.creditoVale), tom: "ok" as const }] : []),
                    { a: `− Pago pela conta · ${c.pagos.length}`, b: "− " + brl(c.pago), tom: c.pago ? "bad" as const : undefined },
                    { a: "= Deve ter agora", b: brl(c.agora), forte: true }],
-          cmp: ["Quando você informar o próximo saldo, o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
+          cmp: [<SaldoRapido key="saldo" hoje={hoje} />, "Lance o saldo de manhã, antes de pagar os boletos do dia: o site confere com este valor e mostra a diferença.", `Cartões já sem a taxa da Cielo (débito ${(TAXAS_CARTAO.debito * 100).toFixed(2).replace(".", ",")}%, crédito ${(TAXAS_CARTAO.credito * 100).toFixed(2).replace(".", ",")}%, Visa e Master). Até 1% de diferença conta como bateu (a Elo é um pouco mais cara).`] },
       ],
     };
 }

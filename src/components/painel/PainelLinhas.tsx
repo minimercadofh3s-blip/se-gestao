@@ -105,7 +105,7 @@ function Fila({ l, registrar }: { l: Linha; registrar: (c: Controle) => () => vo
     f.addEventListener("wheel", roda, { passive: true });
     const cliques = qs.map((q, k) => {
       const h = (e: Event) => {
-        if ((e.target as HTMLElement).closest("a")) return;
+        if ((e.target as HTMLElement).closest("a, button, input, select, textarea, form")) return;
         // Quadro do centro: leva para a tela do assunto. Quadro do lado: traz para o centro.
         const d = destino(k);
         if (q.classList.contains("sel") && d) { router.push(d.href); return; }
