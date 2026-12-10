@@ -3,6 +3,9 @@
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { ehBonificacao, ehRemessa, notaAVista, precisaAtencao, semCusto } from "@/lib/conferirNotas";
 import type { ItemNota } from "@/lib/nfe";
+import type { BoletoDaNota } from "@/lib/notas";
+import { AnexosBoleto } from "@/components/AnexosBoleto";
+import type { Boleto } from "@/lib/dados";
 import { enviarXml, lancarComVencimentos, lancarEmBoletos, enviarParaPlanilha, marcarAVista, marcarBonificacao, marcarCancelada, lancarTodasEmBoletos, marcarSituacao, nomearFornecedor, verItensDaNota, type Resposta } from "@/app/(sistema)/compras/notas/acoes";
 
 const Msg = ({ r }: { r: Resposta | null }) => (r ? <span style={{ color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600, fontSize: 13 }}>{r.texto}</span> : null);
@@ -30,7 +33,7 @@ export function EnviarXml() {
 export type NotaCartao = {
   chave: string; cnpj: string; numero: string; emissao: string; emitente: string; fantasia: string; nome: string | null;
   valor: number; parcelas: { vencimento: string; valor: number }[]; itens: number; formas: string[];
-  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean; chegouEm?: string | null; vencSugerido?: string | null; prazo?: number | null;
+  situacao: "pendente" | "chegou" | "nao_recebida"; achado: string | null; dias: number; cancelada?: boolean; completa?: boolean; chegouEm?: string | null; boletos?: BoletoDaNota[]; vencSugerido?: string | null; prazo?: number | null;
   /** desconto do fornecedor no boleto (a nota vale valor − desconto) */ desconto?: number;
 };
 
@@ -57,6 +60,8 @@ function situacaoCurta(n: NotaCartao, mini = false): string {
   return n.cancelada ? "Cancelada" : ehBonificacao(n) ? "Bonificação" : ehRemessa(n) ? "Remessa" : n.achado ? "Lançada" : n.situacao === "nao_recebida" ? "Não recebida"
     : n.situacao === "chegou" && n.completa === false ? "Chegou · aguarda nota" : n.situacao === "chegou" && notaAVista(n) ? "Chegou · à vista" : n.situacao === "chegou" && !n.parcelas.length ? "Falta vencimento" : n.situacao === "chegou" ? "Falta boleto" : n.dias <= 1 ? "Chegou?" : mini ? `Sem lançar · ${n.dias}d` : `${n.dias} dias sem lançar`;
 }
+/** Boleto da nota no formato da tela de Boletos (só o que o "Corrigir lançamento" usa). */
+const paraBoleto = (b: BoletoDaNota): Boleto => ({ ...b, pagarEm: b.vencimento, status: b.pago ? "Pago" : "A vencer", conta: "", competencia: "", anexos: 0 });
 const tituloDe = (n: NotaCartao) => n.nome ?? (n.fantasia || n.emitente);
 const corDe = (tipo: string) => (tipo === "p-ok" ? "var(--ok)" : tipo === "p-bad" ? "var(--bad)" : tipo === "p-warn" ? "#f59e0b" : "var(--line)");
 
@@ -82,6 +87,7 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
 
   const [tipo, texto] = situacaoDe(n);
   const titulo = tituloDe(n);
+  const [corrigindo, setCorrigindo] = useState(false); // corrigir os boletos da nota aqui mesmo
 
   return (
     <div style={{ border: "1px solid var(--line)", borderLeft: `4px solid ${corDe(tipo)}`, borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -101,6 +107,20 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
           : <span className="sub2">Boleto sem vencimento no XML{n.formas.length ? ` (${n.formas.join(", ").toLowerCase()})` : ""}</span>}
       </div>
       <span className={"pill " + tipo} style={{ alignSelf: "flex-start" }}>{texto}</span>
+      {!!n.boletos?.length && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ fontSize: 13 }}>
+            <b>Como foi lançada:</b> {n.boletos.map((b) => `${br(b.vencimento).slice(0, 5)} ${brl(b.valor)} (${b.forma.toLowerCase()}${b.pago ? ", pago" : ""})`).join(" · ")}
+          </div>
+          <button className="btn-sec" style={{ alignSelf: "flex-start" }} onClick={() => setCorrigindo((x) => !x)}>{corrigindo ? "Fechar" : n.boletos.length > 1 ? "✏️ Corrigir boletos" : "✏️ Corrigir boleto"}</button>
+          {corrigindo && n.boletos.map((b, k) => (
+            <div key={b.id} style={{ background: "#fff7ed", borderRadius: 10, padding: 8 }}>
+              {n.boletos!.length > 1 && <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{k + 1}ª parcela · {br(b.vencimento)} · {brl(b.valor)}</div>}
+              <AnexosBoleto b={paraBoleto(b)} so="corrigir" />
+            </div>
+          ))}
+        </div>
+      )}
 
       {!n.nome && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>

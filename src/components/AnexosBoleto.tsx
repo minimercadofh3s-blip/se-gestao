@@ -11,7 +11,8 @@ import type { Boleto } from "@/lib/dados";
 
 const ROTULO: Record<string, string> = { fatura: "Fatura / boleto", comprovante: "Comprovante de pagamento", outro: "Outro" };
 
-export function AnexosBoleto({ b }: { b: Boleto }) {
+/** `so="corrigir"`: mostra só o "Corrigir lançamento", já aberto (usado no cartão da nota fiscal). */
+export function AnexosBoleto({ b, so }: { b: Boleto; so?: "corrigir" }) {
   const [anexos, setAnexos] = useState<Anexo[] | null>(null);
   const [tipo, setTipo] = useState(b.pago ? "comprovante" : "fatura");
   const [ocupado, setOcupado] = useState("");
@@ -38,6 +39,7 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
     setAnexos(r.anexos);
   }
   useEffect(() => {
+    if (so) return;
     let vivo = true;
     anexosDoBoleto(b.id).then((r) => {
       if (!vivo) return;
@@ -45,7 +47,7 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
       setAnexos(r.anexos);
     }).catch(() => { if (vivo) { setErro("Não consegui abrir os arquivos. Confira a internet."); setAnexos([]); } });
     return () => { vivo = false; };
-  }, [b.id]);
+  }, [b.id, so]);
 
   async function enviar(lista: FileList | null) {
     if (!lista?.length) return;
@@ -91,7 +93,7 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
   const sugestoes = CATEGORIAS.find(([c]) => c === cat.categoria)?.[1] ?? [];
   // Corrigir o lançamento (fornecedor, nota, valor, vencimento, forma): muda no site e na planilha de Compras
   const inicial = { fornecedor: b.fornecedor, documento: b.documento, valor: b.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), vencimento: b.vencimento, forma: b.forma };
-  const [cor, setCor] = useState({ aberto: false, ...inicial, msg: "", ok: false, fazendo: false });
+  const [cor, setCor] = useState({ aberto: !!so, ...inicial, msg: "", ok: false, fazendo: false });
   // Outras parcelas: este boleto fica sendo a 1ª
   const [parc, setParc] = useState<{ vencimento: string; valor: string }[]>([]);
   const num = (t: string) => Number(t.replace(/\./g, "").replace(",", ".")) || 0;
@@ -147,6 +149,7 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
         )}
         {cor.msg && <p className={"entrada-msg " + (cor.ok ? "ok" : "erro")}>{cor.msg}</p>}
       </div>
+      {!so && <>
       <div className="anx-bloco">
         <b>Arquivos</b>
         {anexos === null ? <p className="anx-mute">Abrindo…</p> : anexos.length === 0 ? <p className="anx-mute">Nenhum arquivo anexado ainda.</p> : (
@@ -208,6 +211,7 @@ export function AnexosBoleto({ b }: { b: Boleto }) {
           {exc.msg && !exc.ok && <p className="entrada-msg erro">{exc.msg}</p>}
         </div>
       )}
+      </>}
     </div>
   );
 }

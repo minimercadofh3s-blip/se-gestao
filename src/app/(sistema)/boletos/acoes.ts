@@ -377,6 +377,7 @@ export async function corrigirBoleto(id: string, d: { fornecedor: string; docume
   revalidatePath("/boletos");
   revalidatePath("/");
   revalidatePath("/compras");
+  revalidatePath("/compras/notas");
   return { ok: true, aviso: [...new Set(avisos)].join("; ") || undefined };
 }
 

@@ -13,7 +13,10 @@ const jaConferidas = new Map<string, Set<string>>();
 
 export type NotaTela = NotaConferir & { cnpj: string; serie: string; itens: number; formas: string[]; achado: Achado; criadoEm: string; cancelada: boolean; completa: boolean; conferidaEm: string | null; prazo?: number | null; vencSugerido?: string | null;
   /** Desconto do fornecedor no boleto: valor da nota menos o total dos boletos lançados dela (0 se não teve). */
-  desconto: number };
+  desconto: number;
+  /** Os boletos em que a nota está lançada (para corrigir pela tela de Notas). */
+  boletos: BoletoDaNota[] };
+export type BoletoDaNota = { id: string; fornecedor: string; documento: string; valor: number; vencimento: string; forma: string; pago: boolean; observacao: string; categoria: string };
 
 /** Notas desde `desde` (mais as pendentes antigas). Com `ate`, só as emitidas entre `desde` e `ate` (filtro por mês). */
 export async function carregarNotas(lojaId: string, desde: string, ate?: string): Promise<{ notas: NotaTela[]; fornecedores: string[]; erro: string | null }> {
@@ -31,10 +34,12 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
   const emissoes = (data ?? []).map((r) => String(r.emissao ?? "")).filter(Boolean).sort();
   const inicio = somarDias(emissoes[0] ?? desde, -10);
   const [{ data: bol }, { semanas }] = await Promise.all([
-    supabase.from("boletos").select("fornecedor, documento, observacao, valor, vencimento").eq("loja_id", lojaId).gte("vencimento", inicio),
+    supabase.from("boletos").select("id, fornecedor, documento, observacao, valor, vencimento, forma, pago, categoria").eq("loja_id", lojaId).gte("vencimento", inicio),
     semanasDeCompras(lojaId).catch(() => ({ semanas: [] as Awaited<ReturnType<typeof semanasDeCompras>>["semanas"] })),
   ]);
-  const boletos = (bol ?? []).map((b) => ({ fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), observacao: String(b.observacao ?? ""), valor: Number(b.valor), vencimento: String(b.vencimento) }));
+  const linhasBol = (bol ?? []) as unknown as { id: string; fornecedor: string; documento: string | null; observacao: string | null; valor: number; vencimento: string; forma: string | null; pago: boolean; categoria?: string | null }[];
+  const porId = new Map(linhasBol.map((b) => [String(b.id), { id: String(b.id), fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), valor: Number(b.valor), vencimento: String(b.vencimento), forma: String(b.forma ?? "Boleto"), pago: b.pago === true, observacao: String(b.observacao ?? ""), categoria: String(b.categoria ?? "") || "Mercadoria" }]));
+  const boletos = linhasBol.map((b) => ({ id: String(b.id), fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), observacao: String(b.observacao ?? ""), valor: Number(b.valor), vencimento: String(b.vencimento) }));
   const compras = semanas.flatMap((s) => s.dias.flatMap((d) => d.compras.map((c) => ({ data: d.data, fornecedor: c.fornecedor, valor: c.valor }))));
   const aprendidos = new Map<string, string>(); // CNPJ → nome visto em Boletos/planilha
   const notas: NotaTela[] = (data ?? []).map((r) => {
@@ -45,10 +50,11 @@ export async function carregarNotas(lojaId: string, desde: string, ate?: string)
     const achado = conferir(n, boletos, compras);
     // O site aprende o nome sozinho: a nota casou com um boleto/compra pelo número ou pelos valores → guarda o nome usado lá
     if (!n.nome && achado?.fornecedor && achado.como !== "valor") { n.nome = achado.fornecedor; aprendidos.set(String(r.cnpj_emitente), achado.fornecedor); }
-    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado, criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false, conferidaEm: r.conferida_em ? String(r.conferida_em) : null, desconto: 0 };
+    return { ...n, cnpj: String(r.cnpj_emitente), serie: String(r.serie ?? ""), itens: Number(r.itens), formas: (r.formas ?? []) as string[], achado, criadoEm: String(r.criado_em), cancelada: r.cancelada === true, completa: r.completa !== false, conferidaEm: r.conferida_em ? String(r.conferida_em) : null, desconto: 0, boletos: [] as BoletoDaNota[] };
   });
   // Notas do mesmo fornecedor ainda sem conferir já ganham o nome aprendido
   for (const x of notas) if (!x.nome && aprendidos.has(x.cnpj)) { x.nome = aprendidos.get(x.cnpj)!; if (!x.achado) x.achado = conferir(x, boletos, compras); }
+  for (const x of notas) x.boletos = (x.achado?.ids ?? []).map((id) => porId.get(id)!).filter(Boolean).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   // Desconto no boleto: os boletos dessa nota (mesmo número e fornecedor) somam menos que a nota
   for (const x of notas) {
     const nome = (x.nome ?? (x.fantasia || x.emitente)).toUpperCase();
