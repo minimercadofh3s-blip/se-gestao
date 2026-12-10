@@ -17,8 +17,10 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
   const sp = await searchParams;
-  const ver = sp.ver === "mes" || sp.ver === "todas" ? "mes" : "pendentes";
+  const ver = sp.ver === "mes" || sp.ver === "todas" ? "mes" : sp.ver === "dia" ? "dia" : "pendentes";
   const hoje = hojeISO();
+  // Por dia que chegou: as notas marcadas como Chegou nesse dia (padrão: hoje)
+  const dia = typeof sp.dia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) && sp.dia <= hoje ? sp.dia : hoje;
   const paraCartao = (n: NotaTela): NotaCartao => ({
     chave: n.chave, cnpj: n.cnpj, numero: n.numero, emissao: n.emissao, emitente: n.emitente, fantasia: n.fantasia, nome: n.nome,
     valor: n.valor, parcelas: n.parcelas, itens: n.itens, formas: n.formas, situacao: n.situacao, achado: n.achado?.texto ?? null,
@@ -45,14 +47,18 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
     return { valor: m, rotulo: `${nome[0].toUpperCase() + nome.slice(1)} de ${m.slice(0, 4)}${x ? ` · ${x.qtd} nota${x.qtd > 1 ? "s" : ""}` : ""}` };
   });
   const doMes = ver === "mes" ? await carregarNotas(sessao.loja.id, mes + "-01", fimDoMes(mes)) : null;
-  const erro = doMes?.erro ?? recentes.erro;
+  // A nota é emitida antes de chegar: busca as emitidas nos 60 dias antes do dia e fica com as que chegaram nele.
+  const doDia = ver === "dia" ? await carregarNotas(sessao.loja.id, somarDias(dia, -60), dia) : null;
+  const erro = doMes?.erro ?? doDia?.erro ?? recentes.erro;
 
-  const cartoes = doMes ? doMes.notas.map(paraCartao) : recentes.notas.map(paraCartao);
+  const cartoes = doMes ? doMes.notas.map(paraCartao) : doDia ? doDia.notas.map(paraCartao).filter((n) => n.chegouEm === dia) : recentes.notas.map(paraCartao);
   const validas = cartoes.filter((n) => !n.cancelada);
   const abertasVis = cartoes.filter(emAberto);
   const naoRec = cartoes.filter((n) => n.situacao === "nao_recebida");
   const ok = cartoes.filter((n) => n.achado && !n.cancelada);
-  const lista = doMes ? cartoes : abertas;
+  const lista = doMes || doDia ? cartoes : abertas;
+  const diaTxt = `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
+  const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][new Date(dia + "T12:00:00Z").getUTCDay()];
   const rotuloMes = nomeMes(mes + "-01") + " de " + mes.slice(0, 4);
   const porFornecedor = doMes ? [...validas.reduce((m, n) => {
     const k = n.nome ?? (n.fantasia || n.emitente);
@@ -70,19 +76,32 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
       <CartaoReceita d={receita} />
       <EnviarXml />
 
-      <Kpi icone="list" rotulo={doMes ? "Notas de " + rotuloMes : "Notas emitidas contra a loja"} valor={validas.length} detalhe={brl(soma(validas.map(vale))) + (doMes ? "" : " · últimos 60 dias")} />
+      <Kpi icone="list" rotulo={doMes ? "Notas de " + rotuloMes : doDia ? "Chegaram em " + diaTxt : "Notas emitidas contra a loja"} valor={validas.length} detalhe={brl(soma(validas.map(vale))) + (doMes || doDia ? "" : " · últimos 60 dias")} />
       <Kpi icone="alert" rotulo="Sem lançamento" valor={abertasVis.length} detalhe={abertasVis.length ? brl(soma(abertasVis.map((n) => n.valor))) : "tudo conferido"} cor={abertasVis.some((n) => n.dias >= 2) ? "r" : abertasVis.length ? "y" : "g"} />
       <Kpi icone="check" rotulo="Já lançadas" valor={ok.length} detalhe="Em Boletos ou na aba SEMANA" cor="g" />
       <Kpi icone="swap" rotulo="Não recebidas" valor={naoRec.length} detalhe={naoRec.length ? brl(soma(naoRec.map((n) => n.valor))) + " · confira com o fornecedor" : "nenhuma"} cor={naoRec.length ? "r" : ""} />
 
       <div className="card c12">
         <div className="ch" style={{ flexWrap: "wrap", gap: 8 }}>
-          <h2>{doMes ? "Notas de " + rotuloMes : "Notas para conferir"}</h2>
+          <h2>{doMes ? "Notas de " + rotuloMes : doDia ? `Notas que chegaram em ${diaTxt} (${semana})` : "Notas para conferir"}</h2>
           <div className="seg">
             <Link href="/compras/notas" className={ver === "pendentes" ? "on" : ""} scroll={false}>Para conferir ({abertas.length})</Link>
+            <Link href="/compras/notas?ver=dia" className={ver === "dia" ? "on" : ""} scroll={false}>Por dia que chegou</Link>
             <Link href="/compras/notas?ver=mes" className={ver === "mes" ? "on" : ""} scroll={false}>Por mês</Link>
           </div>
         </div>
+        {doDia && (
+          <div className="cb notas-dia">
+            <Link href={`/compras/notas?ver=dia&dia=${somarDias(dia, -1)}`} className="btn-sec" scroll={false} aria-label="Dia anterior">‹ Dia anterior</Link>
+            <form action="/compras/notas" className="notas-dia-f">
+              <input type="hidden" name="ver" value="dia" />
+              <input type="date" name="dia" defaultValue={dia} max={hoje} aria-label="Dia que chegou" />
+              <button className="btn">Ver</button>
+            </form>
+            {dia < hoje && <Link href={`/compras/notas?ver=dia&dia=${somarDias(dia, 1)}`} className="btn-sec" scroll={false} aria-label="Dia seguinte">Dia seguinte ›</Link>}
+            <span className="sub2">{validas.length ? `${validas.length} nota${validas.length === 1 ? "" : "s"} · ${brl(soma(validas.map(vale)))}` : ""} · data errada? Abra a nota e toque em <b>Mudar data</b>.</span>
+          </div>
+        )}
         {doMes && (
           <div className="cb" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", paddingBottom: 0 }}>
             <SeletorMes meses={opcoes} atual={mes} base="/compras/notas?ver=mes&mes=" />
@@ -91,7 +110,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
             <span className="sub2">{validas.length} nota{validas.length === 1 ? "" : "s"} · {brl(soma(validas.map(vale)))}{cartoes.length > validas.length ? ` · ${cartoes.length - validas.length} cancelada${cartoes.length - validas.length > 1 ? "s" : ""}` : ""}</span>
           </div>
         )}
-        <ListaNotas notas={lista} fornecedores={fornecedores} vazio={doMes ? "Nenhuma nota emitida contra a loja nesse mês." : "Nenhuma nota esperando conferência. 👍"} />
+        <ListaNotas notas={lista} fornecedores={fornecedores} vazio={doMes ? "Nenhuma nota emitida contra a loja nesse mês." : doDia ? `Nenhuma nota marcada como chegou em ${diaTxt}.` : "Nenhuma nota esperando conferência. 👍"} />
       </div>
 
       {porFornecedor.length > 0 && (

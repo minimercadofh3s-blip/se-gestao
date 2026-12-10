@@ -1230,3 +1230,8 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .da-ci .btn-sec{padding:6px 12px;font-size:12.5px;white-space:nowrap}
 .mudar-dia{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:13.5px;color:var(--ink2)}
 .mudar-dia input{border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:15px;background:var(--card);color:var(--ink);min-height:38px}
+.notas-dia{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-bottom:0}
+.notas-dia .btn-sec{min-height:38px;padding:8px 12px;display:inline-flex;align-items:center;text-decoration:none}
+.notas-dia-f{display:flex;gap:8px;align-items:center}
+.notas-dia-f input{border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:15px;background:var(--card);color:var(--ink);min-height:38px}
+.notas-dia-f .btn{min-height:38px;padding:8px 14px}
