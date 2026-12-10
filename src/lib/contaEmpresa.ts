@@ -12,7 +12,7 @@ import type { Fechamento } from "@/lib/fluxo";
 import { proximoDiaUtil, somarDias } from "@/lib/datas";
 import { segundaDa } from "@/lib/capacidade";
 import { supabaseServidor } from "@/lib/supabase/servidor";
-import { creditoLiquido, debitoLiquido, folgaCartoes } from "@/lib/taxasCartao";
+import { debitoLiquido, folgaCartoes } from "@/lib/taxasCartao";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -32,6 +32,8 @@ export type ContaEmpresa = {
   aPagar: { dia: string; nome: string; valor: number }[];
   /** Dias desde o saldo que ainda não têm fechamento (o Pix deles ainda não entrou). */
   semFech: string[];
+  /** Crédito e vale vendidos que ainda estão na Cielo (bruto, sem o que já foi antecipado): disponível para antecipar. */
+  naCielo: number;
   /** Antecipações do crédito dos últimos 30 dias (para mostrar e desfazer). */
   antecipacoes: Antecipacao[];
   /** Próximo dia útil: o que já se sabe que cai do cartão (débito e crédito/vale de fechamentos já lançados). */
@@ -39,15 +41,16 @@ export type ContaEmpresa = {
   conf: Conferencia | null;
 };
 
-/** Pix de [de, ate] (dias com fechamento) + débito e crédito/vale que caem em (de, ate]. */
+/** Pix de [de, ate] (dias com fechamento) + débito que cai em (de, ate]. Crédito e vale ficam na Cielo (só a antecipação entra). */
 export function entradasDasVendas(fech: Fechamento[], de: string, ate: string, pixAte: string): Entradas {
-  let pix = 0, debito = 0, creditoVale = 0, bruto = 0;
+  let pix = 0, debito = 0, bruto = 0;
+  const creditoVale = 0;
   const diasPix: string[] = [];
   for (const f of fech) {
     if (f.data >= de && f.data <= pixAte && f.pix) { pix += f.pix; diasPix.push(f.data); }
-    const deb = proximoDiaUtil(somarDias(f.data, 1)), cre = proximoDiaUtil(somarDias(f.data, 30));
+    const deb = proximoDiaUtil(somarDias(f.data, 1));
     if (deb > de && deb <= ate) { debito += debitoLiquido(f.debito); bruto += f.debito; }
-    if (cre > de && cre <= ate) { creditoVale += creditoLiquido(f.credito, f.alimentacao); bruto += f.credito + f.alimentacao; }
+    // Crédito e vale NÃO caem no Itaú: ficam na Cielo até a loja antecipar (a antecipação entra à parte).
   }
   return { pix: r2(pix), debito: r2(debito), creditoVale: r2(creditoVale), taxa: r2(bruto - debito - creditoVale), total: r2(pix + debito + creditoVale), diasPix, antecipacao: 0 };
 }
@@ -60,9 +63,11 @@ export function tirarAntecipado(fech: Fechamento[], antecs: { data: string; brut
     let resta = a.bruto;
     for (const f of fs) {
       if (resta <= 0) break;
-      if (f.data >= a.data || !f.credito || proximoDiaUtil(somarDias(f.data, 30)) <= a.data) continue;
+      if (f.data >= a.data || !(f.credito + f.alimentacao) || proximoDiaUtil(somarDias(f.data, 30)) <= a.data) continue;
       const t = Math.min(f.credito, resta);
       f.credito = r2(f.credito - t); resta = r2(resta - t);
+      const v = Math.min(f.alimentacao, resta);
+      f.alimentacao = r2(f.alimentacao - v); resta = r2(resta - v);
     }
   }
   return fs;
@@ -141,5 +146,5 @@ export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promis
   const amanha = { dia: dAm, entra: entradasDasVendas(fech, hoje, dAm, somarDias(hoje, -1)), hojeSemFech: !temFech.has(hoje) };
   const aPagar = bols.filter((b) => !b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && b.pagarEm <= limite && b.pagarEm >= somarDias(hoje, -30))
     .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : y.valor - x.valor));
-  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
+  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, naCielo: r2(fech.filter((f) => proximoDiaUtil(somarDias(f.data, 30)) > hoje).reduce((t, f) => t + f.credito + f.alimentacao, 0)), antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
 });
