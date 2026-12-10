@@ -14,13 +14,16 @@ export function CreditoTela({ c, hoje }: { c: CreditoAReceber; hoje: string }) {
   const liqMes = doMes.reduce((t, a) => t + a.liquido, 0), brutoMes = doMes.reduce((t, a) => t + a.bruto, 0);
   const tot = (k: "credito" | "vale" | "antecipado" | "resta") => c.dias.reduce((t, d) => t + d[k], 0);
   const mes = nomeMes(hoje);
+  // A antecipação sai do crédito; se passar do crédito, o resto sai do voucher
+  const credResta = Math.max(0, Math.round((tot("credito") - tot("antecipado")) * 100) / 100);
+  const valeResta = Math.round((c.resta - credResta) * 100) / 100;
 
   return (
     <div className="grid">
-      <Kpi icone="card" rotulo="Na Cielo para antecipar" valor={brl(c.resta)} detalhe="Crédito + vale, valor bruto" />
-      <Kpi icone="cal" rotulo="Vence nos próximos 7 dias" valor={brl(semana)} detalhe={`Até ${ddmm(somarDias(hoje, 7))}`} />
-      <Kpi icone="swap" rotulo={"Antecipado em " + mes} valor={brl(liqMes)} detalhe={doMes.length ? `Caiu no Itaú · bruto ${brl(brutoMes)}` : "Nenhuma antecipação"} />
-      <Kpi icone="list" rotulo={"Antecipações em " + mes} valor={String(doMes.length)} detalhe={doMes.length ? `Antecipou ${brl(brutoMes)}` : "Nenhuma"} />
+      <Kpi icone="card" rotulo="Crédito a receber" valor={brl(credResta)} detalhe={`Vendido ${brl(tot("credito"))} − antecipado ${brl(tot("antecipado"))}`} />
+      <Kpi icone="wallet" rotulo="Voucher a receber" valor={brl(valeResta)} detalhe="Vale-alimentação na Cielo" />
+      <Kpi icone="cal" rotulo="Vence nos próximos 7 dias" valor={brl(semana)} detalhe={`Crédito + voucher até ${ddmm(somarDias(hoje, 7))}`} />
+      <Kpi icone="swap" rotulo={"Antecipado em " + mes} valor={brl(liqMes)} detalhe={doMes.length ? `Caiu no Itaú · antecipou ${brl(brutoMes)}` : "Nenhuma antecipação"} />
 
       <div className="card c12">
         <div className="ch"><h2>Antecipar o crédito</h2><span className="sub2">Crédito e vale não caem sozinhos no Itaú</span></div>
@@ -37,7 +40,7 @@ export function CreditoTela({ c, hoje }: { c: CreditoAReceber; hoje: string }) {
         <div className="ch"><h2>Crédito a receber, dia a dia</h2><span className="sub2">Vendas dos últimos 30 dias · vence 30 dias depois da venda (dia útil)</span></div>
         {c.dias.length === 0 ? <div className="cb"><p className="sub2">Nada de crédito ou vale na Cielo agora.</p></div> : (
           <div className="scroll"><table>
-            <thead><tr><th>Venda</th><th>Vence</th><th className="n hide-s">Crédito</th><th className="n hide-s">Vale</th><th className="n">Antecipado</th><th className="n">A receber</th></tr></thead>
+            <thead><tr><th>Venda</th><th>Vence</th><th className="n hide-s">Crédito</th><th className="n hide-s">Voucher</th><th className="n">Antecipado</th><th className="n">A receber</th></tr></thead>
             <tbody>
               {c.dias.map((d) => (
                 <tr key={d.venda}>

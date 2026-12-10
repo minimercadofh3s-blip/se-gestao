@@ -345,7 +345,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
   const c = conta, cf = c.conf;
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const sinal = (v: number) => (v < 0 ? "− " : "") + brl(Math.abs(v));
-  const cielo = c.naCielo > 0 ? `Crédito e vale não entram no banco: ficam na Cielo até você antecipar. Na Cielo agora: ${brl(c.naCielo)}.` : "Crédito e vale não entram no banco: ficam na Cielo até você antecipar.";
+  const cielo = c.naCielo > 0 ? `Crédito e vale não entram no banco: ficam na Cielo até você antecipar. Na Cielo agora (crédito + voucher): ${brl(c.naCielo)}.` : "Crédito e vale não entram no banco: ficam na Cielo até você antecipar.";
   const faltaPix = c.semFech.length ? `Falta o fechamento de ${c.semFech.map((d) => quando(d)).join(", ")}: o Pix desse dia ainda não está aqui.` : null;
 
   // ── 1. Quanto tem no banco agora ──
