@@ -62,7 +62,7 @@ export default async function Inventario() {
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>Contagem</h2><span className="sub2">{itens.length ? `${itens.length} itens em ${porSetor.length} setores` : "ainda nenhum item contado"}</span>{itens.length > 0 && <BotaoPdf texto="Imprimir para conferir" />}</div>
+        <div className="ch"><h2>Contagem</h2><span className="sub2">{itens.length ? `${itens.length} itens em ${porSetor.length} setores` : "ainda nenhum item contado"}</span>{itens.length > 0 && <BotaoPdf texto="Imprimir para conferir" soCartao />}</div>
         {itens.length > 0 ? (
           <div className="scroll"><table>
             <thead><tr><th>Produto</th><th className="n hide-s">Prateleira</th><th className="n hide-s">Depósito</th><th className="n">Total</th><th className="hide-m">Contado por</th><th className="n">Sistema</th><th className="so-print">Recontei</th></tr></thead>

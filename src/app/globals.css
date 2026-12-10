@@ -1244,3 +1244,4 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
   .btn-pdf{display:none!important}
   .kpi{break-inside:avoid}
 }
+@media print{.print-oculto{display:none!important}}

@@ -37,7 +37,7 @@ export default async function Alertas({ searchParams }: PageProps<"/margem/alert
 
       {(["Prejuízo", "Custo errado", "Margem baixa"] as const).map((g) => por(g).length > 0 && (
         <div className="card c12" key={g}>
-          <div className="ch"><h2>{g}</h2><span className="sub2">{por(g).length} produtos · aviso mais recente de cada um desde {ddmm(desde)}</span><BotaoPdf texto="Imprimir para conferir" /></div>
+          <div className="ch"><h2>{g}</h2><span className="sub2">{por(g).length} produtos · aviso mais recente de cada um desde {ddmm(desde)}</span><BotaoPdf texto="Imprimir para conferir" soCartao /></div>
           <div className="scroll"><table>
             <thead><tr><th>Produto</th><th className="n">Custo</th><th className="n">Preço</th><th className="n">Margem</th><th className="hide-s">Último aviso</th><th className="hide-s">Status</th><th className="so-print">Corrigido</th></tr></thead>
             <tbody>

@@ -30,7 +30,7 @@ export default async function Estoque({ searchParams }: PageProps<"/estoque">) {
         <Kpi icone="list" rotulo="Conferir duplicado" valor={String(conta("duplicado").length)} detalhe={brl(soma(conta("duplicado").map((i) => i.valorComprado ?? 0)))} cor="y" />
         <Kpi icone="chart" rotulo="Vendeu de 1 a 9" valor={String(conta("pouco").length)} detalhe={brl(soma(conta("pouco").map((i) => i.valorComprado ?? 0)))} />
         <div className="card c12">
-          <div className="ch"><h2>Estoque parado (3 meses){f[0] !== "todos" ? " · " + f[1] : ""}</h2><span className="sub2">{tituloAba}</span><BotaoPdf texto="Imprimir para conferir" /></div>
+          <div className="ch"><h2>Estoque parado (3 meses){f[0] !== "todos" ? " · " + f[1] : ""}</h2><span className="sub2">{tituloAba}</span><BotaoPdf texto="Imprimir para conferir" soCartao /></div>
           {resumo && <div className="cb"><p className="sub2">{resumo}</p></div>}
           <div className="cb no-print" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {FILTROS.map(([k, nome]) => (
