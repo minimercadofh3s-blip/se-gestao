@@ -1228,3 +1228,5 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .da-ci.ok>span{background:#22c55e}.da-ci.warn>span{background:#f59e0b}
 .da-ci p{margin:0;flex:1;font-size:13.5px}
 .da-ci .btn-sec{padding:6px 12px;font-size:12.5px;white-space:nowrap}
+.mudar-dia{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:13.5px;color:var(--ink2)}
+.mudar-dia input{border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:15px;background:var(--card);color:var(--ink);min-height:38px}

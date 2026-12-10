@@ -3,9 +3,10 @@
 import { FechamentoCaixa } from "./FechamentoCaixa";
 import { Fragment, useActionState, useEffect, useMemo, useState } from "react";
 import { salvarFechamento, type Resultado } from "@/app/(sistema)/banco/acoes";
+import { moverFechamento } from "@/app/(sistema)/banco/acoesFechamento";
 import { Pill } from "./ui";
 import { brl } from "@/lib/formato";
-import { ddmm, ddmmaaaa } from "@/lib/datas";
+import { ddmm, ddmmaaaa, somarDias } from "@/lib/datas";
 import { conferido, diferenca, lerObservacao, type CampoNotaFluxo, type Fechamento } from "@/lib/fluxo";
 import { lerValor } from "@/lib/valor";
 
@@ -34,6 +35,28 @@ const SAIDAS: [keyof Fechamento, string, string][] = [
 ];
 const CAMPOS = [...VENDAS, ...SAIDAS];
 
+/** Fechamento gravado no dia errado (ex.: o de ontem com a data de hoje): passa para o dia certo, no site e na planilha. */
+function MudarDia({ dia, hoje }: { dia: string; hoje: string }) {
+  const [para, setPara] = useState(somarDias(dia, -1));
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [fazendo, setFazendo] = useState(false);
+  async function mudar() {
+    if (!confirm(`Passar o fechamento de ${ddmmaaaa(dia)} para ${ddmmaaaa(para)}? As vendas, a sangria e os comentários mudam de dia, no site e na planilha.`)) return;
+    setFazendo(true); setMsg(null);
+    const r = await moverFechamento(dia, para).catch(() => ({ ok: false, erro: "Não consegui mudar. Confira a internet.", aviso: undefined }));
+    setFazendo(false);
+    setMsg(r.ok ? { ok: true, t: `Fechamento passado para ${ddmmaaaa(para)}.` + (r.aviso ? " " + r.aviso + "." : "") } : { ok: false, t: r.erro ?? "Erro." });
+  }
+  return (
+    <div className="c-12 mudar-dia">
+      <span>Fechamento de <b>{ddmmaaaa(dia)}</b>. Lançou no dia errado? Passar para</span>
+      <input type="date" max={hoje} value={para} onChange={(e) => setPara(e.target.value)} aria-label="Dia certo do fechamento" />
+      <button type="button" className="btn-sec" disabled={fazendo || !para || para === dia} onClick={mudar}>{fazendo ? "Mudando…" : "Mudar o dia"}</button>
+      {msg && <span className={"entrada-msg " + (msg.ok ? "ok" : "erro")}>{msg.t}</span>}
+    </div>
+  );
+}
+
 function Formulario({ dia, f, hoje, fechar }: { dia: string; f: Fechamento | null; hoje: string; fechar: () => void }) {
   const [estado, acao, salvando] = useActionState<Resultado | null, FormData>(salvarFechamento, null);
   const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(CAMPOS.map(([k, n]) => [n, f ? num(f[k] as number) : ""])));
@@ -48,7 +71,8 @@ function Formulario({ dia, f, hoje, fechar }: { dia: string; f: Fechamento | nul
     <div className="card c12">
       <div className="ch"><h2>{f ? "Corrigir fechamento de " + ddmmaaaa(dia) : "Lançar fechamento do dia"}</h2><button type="button" className="btn-sec" onClick={fechar}>Fechar</button></div>
       <form action={acao} className="form-grade">
-        <label className="c-4">Data<input name="data" type="date" required max={hoje} value={data} onChange={(e) => setData(e.target.value)} /></label>
+        {f?.vendaSistema ? <input type="hidden" name="data" value={dia} /> : <label className="c-4">Data<input name="data" type="date" required max={hoje} value={data} onChange={(e) => setData(e.target.value)} /></label>}
+        {f?.vendaSistema ? <MudarDia dia={dia} hoje={hoje} /> : null}
         <div className="c-12 form-sec">Vendas do dia</div>
         {VENDAS.map(([, n, rotulo]) => (
           <label key={n} className="c-4 meia-cel">{rotulo} (R$)
@@ -106,7 +130,7 @@ export function FluxoCaixa({ linhas, hoje }: { linhas: LinhaFluxo[]; hoje: strin
         <Formulario key={editando} dia={editando} f={linhaEditando?.f ?? null} hoje={hoje} fechar={fechar} />
       ) : (
         <div className="c12" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setGuiado(hoje)}>+ Lançar fechamento do dia</button>
+          <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setGuiado(somarDias(hoje, -1))}>+ Lançar fechamento de ontem ({ddmm(somarDias(hoje, -1))})</button>
           {aviso && <span className="pill p-ok">{aviso}</span>}
         </div>
       )}

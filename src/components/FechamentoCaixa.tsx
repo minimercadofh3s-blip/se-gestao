@@ -261,12 +261,13 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
   return (
     <>
       <div className="card c12">
-        <div className="ch"><h2>Lançar fechamento do dia</h2><button type="button" className="btn-sec" onClick={fechar}>Fechar</button></div>
+        <div className="ch"><h2>Lançar fechamento de {ddmmaaaa(data)}</h2><button type="button" className="btn-sec" onClick={fechar}>Fechar</button></div>
         <div className="cb ff-cb">
           <p className="ff-p">Copie os números das notinhas do fim do dia, na ordem abaixo. O site soma as máquinas, separa os vales, explica a diferença e grava aqui no Fluxo de caixa e na planilha, com os comentários.</p>
           <div className="form-grade ff-form">
-            <label className="c-4">Dia do fechamento<input type="date" max={hoje} value={data} onChange={(e) => setData(e.target.value || hoje)} /></label>
+            <label className="c-4">Vendas de qual dia?<input type="date" max={hoje} value={data} onChange={(e) => setData(e.target.value || hoje)} /></label>
           </div>
+          {data === hoje && <p className="ff-alerta">Atenção: você escolheu <b>hoje</b>. O fechamento contado de manhã é das vendas de <b>ontem</b>: só deixe hoje se a loja já fechou e o caixa foi contado hoje à noite.</p>}
           {jaTem && <p className="ff-alerta">Este dia já tem fechamento lançado. Ao salvar, os valores de venda são substituídos (compras e custo fixo continuam como estão).</p>}
           <div className="ff-botoes">
             <button type="button" className="btn" onClick={() => camera.current?.click()} disabled={!!leitura?.lendo}>📷 Tirar foto e ler</button>

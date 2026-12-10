@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
-import { montarObservacao } from "@/lib/fluxo";
+import { lerObservacao, montarObservacao } from "@/lib/fluxo";
 import { planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
-import { espelharFechamento, type CampoNota } from "@/lib/planilhas/espelharFluxo";
+import { espelharFechamento, limparFechamentoNaPlanilha, type CampoNota } from "@/lib/planilhas/espelharFluxo";
 
 export type Existente = { temVenda: boolean } | null;
 
@@ -57,6 +57,52 @@ export async function salvarFechamentoCaixa(p: Pedido): Promise<Salvo> {
         await supabase.from("fechamentos").update({ ...r.planilha.valores, hash_planilha: r.planilha.hash }).eq("loja_id", lojaId).eq("data", p.data);
     } catch (e) {
       aviso = "salvo no site, mas a planilha não foi atualizada: " + (e instanceof Error ? e.message : "erro");
+    }
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, aviso };
+}
+
+const VENDA = ["dinheiro", "debito", "credito", "alimentacao", "convenio", "pix", "venda_sistema", "sangria", "conta_variavel"] as const;
+const ddmmTxt = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+
+/** Fechamento lançado no dia errado (ex.: o de ontem gravado com a data de hoje): passa as vendas, a sangria e os
+ *  comentários para o dia certo, no site e na planilha Fluxo. Compras e custo fixo ficam em cada dia, como estão. */
+export async function moverFechamento(de: string, para: string): Promise<Salvo> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!iso.test(de) || !iso.test(para) || de === para) return { ok: false, erro: "Escolha o dia certo do fechamento." };
+  if (para > hojeISO()) return { ok: false, erro: "Não dá para passar o fechamento para um dia que ainda não chegou." };
+  const lojaId = sessao.loja.id;
+  const supabase = await supabaseServidor();
+  const { data: rows, error: e0 } = await supabase.from("fechamentos").select("*").eq("loja_id", lojaId).in("data", [de, para]);
+  if (e0) return { ok: false, erro: "Não foi possível ler os fechamentos: " + e0.message };
+  const origem = rows?.find((r) => String(r.data) === de), destino = rows?.find((r) => String(r.data) === para);
+  if (!origem || !Number(origem.venda_sistema)) return { ok: false, erro: `O dia ${ddmmTxt(de)} não tem fechamento para mudar.` };
+  if (destino && Number(destino.venda_sistema) > 0) return { ok: false, erro: `O dia ${ddmmTxt(para)} já tem fechamento lançado. Corrija os dois dias pelo formulário.` };
+  const valores = Object.fromEntries(VENDA.map((k) => [k, Number(origem[k] ?? 0)])) as Pedido["valores"];
+  const observacao = origem.observacao ? String(origem.observacao) : null;
+  const { error: e1 } = await supabase.from("fechamentos").upsert({
+    loja_id: lojaId, data: para, ...valores, compras: Number(destino?.compras ?? 0), custo_fixo: Number(destino?.custo_fixo ?? 0), observacao, origem: "site",
+  }, { onConflict: "loja_id,data" });
+  if (e1) return { ok: false, erro: "Não foi possível salvar: " + e1.message };
+  // O dia errado: sem compras nem custo fixo, sai; com eles, fica só com eles.
+  const { error: e2 } = Number(origem.compras) || Number(origem.custo_fixo)
+    ? await supabase.from("fechamentos").update({ ...Object.fromEntries(VENDA.map((k) => [k, 0])), observacao: null, hash_planilha: null }).eq("loja_id", lojaId).eq("data", de)
+    : await supabase.from("fechamentos").delete().eq("loja_id", lojaId).eq("data", de);
+  if (e2) return { ok: false, erro: `O fechamento foi copiado para ${ddmmTxt(para)}, mas não consegui tirar de ${ddmmTxt(de)}: ${e2.message}` };
+
+  let aviso = "";
+  const fluxo = process.env.GOOGLE_SERVICE_ACCOUNT_JSON ? await planilhaDoFluxo(lojaId).catch(() => null) : null;
+  if (fluxo) {
+    try {
+      const r = await espelharFechamento(fluxo.planilha_id, para, valores, lerObservacao(observacao ?? "").notas);
+      if (r.planilha) await supabase.from("fechamentos").update({ ...r.planilha.valores, hash_planilha: r.planilha.hash }).eq("loja_id", lojaId).eq("data", para);
+      const l = await limparFechamentoNaPlanilha(fluxo.planilha_id, de);
+      aviso = r.ok && l.ok ? `planilha atualizada: ${ddmmTxt(para)} preenchido e ${ddmmTxt(de)} limpo` : [r.msg, l.msg].filter(Boolean).join("; ");
+    } catch (e) {
+      aviso = "mudado no site, mas a planilha não foi atualizada: " + (e instanceof Error ? e.message : "erro");
     }
   }
   revalidatePath("/", "layout");
