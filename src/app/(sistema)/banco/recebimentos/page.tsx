@@ -5,12 +5,18 @@ import { brl, pc, soma } from "@/lib/formato";
 import { fechamentosDaLoja, lojaAtual } from "@/lib/dados";
 import { hojeISO, nomeMes } from "@/lib/datas";
 import { diasDoMes } from "@/lib/fluxo";
+import { SeletorMes } from "@/components/SeletorMes";
 
-export default async function Recebimentos() {
+export default async function Recebimentos({ searchParams }: PageProps<"/banco/recebimentos">) {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
   const hoje = hojeISO();
-  const dias = diasDoMes(hoje.slice(0, 7));
+  const sp = await searchParams;
+  // Mês escolhido (padrão: o mês de hoje); dá para ver os 12 meses anteriores
+  const meses: string[] = [];
+  for (let k = 0; k < 13; k++) { const d = new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1 - k, 1)); meses.push(d.toISOString().slice(0, 7)); }
+  const escolhido = typeof sp.mes === "string" && meses.includes(sp.mes) ? sp.mes : meses[0];
+  const dias = diasDoMes(escolhido);
   const f = await fechamentosDaLoja(sessao.loja.id, dias[0], dias[dias.length - 1]);
   const s = (k: "dinheiro" | "debito" | "credito" | "alimentacao" | "convenio" | "pix") => soma(f.map((x) => x[k]));
   const receb: [string, number, string, string][] = [
@@ -25,10 +31,15 @@ export default async function Recebimentos() {
   const t = soma(receb.map((r) => r[1])) || 1;
   const banco = soma(receb.filter((r) => r[3] === "Itaú").map((r) => r[1]));
   const lancados = f.filter((x) => x.vendaSistema > 0).length;
-  const mes = nomeMes(dias[0]);
+  const mes = nomeMes(dias[0]) + (escolhido.slice(0, 4) !== hoje.slice(0, 4) ? "/" + escolhido.slice(0, 4) : "");
+  const opcoes = meses.map((m) => { const n = nomeMes(m + "-01"); return { valor: m, rotulo: `${n[0].toUpperCase() + n.slice(1)} de ${m.slice(0, 4)}` }; });
 
   return (
     <div className="grid">
+      <div className="c12" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <b style={{ fontSize: 14 }}>Mês:</b>
+        <SeletorMes meses={opcoes} atual={escolhido} base="/banco/recebimentos?mes=" />
+      </div>
       <Kpi icone="card" rotulo={"Recebido em " + mes} valor={brl(t === 1 ? 0 : t)} detalhe={lancados + (lancados === 1 ? " dia de venda" : " dias de venda")} />
       <Kpi icone="swap" rotulo="Cai no banco" valor={brl(banco)} detalhe={pc(banco / t) + " das vendas"} />
       <Kpi icone="cash" rotulo="Fica no caixa" valor={brl(s("dinheiro"))} detalhe="Dinheiro, usado para fornecedores" />
