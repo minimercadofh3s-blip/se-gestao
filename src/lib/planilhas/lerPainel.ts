@@ -83,17 +83,20 @@ export function lerVendasHora(linhas: Celula[][]): Painel["porHora"] {
 export type ItemNegativo = {
   id: string; ean: string; produto: string; un: string; estoque: number | null; vendido: number | null;
   custo: number | null; preco: number | null; valor: number | null; situacao: string; contado: string; entrou: string;
+  /** Linha na planilha (1 = primeira), para gravar a contagem. */
+  linha: number;
 };
 
 /** Aba "Itens Negativos": título (linha 1), resumo (linha 2), cabeçalho com ID e os produtos embaixo. */
 export function lerItensNegativos(linhas: Celula[][]): { titulo: string; resumo: string; itens: ItemNegativo[] } {
   const ini = linhas.findIndex((l) => normal(l[0]) === "ID");
   const itens: ItemNegativo[] = [];
-  for (const l of ini < 0 ? [] : linhas.slice(ini + 1)) {
+  for (let k = ini < 0 ? linhas.length : ini + 1; k < linhas.length; k++) {
+    const l = linhas[k];
     const produto = texto(l[2]);
     if (!produto) continue;
     itens.push({ id: idTxt(l[0]), ean: texto(l[1]).replace(/\D/g, ""), produto, un: texto(l[3]), estoque: numero(l[4]), vendido: numero(l[5]),
-      custo: numero(l[6]), preco: numero(l[7]), valor: numero(l[8]), situacao: texto(l[9]) || "Contar", contado: texto(l[10]), entrou: texto(l[11]) });
+      custo: numero(l[6]), preco: numero(l[7]), valor: numero(l[8]), situacao: texto(l[9]) || "Contar", contado: texto(l[10]), entrou: texto(l[11]), linha: k + 1 });
   }
   return { titulo: texto(linhas[0]?.[0]), resumo: texto(linhas[1]?.[0]), itens };
 }

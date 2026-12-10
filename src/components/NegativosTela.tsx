@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Kpi, Pill } from "@/components/ui";
 import { BotaoPdf } from "@/components/BotaoPdf";
+import { ContarNegativo } from "@/components/ContarNegativo";
 import { brl } from "@/lib/formato";
 import type { ItemNegativo } from "@/lib/planilhas/lerPainel";
 
@@ -9,10 +10,12 @@ import type { ItemNegativo } from "@/lib/planilhas/lerPainel";
 export const custoErrado = (i: ItemNegativo) => i.custo != null && i.preco != null && i.preco > 0 && i.custo > 3 * i.preco;
 const paraContar = (i: ItemNegativo) => /^contar|negativo de novo/i.test(i.situacao);
 const ajustado = (i: ItemNegativo) => /ajustad/i.test(i.situacao);
+const contado = (i: ItemNegativo) => /^contado/i.test(i.situacao);
 const qtd = (v: number | null, un: string) => (v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) + (un ? " " + un.toLowerCase() : ""));
 
 export const FILTROS: [string, string, (i: ItemNegativo) => boolean][] = [
   ["contar", "Para contar", paraContar],
+  ["contados", "Contados (falta ajustar)", contado],
   ["custo", "Custo errado", custoErrado],
   ["ajustados", "Já ajustados", ajustado],
   ["todos", "Todos", () => true],
@@ -47,23 +50,23 @@ export function NegativosTela({ titulo, resumo, itens, filtro, busca }: { titulo
         {resumo && <div className="cb no-print" style={{ paddingTop: 0 }}><p className="sub2" style={{ margin: 0 }}>{resumo}</p></div>}
         {lista.length === 0 ? <div className="cb"><p className="sub2">Nenhum produto nesta lista.</p></div> : (
           <div className="scroll"><table>
-            <thead><tr><th>Produto</th><th className="n">Estoque</th><th className="n">Vendeu 30 dias</th><th className="n hide-s">Custo · preço</th><th className="hide-s">Situação</th><th className="so-print">Contei</th></tr></thead>
+            <thead><tr><th>Produto</th><th className="n">Estoque</th><th className="n hide-s">Vendeu 30 dias</th><th className="n hide-s">Custo · preço</th><th className="hide-s">Situação</th><th className="n">Contei</th></tr></thead>
             <tbody>
               {lista.map((i) => (
                 <tr key={i.id + i.produto}>
                   <td><b>{i.produto}</b><span className="s">ID {i.id}{i.ean ? " · EAN " + i.ean : ""}</span></td>
                   <td className="n" style={{ color: "var(--bad)", fontWeight: 700 }}>{qtd(i.estoque, i.un)}</td>
-                  <td className="n">{qtd(i.vendido, i.un)}</td>
+                  <td className="n hide-s">{qtd(i.vendido, i.un)}</td>
                   <td className="n hide-s">{i.custo == null ? "—" : brl(i.custo)} · {i.preco == null ? "—" : brl(i.preco)}{custoErrado(i) && <><br /><Pill tipo="p-warn">custo errado?</Pill></>}</td>
-                  <td className="hide-s"><Pill tipo={ajustado(i) ? "p-ok" : paraContar(i) ? "p-bad" : "p-mute"}>{i.situacao}{i.contado ? ` · contado ${i.contado}` : ""}</Pill></td>
-                  <td className="so-print" />
+                  <td className="hide-s"><Pill tipo={ajustado(i) ? "p-ok" : contado(i) ? "p-warn" : paraContar(i) ? "p-bad" : "p-mute"}>{i.situacao}</Pill></td>
+                  <td className="n">{ajustado(i) ? <span className="sub2">{i.contado}</span> : <ContarNegativo id={i.id} un={i.un} contado={i.contado} />}</td>
                 </tr>
               ))}
             </tbody>
           </table></div>
         )}
       </div>
-      <p className="sub2 c12 no-print" style={{ margin: 0 }}>A lista vem da skill de itens negativos (aba Itens Negativos da planilha Relatórios e Painel). Para ajustar, conte o produto e mande para o Claude, por exemplo: “contei 12 do 33930”.</p>
+      <p className="sub2 c12 no-print" style={{ margin: 0 }}>A lista vem da skill de itens negativos (aba Itens Negativos da planilha Relatórios e Painel). Contou? Digite o total em “Contei” e toque em Salvar. Depois peça ao Claude “ajusta os itens contados” que a skill acerta o estoque no retaguarda.</p>
     </div>
   );
 }

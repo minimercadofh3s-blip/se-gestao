@@ -1,7 +1,7 @@
 import "server-only";
 // Planilha "Relatórios e Painel": margem, alertas, curva ABC e estoque parado com cópia de 5 minutos;
 // a "Vendas por Hora" é lida sempre na hora (a rotina da loja grava de hora em hora e o painel tem que mostrar o que acabou de chegar).
-import { lerFaixas, lerFaixasGuardado } from "./google";
+import { escreverGoogle, lerFaixas, lerFaixasGuardado } from "./google";
 import { lerAbc, lerAlertas, lerEstoqueParado, lerItensNegativos, lerMargemDiaria, lerVendasHora, type Painel } from "./lerPainel";
 
 /** Planilha de relatórios por loja (CNPJ). */
@@ -45,4 +45,15 @@ export async function itensNegativosDaLoja(cnpj: string | null): Promise<{ dados
     const m = e instanceof Error ? e.message : "erro ao ler a planilha";
     return { erro: /Unable to parse range|Itens Negativos/i.test(m) ? "A aba Itens Negativos ainda não existe: rode a skill de itens negativos." : m };
   }
+}
+
+/** Grava a contagem de um item na aba "Itens Negativos" (colunas J e K). A skill depois ajusta no retaguarda. */
+export async function gravarContagemNegativo(cnpj: string | null, idProduto: string, qtd: number, dia: string): Promise<void> {
+  const id = cnpj ? PLANILHA_PAINEL[cnpj] : undefined;
+  if (!id) throw new Error("planilha da loja não encontrada");
+  const [col] = await lerFaixas(id, ["'Itens Negativos'!A1:A5000"]);
+  const k = (col ?? []).findIndex((l) => String(l?.[0] ?? "").replace(/\./g, "").trim() === idProduto);
+  if (k < 0) throw new Error("produto não está na lista");
+  const linha = k + 1;
+  await escreverGoogle(`${id}/values:batchUpdate`, { valueInputOption: "RAW", data: [{ range: `'Itens Negativos'!J${linha}:K${linha}`, values: [[`Contado ${dia.slice(8, 10)}/${dia.slice(5, 7)} – falta ajustar`, qtd]] }] });
 }
