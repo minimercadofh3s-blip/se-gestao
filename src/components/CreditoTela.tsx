@@ -12,7 +12,6 @@ export function CreditoTela({ c, hoje }: { c: CreditoAReceber; hoje: string }) {
   const semana = c.dias.filter((d) => d.vence <= somarDias(hoje, 7)).reduce((t, d) => t + d.resta, 0);
   const doMes = c.antecipacoes.filter((a) => a.data.slice(0, 7) === hoje.slice(0, 7));
   const liqMes = doMes.reduce((t, a) => t + a.liquido, 0), brutoMes = doMes.reduce((t, a) => t + a.bruto, 0);
-  const taxaMes = brutoMes - liqMes;
   const tot = (k: "credito" | "vale" | "antecipado" | "resta") => c.dias.reduce((t, d) => t + d[k], 0);
   const mes = nomeMes(hoje);
 
@@ -21,16 +20,16 @@ export function CreditoTela({ c, hoje }: { c: CreditoAReceber; hoje: string }) {
       <Kpi icone="card" rotulo="Na Cielo para antecipar" valor={brl(c.resta)} detalhe="Crédito + vale, valor bruto" />
       <Kpi icone="cal" rotulo="Vence nos próximos 7 dias" valor={brl(semana)} detalhe={`Até ${ddmm(somarDias(hoje, 7))}`} />
       <Kpi icone="swap" rotulo={"Antecipado em " + mes} valor={brl(liqMes)} detalhe={doMes.length ? `Caiu no Itaú · bruto ${brl(brutoMes)}` : "Nenhuma antecipação"} />
-      <Kpi icone="pct" rotulo={"Taxa paga em " + mes} valor={brl(taxaMes)} detalhe={brutoMes ? `${((taxaMes / brutoMes) * 100).toFixed(2).replace(".", ",")}% do bruto · vai para a DRE` : "—"} />
+      <Kpi icone="list" rotulo={"Antecipações em " + mes} valor={String(doMes.length)} detalhe={doMes.length ? `Antecipou ${brl(brutoMes)}` : "Nenhuma"} />
 
       <div className="card c12">
         <div className="ch"><h2>Antecipar o crédito</h2><span className="sub2">Crédito e vale não caem sozinhos no Itaú</span></div>
         <div className="cb">
           <p className="sub2" style={{ margin: "0 0 10px" }}>
-            Quando você antecipa na Cielo, lance aqui: o líquido entra no saldo do banco no dia, a taxa vai para a DRE
-            e o valor sai da lista abaixo (primeiro os que vencem antes).
+            Quando você antecipa na Cielo, lance aqui o valor que antecipou e o que caiu no Itaú: o que caiu entra no saldo
+            do banco no dia e o valor antecipado sai da lista abaixo (primeiro os que vencem antes).
           </p>
-          <AntecipacaoRapida hoje={hoje} taxaPadrao={c.taxaPadrao} recentes={c.antecipacoes.filter((a) => a.data >= somarDias(hoje, -30))} />
+          <AntecipacaoRapida hoje={hoje} recentes={c.antecipacoes.filter((a) => a.data >= somarDias(hoje, -30))} />
         </div>
       </div>
 
@@ -60,13 +59,12 @@ export function CreditoTela({ c, hoje }: { c: CreditoAReceber; hoje: string }) {
         <div className="ch"><h2>Antecipações</h2><span className="sub2">Últimos 90 dias</span></div>
         {c.antecipacoes.length === 0 ? <div className="cb"><p className="sub2">Nenhuma antecipação lançada.</p></div> : (
           <div className="scroll"><table>
-            <thead><tr><th>Dia</th><th className="n">Bruto</th><th className="n">Taxa</th><th className="n">No Itaú</th></tr></thead>
+            <thead><tr><th>Dia</th><th className="n">Antecipou</th><th className="n">Caiu no Itaú</th></tr></thead>
             <tbody>
               {c.antecipacoes.map((a) => (
                 <tr key={a.id}>
                   <td>{ddmm(a.data)}</td>
                   <td className="n">{brl(a.bruto)}</td>
-                  <td className="n">{brl(a.bruto - a.liquido)} <span className="sub2 hide-s">({(((a.bruto - a.liquido) / a.bruto) * 100).toFixed(2).replace(".", ",")}%)</span></td>
                   <td className="n"><b>{brl(a.liquido)}</b></td>
                 </tr>
               ))}
