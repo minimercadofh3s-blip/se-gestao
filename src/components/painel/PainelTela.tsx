@@ -361,6 +361,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
           ...(faltaPix ? [faltaPix] : []),
           <SaldoRapido key="saldo" hoje={hoje} />,
           cielo,
+          <Link key="cred" href="/banco/credito" style={{ color: "var(--brand2)", fontWeight: 600, fontSize: 13 }}>Ver crédito a receber, dia a dia ›</Link>,
           <AntecipacaoRapida key="antec" hoje={hoje} taxaPadrao={c.antecipacoes[0]?.taxaPct || 2.67} recentes={c.antecipacoes} />] };
 
   // ── 2. O saldo bateu? ──

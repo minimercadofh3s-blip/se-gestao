@@ -150,3 +150,28 @@ export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promis
     .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : y.valor - x.valor));
   return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, naCielo: r2(fech.filter((f) => proximoDiaUtil(somarDias(f.data, 30)) > hoje).reduce((t, f) => t + f.credito + f.alimentacao, 0)), antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
 });
+
+/** Um dia de vendas com crédito/vale ainda na Cielo (bruto, sem a taxa da maquininha). */
+export type CreditoDia = { venda: string; vence: string; credito: number; vale: number; antecipado: number; resta: number };
+export type CreditoAReceber = { dias: CreditoDia[]; resta: number; antecipacoes: Antecipacao[]; taxaPadrao: number };
+
+/** Crédito e vale vendidos que ainda estão na Cielo (o que a loja pode antecipar), dia a dia, e as antecipações. */
+export async function creditoAReceber(lojaId: string, hoje: string): Promise<CreditoAReceber> {
+  const supabase = await supabaseServidor();
+  const [fechBruto, antRes] = await Promise.all([
+    fechamentosDaLoja(lojaId, somarDias(hoje, -45), hoje).catch(() => [] as Fechamento[]),
+    supabase.from("antecipacoes").select("id, data, bruto, liquido, taxa_pct, criado_em").eq("loja_id", lojaId).gte("data", somarDias(hoje, -90)).lte("data", hoje),
+  ]);
+  const antecs: Antecipacao[] = (antRes.error ? [] : antRes.data ?? []).map((a) => ({
+    id: String(a.id), data: String(a.data), bruto: Number(a.bruto), liquido: Number(a.liquido), taxaPct: Number(a.taxa_pct ?? 0), em: Date.parse(String(a.criado_em)) }));
+  const sobra = new Map(tirarAntecipado(fechBruto, antecs).map((f) => [f.data, f]));
+  const dias: CreditoDia[] = fechBruto
+    .map((f) => {
+      const s = sobra.get(f.data), total = r2(f.credito + f.alimentacao), resta = s ? r2(s.credito + s.alimentacao) : total;
+      return { venda: f.data, vence: proximoDiaUtil(somarDias(f.data, 30)), credito: f.credito, vale: f.alimentacao, antecipado: r2(total - resta), resta };
+    })
+    .filter((d) => d.vence > hoje && d.credito + d.vale > 0)
+    .sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
+  const lista = antecs.sort((x, y) => (x.data < y.data ? 1 : x.data > y.data ? -1 : y.em - x.em));
+  return { dias, resta: r2(dias.reduce((t, d) => t + d.resta, 0)), antecipacoes: lista, taxaPadrao: lista[0]?.taxaPct || 2.67 };
+}

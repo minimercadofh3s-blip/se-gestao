@@ -15,9 +15,9 @@ export default async function Recebimentos() {
   const s = (k: "dinheiro" | "debito" | "credito" | "alimentacao" | "convenio" | "pix") => soma(f.map((x) => x[k]));
   const receb: [string, number, string, string][] = [
     ["Débito", s("debito"), "D+1 útil", "Itaú"],
-    ["Crédito", s("credito"), "D+30", "Itaú"],
+    ["Crédito", s("credito"), "D+30", "Cielo (antecipar)"],
     ["Pix", s("pix"), "na hora", "Itaú"],
-    ["Alimentação (vale)", s("alimentacao"), "D+30", "Itaú"],
+    ["Alimentação (vale)", s("alimentacao"), "D+30", "Cielo (antecipar)"],
     ["Dinheiro", s("dinheiro"), "na hora", "Caixa da loja"],
     ["Convênio", s("convenio"), "fechamento mensal", "A receber"],
   ];
