@@ -1,5 +1,8 @@
 // Tela de Banco › Crédito a receber (só o desenho; os dados vêm de creditoAReceber).
-import { Kpi } from "@/components/ui";
+import { Kpi, Pill } from "@/components/ui";
+
+const SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const sem = (d: string) => SEM[new Date(d + "T12:00:00Z").getUTCDay()];
 import { AntecipacaoRapida } from "@/components/painel/AntecipacaoRapida";
 import { brl } from "@/lib/formato";
 import { ddmm, nomeMes, somarDias } from "@/lib/datas";
@@ -34,13 +37,25 @@ export function CreditoTela({ c, hoje }: { c: CreditoAReceber; hoje: string }) {
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>A receber na Cielo</h2><span className="sub2">Vendas dos últimos 30 dias</span></div>
-        <div className="cb">
-          <div className="kv"><span>Crédito vendido</span><b>{brl(tot("credito"))}</b></div>
-          <div className="kv"><span>− Antecipado ({c.antecipacoes.length})</span><b style={{ color: "var(--bad)" }}>− {brl(antecipadoTotal)}</b></div>
-          <div className="kv tot"><span>= Crédito a receber</span><b>{brl(credResta)}</b></div>
-          <div className="kv" style={{ marginTop: 10 }}><span>Voucher a receber</span><b>{brl(valeResta)}</b></div>
-        </div>
+        <div className="ch"><h2>Crédito a receber, dia a dia</h2><span className="sub2">Vendas dos últimos 30 dias · vence 30 dias depois da venda (dia útil)</span></div>
+        {c.dias.length === 0 ? <div className="cb"><p className="sub2">Nada de crédito ou vale na Cielo agora.</p></div> : (
+          <div className="scroll"><table>
+            <thead><tr><th>Venda</th><th>Vence</th><th className="n hide-s">Crédito</th><th className="n hide-s">Voucher</th><th className="n">Antecipado</th><th className="n">A receber</th></tr></thead>
+            <tbody>
+              {c.dias.map((d) => (
+                <tr key={d.venda}>
+                  <td style={{ whiteSpace: "nowrap" }}>{sem(d.venda)} {ddmm(d.venda)}</td>
+                  <td>{ddmm(d.vence)}</td>
+                  <td className="n hide-s">{brl(d.credito)}</td>
+                  <td className="n hide-s">{brl(d.vale)}</td>
+                  <td className="n">{d.antecipado > 0 ? brl(d.antecipado) : "—"}</td>
+                  <td className="n">{d.credito - d.antecipado > 0.004 ? <b>{brl(d.credito - d.antecipado)}</b> : <Pill tipo="p-ok">Antecipado</Pill>}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td colSpan={2}>Total</td><td className="n hide-s">{brl(tot("credito"))}</td><td className="n hide-s">{brl(tot("vale"))}</td><td className="n">{brl(antecipadoTotal)}</td><td className="n">{brl(credResta)}</td></tr></tfoot>
+          </table></div>
+        )}
       </div>
 
       <div className="card c12">
