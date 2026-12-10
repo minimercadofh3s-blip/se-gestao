@@ -1235,3 +1235,12 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .notas-dia-f{display:flex;gap:8px;align-items:center}
 .notas-dia-f input{border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:15px;background:var(--card);color:var(--ink);min-height:38px}
 .notas-dia-f .btn{min-height:38px;padding:8px 14px}
+
+/* Listas para imprimir e conferir na loja: coluna em branco só no papel */
+.so-print{display:none}
+@media print{
+  th.so-print,td.so-print{display:table-cell!important;min-width:90px}
+  td.so-print{border-bottom:1px solid #999!important}
+  .btn-pdf{display:none!important}
+  .kpi{break-inside:avoid}
+}

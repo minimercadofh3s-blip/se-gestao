@@ -5,6 +5,7 @@ import { brl, pc } from "@/lib/formato";
 import { ddmm, hojeISO, somarDias } from "@/lib/datas";
 import { carregarPainel } from "@/lib/planilhas/painelPagina";
 import type { Alerta } from "@/lib/planilhas/lerPainel";
+import { BotaoPdf } from "@/components/BotaoPdf";
 
 const PERIODOS: [string, number][] = [["7", 7], ["15", 15], ["30", 30]];
 const grupo = (t: string) => (/preju/i.test(t) ? "Prejuízo" : /custo errado/i.test(t) ? "Custo errado" : "Margem baixa");
@@ -36,9 +37,9 @@ export default async function Alertas({ searchParams }: PageProps<"/margem/alert
 
       {(["Prejuízo", "Custo errado", "Margem baixa"] as const).map((g) => por(g).length > 0 && (
         <div className="card c12" key={g}>
-          <div className="ch"><h2>{g}</h2><span className="sub2">{por(g).length} produtos · aviso mais recente de cada um desde {ddmm(desde)}</span></div>
+          <div className="ch"><h2>{g}</h2><span className="sub2">{por(g).length} produtos · aviso mais recente de cada um desde {ddmm(desde)}</span><BotaoPdf texto="Imprimir para conferir" /></div>
           <div className="scroll"><table>
-            <thead><tr><th>Produto</th><th className="n">Custo</th><th className="n">Preço</th><th className="n">Margem</th><th className="hide-s">Último aviso</th><th className="hide-s">Status</th></tr></thead>
+            <thead><tr><th>Produto</th><th className="n">Custo</th><th className="n">Preço</th><th className="n">Margem</th><th className="hide-s">Último aviso</th><th className="hide-s">Status</th><th className="so-print">Corrigido</th></tr></thead>
             <tbody>
               {por(g).map((a) => (
                 <tr key={a.id + a.produto}>
@@ -48,6 +49,7 @@ export default async function Alertas({ searchParams }: PageProps<"/margem/alert
                   <td className="n">{a.margem == null ? <Pill tipo={ETQ[g]}>—</Pill> : <Pill tipo={ETQ[g]}>{pc(a.margem)}</Pill>}</td>
                   <td className="hide-s">{ddmm(a.data)} {a.hora}</td>
                   <td className="hide-s">{a.status}</td>
+                  <td className="so-print" />
                 </tr>
               ))}
             </tbody>

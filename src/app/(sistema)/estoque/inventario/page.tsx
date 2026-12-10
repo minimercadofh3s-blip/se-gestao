@@ -1,5 +1,6 @@
 // Estoque › Inventário rotativo (planilha "Inventário Rotativo" do mês).
 import { redirect } from "next/navigation";
+import { BotaoPdf } from "@/components/BotaoPdf";
 import { AtualizarPlanilha } from "@/components/AtualizarPlanilha";
 import { Kpi, Pill, Prog } from "@/components/ui";
 import { lojaAtual } from "@/lib/dados";
@@ -61,13 +62,13 @@ export default async function Inventario() {
       </div>
 
       <div className="card c12">
-        <div className="ch"><h2>Contagem</h2><span className="sub2">{itens.length ? `${itens.length} itens em ${porSetor.length} setores` : "ainda nenhum item contado"}</span></div>
+        <div className="ch"><h2>Contagem</h2><span className="sub2">{itens.length ? `${itens.length} itens em ${porSetor.length} setores` : "ainda nenhum item contado"}</span>{itens.length > 0 && <BotaoPdf texto="Imprimir para conferir" />}</div>
         {itens.length > 0 ? (
           <div className="scroll"><table>
-            <thead><tr><th>Produto</th><th className="n hide-s">Prateleira</th><th className="n hide-s">Depósito</th><th className="n">Total</th><th className="hide-m">Contado por</th><th className="n">Sistema</th></tr></thead>
+            <thead><tr><th>Produto</th><th className="n hide-s">Prateleira</th><th className="n hide-s">Depósito</th><th className="n">Total</th><th className="hide-m">Contado por</th><th className="n">Sistema</th><th className="so-print">Recontei</th></tr></thead>
             <tbody>
               {porSetor.flatMap((setor) => [
-                <tr key={"h" + setor} style={{ background: "var(--soft)", fontWeight: 700 }}><td colSpan={6}>{setor}</td></tr>,
+                <tr key={"h" + setor} style={{ background: "var(--soft)", fontWeight: 700 }}><td colSpan={7}>{setor}</td></tr>,
                 ...itens.filter((i) => (i.setor || "Sem setor") === setor).map((i, k) => (
                   <tr key={setor + k}>
                     <td><b>{i.produto}</b><span className="s">{[i.codigo, i.data ? ddmm(i.data) : "", i.obs].filter(Boolean).join(" · ")}</span></td>
@@ -76,6 +77,7 @@ export default async function Inventario() {
                     <td className="n"><b>{qtd(i.total)}</b> {i.un}</td>
                     <td className="hide-m">{i.quem}</td>
                     <td className="n"><Pill tipo={i.lancado ? "p-ok" : "p-warn"}>{i.lancado ? "Lançado" : "Falta lançar"}</Pill></td>
+                    <td className="so-print" />
                   </tr>
                 )),
               ])}
