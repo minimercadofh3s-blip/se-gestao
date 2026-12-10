@@ -14,13 +14,14 @@ export function CreditoTela({ c, hoje }: { c: CreditoAReceber; hoje: string }) {
   const liqMes = doMes.reduce((t, a) => t + a.liquido, 0), brutoMes = doMes.reduce((t, a) => t + a.bruto, 0);
   const tot = (k: "credito" | "vale" | "antecipado" | "resta") => c.dias.reduce((t, d) => t + d[k], 0);
   const mes = nomeMes(hoje);
-  // A antecipação sai do crédito; se passar do crédito, o resto sai do voucher
-  const credResta = Math.max(0, Math.round((tot("credito") - tot("antecipado")) * 100) / 100);
-  const valeResta = Math.round((c.resta - credResta) * 100) / 100;
+  // Crédito a receber = crédito vendido − antecipações. O voucher fica inteiro.
+  const antecipadoTotal = c.antecipacoes.filter((a) => a.data >= somarDias(hoje, -90)).reduce((t, a) => t + a.bruto, 0);
+  const credResta = Math.max(0, Math.round((tot("credito") - antecipadoTotal) * 100) / 100);
+  const valeResta = Math.round(tot("vale") * 100) / 100;
 
   return (
     <div className="grid">
-      <Kpi icone="card" rotulo="Crédito a receber" valor={brl(credResta)} detalhe={`Vendido ${brl(tot("credito"))} − antecipado ${brl(tot("antecipado"))}`} />
+      <Kpi icone="card" rotulo="Crédito a receber" valor={brl(credResta)} detalhe={`Vendido ${brl(tot("credito"))} − antecipado ${brl(antecipadoTotal)} (${c.antecipacoes.length})`} />
       <Kpi icone="wallet" rotulo="Voucher a receber" valor={brl(valeResta)} detalhe="Vale-alimentação na Cielo" />
       <Kpi icone="cal" rotulo="Vence nos próximos 7 dias" valor={brl(semana)} detalhe={`Crédito + voucher até ${ddmm(somarDias(hoje, 7))}`} />
       <Kpi icone="swap" rotulo={"Antecipado em " + mes} valor={brl(liqMes)} detalhe={doMes.length ? `Caiu no Itaú · antecipou ${brl(brutoMes)}` : "Nenhuma antecipação"} />
