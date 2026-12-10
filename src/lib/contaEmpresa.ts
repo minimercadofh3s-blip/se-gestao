@@ -148,12 +148,31 @@ export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promis
   const amanha = { dia: dAm, entra: entradasDasVendas(fech, hoje, dAm, somarDias(hoje, -1)), hojeSemFech: !temFech.has(hoje) };
   const aPagar = bols.filter((b) => !b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && b.pagarEm <= limite && b.pagarEm >= somarDias(hoje, -30))
     .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : y.valor - x.valor));
-  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, naCielo: r2(fech.filter((f) => proximoDiaUtil(somarDias(f.data, 30)) > hoje).reduce((t, f) => t + f.credito + f.alimentacao, 0)), antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
+  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, naCielo: r2(diasNaCielo(fechBruto, antecs, hoje).reduce((t, d) => t + d.resta, 0)), antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
 });
 
 /** Um dia de vendas com crédito/vale ainda na Cielo (bruto, sem a taxa da maquininha). */
 export type CreditoDia = { venda: string; vence: string; credito: number; vale: number; antecipado: number; resta: number };
 export type CreditoAReceber = { dias: CreditoDia[]; resta: number; antecipacoes: Antecipacao[]; taxaPadrao: number };
+
+/** Crédito e vale das vendas dos últimos 30 dias (D+30 ainda não passou), menos o que foi antecipado.
+ *  Cada antecipação desconta das vendas feitas antes dela, começando pelas que vencem primeiro. */
+export function diasNaCielo(fech: Fechamento[], antecs: { data: string; bruto: number }[], hoje: string): CreditoDia[] {
+  const dias: CreditoDia[] = fech
+    .filter((f) => f.credito + f.alimentacao > 0 && proximoDiaUtil(somarDias(f.data, 30)) > hoje)
+    .map((f) => ({ venda: f.data, vence: proximoDiaUtil(somarDias(f.data, 30)), credito: f.credito, vale: f.alimentacao, antecipado: 0, resta: r2(f.credito + f.alimentacao) }))
+    .sort((a, b) => (a.venda < b.venda ? -1 : a.venda > b.venda ? 1 : 0));
+  for (const a of [...antecs].sort((x, y) => (x.data < y.data ? -1 : 1))) {
+    let falta = a.bruto;
+    for (const d of dias) {
+      if (falta <= 0) break;
+      if (d.venda >= a.data || d.resta <= 0) continue;
+      const t = Math.min(d.resta, falta);
+      d.resta = r2(d.resta - t); d.antecipado = r2(d.antecipado + t); falta = r2(falta - t);
+    }
+  }
+  return dias;
+}
 
 /** Crédito e vale vendidos que ainda estão na Cielo (o que a loja pode antecipar), dia a dia, e as antecipações. */
 export async function creditoAReceber(lojaId: string, hoje: string): Promise<CreditoAReceber> {
@@ -164,14 +183,7 @@ export async function creditoAReceber(lojaId: string, hoje: string): Promise<Cre
   ]);
   const antecs: Antecipacao[] = (antRes.error ? [] : antRes.data ?? []).map((a) => ({
     id: String(a.id), data: String(a.data), bruto: Number(a.bruto), liquido: Number(a.liquido), taxaPct: Number(a.taxa_pct ?? 0), em: Date.parse(String(a.criado_em)) }));
-  const sobra = new Map(tirarAntecipado(fechBruto, antecs).map((f) => [f.data, f]));
-  const dias: CreditoDia[] = fechBruto
-    .map((f) => {
-      const s = sobra.get(f.data), total = r2(f.credito + f.alimentacao), resta = s ? r2(s.credito + s.alimentacao) : total;
-      return { venda: f.data, vence: proximoDiaUtil(somarDias(f.data, 30)), credito: f.credito, vale: f.alimentacao, antecipado: r2(total - resta), resta };
-    })
-    .filter((d) => d.vence > hoje && d.credito + d.vale > 0)
-    .sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
+  const dias = diasNaCielo(fechBruto, antecs, hoje);
   const lista = antecs.sort((x, y) => (x.data < y.data ? 1 : x.data > y.data ? -1 : y.em - x.em));
   return { dias, resta: r2(dias.reduce((t, d) => t + d.resta, 0)), antecipacoes: lista, taxaPadrao: lista[0]?.taxaPct || 2.67 };
 }
