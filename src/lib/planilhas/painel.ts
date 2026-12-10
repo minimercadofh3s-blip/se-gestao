@@ -2,7 +2,7 @@ import "server-only";
 // Planilha "Relatórios e Painel": margem, alertas, curva ABC e estoque parado com cópia de 5 minutos;
 // a "Vendas por Hora" é lida sempre na hora (a rotina da loja grava de hora em hora e o painel tem que mostrar o que acabou de chegar).
 import { lerFaixas, lerFaixasGuardado } from "./google";
-import { lerAbc, lerAlertas, lerEstoqueParado, lerMargemDiaria, lerVendasHora, type Painel } from "./lerPainel";
+import { lerAbc, lerAlertas, lerEstoqueParado, lerItensNegativos, lerMargemDiaria, lerVendasHora, type Painel } from "./lerPainel";
 
 /** Planilha de relatórios por loja (CNPJ). */
 const PLANILHA_PAINEL: Record<string, string> = {
@@ -31,5 +31,18 @@ export async function painelDaLoja(cnpj: string | null): Promise<{ dados?: Paine
     return { dados: { ...base.dados, porHora }, lidoEm: new Date().toISOString() };
   } catch (e) {
     return { erro: e instanceof Error ? e.message : "erro ao ler a planilha" };
+  }
+}
+
+/** Aba "Itens Negativos" (a skill de itens negativos grava): lida sempre na hora. Sem a aba: erro com aviso. */
+export async function itensNegativosDaLoja(cnpj: string | null): Promise<{ dados?: ReturnType<typeof lerItensNegativos>; lidoEm?: string; erro?: string } | null> {
+  const id = cnpj ? PLANILHA_PAINEL[cnpj] : undefined;
+  if (!id || !process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return null;
+  try {
+    const [l] = await lerFaixas(id, ["'Itens Negativos'!A1:L5000"]);
+    return { dados: lerItensNegativos(l ?? []), lidoEm: new Date().toISOString() };
+  } catch (e) {
+    const m = e instanceof Error ? e.message : "erro ao ler a planilha";
+    return { erro: /Unable to parse range|Itens Negativos/i.test(m) ? "A aba Itens Negativos ainda não existe: rode a skill de itens negativos." : m };
   }
 }
