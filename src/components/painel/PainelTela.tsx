@@ -7,6 +7,7 @@ import { Fragment } from "react";
 import { SaldoBanco } from "@/components/SaldoBanco";
 import { SaldoRapido } from "./SaldoRapido";
 import { AntecipacaoRapida } from "./AntecipacaoRapida";
+import { DepositoRapido } from "./DepositoRapido";
 import { Indicador } from "./Indicador";
 import { Colunas, LinhaSaldo, MiniGrafico } from "./Graficos";
 import { Atencao, type ItemAtencao } from "./Atencao";
@@ -313,7 +314,7 @@ export function linhaDinheiro(d: DinheiroLoja, hoje: string): Linha {
   const deAbertura = d.semIni === somarDias(d.abertura, 1);
   const falta = d.semFech.length ? `Falta lançar o fechamento de ${d.semFech.slice(-3).map((x) => quando(x)).join(", ")}: o dinheiro desse dia ainda não entrou.` : null;
   return {
-    n: "", titulo: "Dinheiro da loja", sub: `deve ter agora ${brl(d.agora)} na gaveta e no cofre${ultimo ? ` · tinha ${brl(d.tinhaAntes)} + fechamento${d.fechSemana.length > 1 ? "s" : ""} ${brl(entrou)}` : ""}${d.saiuSemana ? ` − pago em dinheiro ${brl(d.saiuSemana)}` : ""}`,
+    n: "", titulo: "Dinheiro da loja", sub: `deve ter agora ${brl(d.agora)} na gaveta e no cofre${ultimo ? ` · tinha ${brl(d.tinhaAntes)} + fechamento${d.fechSemana.length > 1 ? "s" : ""} ${brl(entrou)}` : ""}${d.saiuSemana ? ` − pago em dinheiro ${brl(d.saiuSemana)}` : ""}${d.depositadoSemana ? ` − depositado ${brl(d.depositadoSemana)}` : ""}`,
     link: { href: "/banco/caixa", texto: "caixa da loja" }, mais: { href: "/banco/caixa", texto: "Ver mais no Caixa da loja" },
     quadros: [
       { et: "Começo · tinha + fechamento", lado: ultimo ? `até ${quando(ultimo.dia)}` : `desde ${ddmm(d.semIni)}`, valor: brl(comeco),
@@ -332,8 +333,9 @@ export function linhaDinheiro(d: DinheiroLoja, hoje: string): Linha {
         linhas: [{ a: deAbertura ? `Tinha na abertura (${ddmm(d.abertura)})` : `Tinha no começo da semana (${ddmm(d.semIni)})`, b: brl(d.tinhaAntes) },
                  ...d.fechSemana.map((f) => ({ a: `+ Fechamento ${quando(f.dia)} · dinheiro contado`, b: "+ " + brl(f.dinheiro), tom: "ok" as const })),
                  ...(d.saiuSemana ? [{ a: `− Pago em dinheiro · ${d.pagosSemana.length}`, b: "− " + brl(d.saiuSemana), tom: "bad" as const }] : []),
+                 ...d.depositosSemana.map((x) => ({ a: `− Depositado no Itaú ${quando(x.dia)}`, b: "− " + brl(x.valor), tom: "bad" as const })),
                  { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
-        cmp: ["Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
+        cmp: [<DepositoRapido key="dep" hoje={hoje} recentes={[...d.depositos].reverse()} />, "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou depósito.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
     ],
   };
 }
@@ -352,6 +354,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
              { a: "+ Pix das vendas", b: "+ " + brl(c.entrou.pix), tom: "ok" },
              { a: "+ Débito das vendas (já sem a taxa)", b: "+ " + brl(c.entrou.debito), tom: "ok" },
              ...(c.entrou.antecipacao ? [{ a: "+ Antecipação (crédito que veio da Cielo)", b: "+ " + brl(c.entrou.antecipacao), tom: "ok" as const }] : []),
+             ...(c.entrou.deposito ? [{ a: "+ Depósito do dinheiro da loja", b: "+ " + brl(c.entrou.deposito), tom: "ok" as const }] : []),
              { a: `− Boletos e Pix que você pagou (${c.pagos.length})`, b: "− " + brl(c.pago), tom: c.pago ? "bad" as const : undefined },
              { a: "= Tem no banco agora", b: brl(c.agora), forte: true }],
     cmp: [`É o saldo que você lançou ${quando(c.data)}, mais o que entrou das vendas, menos o que você pagou depois dele.`,
@@ -378,6 +381,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
                  { a: "+ Pix das vendas", b: "+ " + brl(cf.entrou.pix), tom: "ok" },
                  { a: "+ Débito das vendas", b: "+ " + brl(cf.entrou.debito), tom: "ok" },
                  ...(cf.entrou.antecipacao ? [{ a: "+ Antecipação", b: "+ " + brl(cf.entrou.antecipacao), tom: "ok" as const }] : []),
+                 ...(cf.entrou.deposito ? [{ a: "+ Depósito do dinheiro da loja", b: "+ " + brl(cf.entrou.deposito), tom: "ok" as const }] : []),
                  ...cf.pagos.slice(0, 4).map((x) => ({ a: `− ${x.nome}`, b: "− " + brl(x.valor), tom: "bad" as const })),
                  ...(cf.pagos.length > 4 ? [{ a: `− e mais ${cf.pagos.length - 4} pagamentos`, b: "− " + brl(r2(cf.pagos.slice(4).reduce((t, x) => t + x.valor, 0))), tom: "bad" as const }] : []),
                  { a: `= Deveria ter em ${ddmm(cf.para)}`, b: brl(cf.previsto), forte: true },

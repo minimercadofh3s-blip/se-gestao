@@ -17,7 +17,7 @@ import { debitoLiquido, folgaCartoes } from "@/lib/taxasCartao";
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Débito e crédito/vale já sem a taxa da maquininha; `taxa` = quanto a maquininha ficou. */
-export type Entradas = { pix: number; debito: number; creditoVale: number; taxa: number; total: number; diasPix: string[]; /** Líquido de antecipação do crédito que caiu. */ antecipacao: number };
+export type Entradas = { pix: number; debito: number; creditoVale: number; taxa: number; total: number; diasPix: string[]; /** Líquido de antecipação do crédito que caiu. */ antecipacao: number; /** Dinheiro da loja depositado no Itaú. */ deposito: number };
 export type Antecipacao = { id: string; data: string; bruto: number; liquido: number; taxaPct: number; em: number };
 export type PagoConta = { dia: string; nome: string; forma: string; valor: number };
 export type Conferencia = {
@@ -52,7 +52,7 @@ export function entradasDasVendas(fech: Fechamento[], de: string, ate: string, p
     if (deb > de && deb <= ate) { debito += debitoLiquido(f.debito); bruto += f.debito; }
     // Crédito e vale NÃO caem no Itaú: ficam na Cielo até a loja antecipar (a antecipação entra à parte).
   }
-  return { pix: r2(pix), debito: r2(debito), creditoVale: r2(creditoVale), taxa: r2(bruto - debito - creditoVale), total: r2(pix + debito + creditoVale), diasPix, antecipacao: 0 };
+  return { pix: r2(pix), debito: r2(debito), creditoVale: r2(creditoVale), taxa: r2(bruto - debito - creditoVale), total: r2(pix + debito + creditoVale), diasPix, antecipacao: 0, deposito: 0 };
 }
 
 /** O crédito antecipado não cai mais 30 dias depois: cada antecipação consome o crédito (bruto) das vendas
@@ -73,9 +73,9 @@ export function tirarAntecipado(fech: Fechamento[], antecs: { data: string; brut
   return fs;
 }
 /** Soma o líquido das antecipações a `e` (entra no total). */
-const comAntec = (e: Entradas, l: Antecipacao[]): Entradas => {
-  const v = r2(l.reduce((s, a) => s + a.liquido, 0));
-  return { ...e, antecipacao: v, total: r2(e.total + v) };
+const comAntec = (e: Entradas, l: Antecipacao[], dep: { valor: number }[] = []): Entradas => {
+  const v = r2(l.reduce((s, a) => s + a.liquido, 0)), d = r2(dep.reduce((s, x) => s + x.valor, 0));
+  return { ...e, antecipacao: v, deposito: d, total: r2(e.total + v + d) };
 };
 
 const pelaConta = (b: Boleto) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma);
@@ -90,18 +90,20 @@ export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promis
   if (!atual) return null;
   const ant = saldos[1] && saldos[1].data >= somarDias(atual.data, -10) ? saldos[1] : null;
   const inicio = ant?.data ?? atual.data;
-  const [fechBruto, bols, antRes] = await Promise.all([
+  const [fechBruto, bols, antRes, depRes] = await Promise.all([
     fechamentosDaLoja(lojaId, somarDias(inicio, -40), hoje).catch(() => [] as Fechamento[]),
     boletosDaLoja(lojaId, somarDias(inicio, -5), somarDias(segundaDa(hoje), 9)).catch(() => [] as Boleto[]),
     supabase.from("antecipacoes").select("id, data, bruto, liquido, taxa_pct, criado_em").eq("loja_id", lojaId).gte("data", somarDias(inicio, -40)).lte("data", hoje),
+    supabase.from("depositos").select("data, valor, criado_em").eq("loja_id", lojaId).gte("data", inicio).lte("data", hoje),
   ]);
+  const deps = (depRes.error ? [] : depRes.data ?? []).map((d) => ({ data: String(d.data), valor: Number(d.valor), em: Date.parse(String(d.criado_em)) }));
   // Sem a etapa 21 do banco a consulta dá erro: segue sem antecipações.
   const antecs: Antecipacao[] = (antRes.error ? [] : antRes.data ?? []).map((a) => ({
     id: String(a.id), data: String(a.data), bruto: Number(a.bruto), liquido: Number(a.liquido), taxaPct: Number(a.taxa_pct ?? 0), em: Date.parse(String(a.criado_em)) }));
   const fech = tirarAntecipado(fechBruto, antecs);
   /** Antecipações que caíram entre o saldo `a` e o saldo `b` (ou até `ate`), com a mesma regra de horário dos pagamentos. */
-  const antecEntre = (a: { data: string; em: number }, b: { data: string; em: number } | null, ate: string) =>
-    antecs.filter((x) => x.data >= a.data && x.data <= ate && !(x.data === a.data && x.em <= a.em) && !(b && x.data === b.data && x.em > b.em));
+  const antecEntre = <T extends { data: string; em: number }>(a: { data: string; em: number }, b: { data: string; em: number } | null, ate: string, lista: T[]) =>
+    lista.filter((x) => x.data >= a.data && x.data <= ate && !(x.data === a.data && x.em <= a.em) && !(b && x.data === b.data && x.em > b.em));
   // Quando cada pagamento foi lançado como pago (só importa no dia de um saldo)
   const bordas = new Set([atual.data, ...(ant ? [ant.data] : [])]);
   const ids = bols.filter((b) => pelaConta(b) && bordas.has(diaDe(b))).map((b) => b.id);
@@ -121,7 +123,7 @@ export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promis
       return true;
     });
 
-  const entrou = comAntec(entradasDasVendas(fech, atual.data, hoje, hoje), antecEntre(atual, null, hoje));
+  const entrou = comAntec(entradasDasVendas(fech, atual.data, hoje, hoje), antecEntre(atual, null, hoje, antecs), antecEntre(atual, null, hoje, deps));
   const pagos = pagosEntre(atual, null, hoje).map((b) => ({ dia: diaDe(b), nome: b.fornecedor, forma: b.forma, valor: b.saiu?.valor ?? b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : 1));
   const pago = r2(pagos.reduce((s, x) => s + x.valor, 0));
   const semFech: string[] = [];
@@ -130,7 +132,7 @@ export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promis
 
   let conf: Conferencia | null = null;
   if (ant) {
-    const e = comAntec(entradasDasVendas(fech, ant.data, atual.data, somarDias(atual.data, -1)), antecEntre(ant, atual, atual.data));
+    const e = comAntec(entradasDasVendas(fech, ant.data, atual.data, somarDias(atual.data, -1)), antecEntre(ant, atual, atual.data, antecs), antecEntre(ant, atual, atual.data, deps));
     const pagosC = pagosEntre(ant, atual, atual.data).map((b) => ({ dia: diaDe(b), nome: b.fornecedor, forma: b.forma, valor: b.saiu?.valor ?? b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : 1));
     const p = r2(pagosC.reduce((s, x) => s + x.valor, 0));
     const previsto = r2(ant.saldo + e.total - p), diferenca = r2(atual.saldo - previsto);

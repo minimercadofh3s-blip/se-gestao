@@ -72,3 +72,29 @@ export async function apagarAntecipacao(id: string): Promise<Resultado> {
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/** Depósito do dinheiro da loja no Itaú: sai do Dinheiro da loja e entra na Conta da empresa no dia. */
+export async function salvarDeposito(_antes: Resultado | null, form: FormData): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const data = String(form.get("data") ?? "");
+  const valor = lerValor(String(form.get("valor") ?? ""));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data > hojeISO()) return { ok: false, erro: "Informe a data do depósito (hoje ou antes)." };
+  if (!(valor > 0)) return { ok: false, erro: "Informe o valor depositado, por exemplo 1.500,00." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.from("depositos").insert({ loja_id: sessao.loja.id, data, valor });
+  if (error) return { ok: false, erro: /depositos/.test(error.message) ? "Falta rodar a etapa 22 do banco de dados no Supabase." : "Não foi possível salvar: " + error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Desfaz um depósito lançado. */
+export async function apagarDeposito(id: string): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.from("depositos").delete().eq("id", id).eq("loja_id", sessao.loja.id);
+  if (error) return { ok: false, erro: "Não foi possível desfazer: " + error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
