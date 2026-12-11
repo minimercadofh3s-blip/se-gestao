@@ -76,3 +76,14 @@ export function linhaDaDre(categoria: string | null | undefined, conta?: string 
 
 /** "6.5. Despesas administrativas › Veículo (combustível e manutenção)" ou "não entra · Investimentos…". */
 export const textoDre = (l: LinhaDreAuto) => (l.fora ? `não entra · ${l.linha}` : `${l.grupo}. ${l.grupoNome} › ${l.linha}`);
+
+/** Parcela de empréstimo ou financiamento: a parcela sai do banco inteira; os juros vão para a DRE
+ *  (Resultado financeiro) e o resto é amortização da dívida (fora da DRE). */
+export const ehEmprestimo = (conta: string | null | undefined) => /parcela|emprestimo|financiamento/.test(limpa(conta ?? ""));
+/** Juros da parcela, guardados na observação do boleto como "Juros: R$ 123,45". */
+export function jurosDaObs(obs: string | null | undefined): number {
+  const m = (obs ?? "").match(/Juros: R\$ ?([\d.]+,\d{2})/);
+  return m ? Number(m[1].replace(/\./g, "").replace(",", ".")) : 0;
+}
+export const comJuros = (obs: string, juros: number) =>
+  [obs.replace(/\s*·?\s*Juros: R\$ ?[\d.]+,\d{2}/g, "").trim(), juros > 0 ? "Juros: R$ " + juros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ""].filter(Boolean).join(" · ");

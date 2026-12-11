@@ -8,7 +8,7 @@
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { enviarAnexo, lancarBoleto, type Resultado } from "@/app/(sistema)/boletos/acoes";
 import { CATEGORIAS, MERCADORIA } from "@/lib/categorias";
-import { linhaDaDre, textoDre } from "@/lib/dreContas";
+import { ehEmprestimo, linhaDaDre, textoDre } from "@/lib/dreContas";
 import { LIMITE_ENVIO, prepararEnvio, tamanhoMB } from "@/lib/imagem";
 import { lerArquivoConta } from "@/lib/lerArquivoConta";
 import { linhaDigitavel, linhaFormatada, type LeituraConta } from "@/lib/leituraConta";
@@ -127,7 +127,7 @@ export function NovoBoleto() {
     return (
       <div className="c12" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setModo("boleto")}>+ Lançar boleto</button>
-        <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setModo("conta")}>+ Lançar conta de consumo</button>
+        <button className="btn" style={{ minHeight: 42, padding: "10px 18px", fontSize: 14 }} onClick={() => setModo("conta")}>+ Lançar conta / despesa</button>
         {aviso && <span className="pill p-ok">{aviso}</span>}
       </div>
     );
@@ -135,7 +135,7 @@ export function NovoBoleto() {
   return (
     <div className="card c12">
       <div className="ch">
-        <h2>{conta ? "Lançar conta de consumo" : "Lançar boleto (fornecedor)"}</h2>
+        <h2>{conta ? "Lançar conta / despesa" : "Lançar boleto (fornecedor)"}</h2>
         <button className="btn-sec" type="button" onClick={() => { setModo(null); setLeitura(""); setNp(false); setJaPago(false); setMais([]); setArquivos([]); }}>Fechar</button>
       </div>
       <form key={modo} ref={form} action={acao} className="form-grade" data-modo={modo} onInput={tirarMarca}>
@@ -155,7 +155,8 @@ export function NovoBoleto() {
                 {GRUPOS.map(([c]) => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
-            <p className="c-12 dre-onde">Na DRE: <b>{textoDre(linhaDaDre(categoria, contaTxt))}</b></p>
+            <p className="c-12 dre-onde">Na DRE: <b>{ehEmprestimo(contaTxt) ? "juros em 10. Resultado financeiro › Despesas financeiras; o resto é amortização (não entra)" : textoDre(linhaDaDre(categoria, contaTxt))}</b></p>
+            {ehEmprestimo(contaTxt) && <label className="c-6">Desta parcela, quanto é juros (R$)<input name="juros" inputMode="decimal" autoComplete="off" placeholder="Ex.: 98,40 (está no extrato do empréstimo)" /></label>}
             <label className="c-4">Mês de consumo<input name="competencia" type="month" /></label>
             <label className="c-6">Empresa<input name="fornecedor" required autoComplete="off" placeholder="Ex.: Enel, Sabesp, Vivo, RCA Contábil" /></label>
             <label className="c-6">Documento<input name="documento" autoComplete="off" placeholder="Ex.: nº da fatura ou do boleto" /></label>

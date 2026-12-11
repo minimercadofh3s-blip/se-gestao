@@ -1,5 +1,7 @@
 "use client";
 // Lista de boletos com filtros (em aberto, vence hoje, 7 dias, atrasados, pagos) e busca.
+import { JurosEmprestimo } from "./JurosEmprestimo";
+import { ehEmprestimo, jurosDaObs } from "@/lib/dreContas";
 import { Fragment, useState, useTransition } from "react";
 import { marcarDda, marcarPago, marcarPagoVarios } from "@/app/(sistema)/boletos/acoes";
 import { brl, soma } from "@/lib/formato";
@@ -188,6 +190,7 @@ export function ListaBoletos({ boletos, hoje, em7dias, buscaInicial = "" }: { bo
                   <button type="button" className={"bol-clipe" + (b.anexos ? " tem" : "")} onClick={() => setAberto(aberto === b.id ? null : b.id)} aria-expanded={aberto === b.id}>
                     ✏️ corrigir · 📎 {b.anexos ? b.anexos + (b.anexos > 1 ? " arquivos" : " arquivo") : "anexar"}
                   </button>
+                  {ehEmprestimo(b.conta) && <JurosEmprestimo id={b.id} valor={b.valor} juros={jurosDaObs(b.observacao)} />}
                   <CodigoBoleto key={b.id + (b.codigoBarras ?? "")} id={b.id} codigo={b.codigoBarras} podeIncluir={!b.pago && b.forma === "Boleto"} />
                   {vaiNoDda(b) && (!b.pago || temDda(b)) && (
                     <button type="button" className={"dda-btn" + (temDda(b) ? " on" : "")} onClick={() => gravarDda([b.id], !temDda(b))} aria-pressed={temDda(b)} title={temDda(b) ? "Consta no DDA (toque para desfazer)" : "Marque quando localizar este boleto no DDA do banco"}>

@@ -1,6 +1,7 @@
 "use server";
 // Ações de Boletos que gravam no banco. Cada uma confere o login de novo no servidor;
 // as regras de acesso do banco garantem que só se altera boleto da própria loja.
+import { comJuros, ehEmprestimo } from "@/lib/dreContas";
 import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
@@ -30,7 +31,11 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
   const naoPrevisto = form.get("nao_previsto") === "1";
   const jaPago = naoPrevisto || form.get("ja_pago") === "1";
   const obsDigitada = String(form.get("observacao") ?? "").trim();
-  const observacao = naoPrevisto ? [NAO_PREVISTO, obsDigitada].filter(Boolean).join(" · ") : obsDigitada;
+  const jurosTxt = String(form.get("juros") ?? "").trim();
+  const jurosLanc = jurosTxt ? lerValor(jurosTxt) : 0;
+  if (jurosTxt && !(jurosLanc > 0)) return { ok: false, erro: "Confira o valor dos juros, por exemplo 123,45." };
+  const obsBase = naoPrevisto ? [NAO_PREVISTO, obsDigitada].filter(Boolean).join(" · ") : obsDigitada;
+  const observacao = jurosLanc > 0 && ehEmprestimo(String(form.get("conta") ?? "")) ? comJuros(obsBase, jurosLanc) : obsBase;
   const categoria = String(form.get("categoria") ?? "Mercadoria");
   const conta = String(form.get("conta") ?? "").trim();
   const codTxt = String(form.get("codigo_barras") ?? "").trim();
@@ -486,5 +491,22 @@ export async function apagarAnexo(id: string): Promise<Resultado> {
   const { error } = await supabase.from("anexos").delete().eq("id", id).eq("loja_id", sessao.loja.id);
   if (error) return { ok: false, erro: "Não consegui apagar: " + error.message };
   revalidatePath("/boletos");
+  return { ok: true };
+}
+
+/** Parcela de empréstimo: quanto dela é juros (vai para a DRE como despesa financeira; o resto é amortização). */
+export async function salvarJuros(id: string, texto: string): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const juros = texto.trim() ? lerValor(texto) : 0;
+  if (!Number.isFinite(juros) || juros < 0) return { ok: false, erro: "Digite os juros, por exemplo 123,45 (ou deixe vazio)." };
+  const supabase = await supabaseServidor();
+  const { data: b } = await supabase.from("boletos").select("valor, observacao, conta").eq("id", id).eq("loja_id", sessao.loja.id).maybeSingle();
+  if (!b) return { ok: false, erro: "Boleto não encontrado." };
+  if (!ehEmprestimo(String(b.conta ?? ""))) return { ok: false, erro: "Este boleto não está como parcela de empréstimo." };
+  if (juros >= Number(b.valor)) return { ok: false, erro: "Os juros precisam ser menores que a parcela." };
+  const { error } = await supabase.from("boletos").update({ observacao: comJuros(String(b.observacao ?? ""), juros) || null }).eq("id", id).eq("loja_id", sessao.loja.id);
+  if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
+  revalidatePath("/boletos"); revalidatePath("/dre", "layout");
   return { ok: true };
 }

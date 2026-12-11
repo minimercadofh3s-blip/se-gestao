@@ -1,4 +1,5 @@
 // DRE e custos › DRE automática: a DRE do mês montada com o que já está lançado no site, mais o checklist do fechamento.
+import { jurosDaObs } from "@/lib/dreContas";
 import { redirect } from "next/navigation";
 import { MesNav } from "@/components/MesNav";
 import { DreAutomatica } from "@/components/DreAutomatica";
@@ -35,7 +36,7 @@ export default async function DreAutomaticaPagina({ searchParams }: { searchPara
   }
   const d = montarDreAuto({
     mes, hoje, fechamentos: fech, equipe, planilha,
-    boletos: bols.map((b) => ({ categoria: b.categoria, conta: b.conta, competencia: b.competencia, vencimento: b.vencimento, valor: b.valor, fornecedor: b.fornecedor })),
+    boletos: bols.map((b) => ({ categoria: b.categoria, conta: b.conta, competencia: b.competencia, vencimento: b.vencimento, valor: b.valor, fornecedor: b.fornecedor, juros: jurosDaObs(b.observacao) })),
   });
   return (
     <div className="grid">

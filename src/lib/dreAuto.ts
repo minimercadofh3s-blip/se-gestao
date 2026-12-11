@@ -9,7 +9,9 @@ import { linhaDaDre } from "./dreContas";
 import { diferenca, type Fechamento } from "./fluxo";
 import { ehMercadoria } from "./categorias";
 
-export type BoletoDre = { categoria: string; conta: string; competencia: string; vencimento: string; valor: number; fornecedor: string };
+export type BoletoDre = { categoria: string; conta: string; competencia: string; vencimento: string; valor: number; fornecedor: string;
+  /** Parte de juros da parcela de empréstimo (o resto é amortização, fora da DRE). */
+  juros?: number };
 export type LinhaAuto = { nome: string; valor: number; qtd: number; fonte: string; estimado?: boolean; planilha?: number | null };
 export type GrupoAuto = { cod: string; nome: string; sinal: 1 | -1; linhas: LinhaAuto[]; total: number };
 export type ItemCheck = { ok: boolean; texto: string; link?: { href: string; texto: string } };
@@ -66,7 +68,10 @@ export function montarDreAuto(p: {
     const m = (b.competencia || b.vencimento).slice(0, 7);
     if (m !== mes) continue;
     const l = linhaDaDre(b.categoria, b.conta);
-    if (l.fora) { const x = fora.get(l.linha) ?? { nome: l.linha, valor: 0, qtd: 0, fonte: "Boletos" }; x.valor = r2(x.valor + b.valor); x.qtd++; fora.set(l.linha, x); continue; }
+    // Parcela de empréstimo: os juros são despesa financeira; só a amortização fica fora da DRE.
+    const juros = l.fora && b.juros && b.juros > 0 && b.juros < b.valor ? b.juros : 0;
+    if (juros) soma("Despesas financeiras (juros e tarifas)", juros, "Boletos (juros de empréstimo)");
+    if (l.fora) { const x = fora.get(l.linha) ?? { nome: l.linha, valor: 0, qtd: 0, fonte: "Boletos" }; x.valor = r2(x.valor + b.valor - juros); x.qtd++; fora.set(l.linha, x); continue; }
     if (l.linha === "Outras despesas") outras++;
     soma(l.linha, b.valor, "Boletos");
   }

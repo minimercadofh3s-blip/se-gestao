@@ -1256,3 +1256,4 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .dda-colar textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;resize:vertical}
 .dda-it.errado{background:var(--badSoft);border-left:3px solid var(--bad)}
 .dda-erro{color:var(--bad)!important;font-weight:600}
+.juros-emp{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-top:6px}.juros-emp label{display:grid;gap:2px;font-size:12px}.juros-emp input{width:120px;min-height:34px;border:1px solid var(--line);border-radius:8px;padding:4px 8px}.juros-emp .btn,.juros-emp .btn-sec{min-height:34px;padding:4px 12px;font-size:12.5px}
