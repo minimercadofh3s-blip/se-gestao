@@ -4,13 +4,13 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
-import { hojeISO, somarDias } from "@/lib/datas";
+import { hojeISO, proximoDiaUtil, somarDias } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
 import { codigoDeBarras } from "@/lib/leituraConta";
 import { acrescentarBoletoNaPlanilha, apagarDaPlanilha, corrigirNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 import { itensDoPdf } from "@/lib/pdf";
-import { chaveDda, conciliarDda, lerDda, MOTIVOS_EXCLUIR, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
+import { chaveDda, conciliarDda, lerDda, lerDdaTexto, MOTIVOS_EXCLUIR, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
 
 export type Resultado = { ok: boolean; erro?: string; aviso?: string; /** id do boleto salvo (o primeiro, se forem vários). */ id?: string };
 
@@ -177,12 +177,27 @@ export async function importarDda(_antes: ResultadoDda | null, form: FormData): 
   const sessao = await lojaAtual();
   if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
   const arq = form.get("pdf");
-  if (!(arq instanceof File) || !arq.size) return { ok: false, erro: "Escolha o PDF do DDA." };
-  if (arq.size > 5 * 1024 * 1024) return { ok: false, erro: "O PDF passa de 5 MB." };
+  const texto = String(form.get("texto") ?? "").trim();
+  const dataOk = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "");
+  const pDe = dataOk(String(form.get("de") ?? "")), pAte = dataOk(String(form.get("ate") ?? ""));
+  if (pDe && pAte && pDe > pAte) return { ok: false, erro: "O período está invertido: a data “de” vem depois da “até”." };
   let leitura;
-  try { leitura = lerDda(await itensDoPdf(new Uint8Array(await arq.arrayBuffer()))); }
-  catch { return { ok: false, erro: "Não foi possível abrir este arquivo. Confira se é o PDF gerado pelo app do Itaú." }; }
-  if (!leitura.titulos.length) return { ok: false, erro: "Não encontrei boletos neste PDF. Use a consulta \"Boletos Recebidos (DDA)\" do Itaú, salva em PDF." };
+  if (texto) {
+    if (texto.length > 300_000) return { ok: false, erro: "A tabela colada é grande demais." };
+    leitura = lerDdaTexto(texto);
+    if (!leitura.titulos.length) return { ok: false, erro: "Não encontrei boletos no texto colado. Copie a tabela do DDA do Itaú inteira, com o cabeçalho (Beneficiário, CPF/CNPJ, N° doc., Vencimento, A pagar…)." };
+  } else {
+    if (!(arq instanceof File) || !arq.size) return { ok: false, erro: "Cole a tabela do DDA ou escolha o PDF." };
+    if (arq.size > 5 * 1024 * 1024) return { ok: false, erro: "O PDF passa de 5 MB." };
+    try { leitura = lerDda(await itensDoPdf(new Uint8Array(await arq.arrayBuffer()))); }
+    catch { return { ok: false, erro: "Não foi possível abrir este arquivo. Confira se é o PDF gerado pelo app do Itaú." }; }
+    if (!leitura.titulos.length) return { ok: false, erro: "Não encontrei boletos neste PDF. Use a consulta \"Boletos Recebidos (DDA)\" do Itaú, salva em PDF." };
+  }
+  // Período escolhido (ex.: a semana que vem): só os boletos do DDA pagos nele (vencimento no fim de semana conta no dia útil seguinte)
+  if (pDe || pAte) {
+    leitura = { ...leitura, titulos: leitura.titulos.filter((t) => { const d = proximoDiaUtil(t.vencimento); return (!pDe || d >= pDe) && (!pAte || d <= pAte); }) };
+    if (!leitura.titulos.length) return { ok: false, erro: "Nenhum boleto do DDA vence nesse período." };
+  }
   const datas = leitura.titulos.map((t) => t.vencimento).sort();
   const supabase = await supabaseServidor();
   const consulta = (col: string) => supabase.from("boletos").select(col).eq("loja_id", sessao.loja!.id)
@@ -195,7 +210,7 @@ export async function importarDda(_antes: ResultadoDda | null, form: FormData): 
   if (error) return { ok: false, erro: "Não foi possível ler os boletos: " + error.message };
   type L = { id: string; fornecedor: string; documento: string | null; valor: number; vencimento: string; pago: boolean; forma: string; dda_em?: string | null; codigo_barras?: string | null };
   const boletos: BoletoSite[] = ((data ?? []) as unknown as L[]).map((b) => ({ id: b.id, fornecedor: b.fornecedor, documento: b.documento ?? "", valor: Number(b.valor), vencimento: b.vencimento, pago: b.pago, forma: b.forma, dda: !!b.dda_em }));
-  const c = conciliarDda(leitura.titulos, boletos);
+  const c = conciliarDda(leitura.titulos, boletos, pDe || pAte ? { de: pDe, ate: pAte } : undefined);
   const marcar = c.conciliados.filter((p) => !p.b.dda).map((p) => p.b.id);
   let aviso: string | undefined;
   if (marcar.length) {

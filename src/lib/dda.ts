@@ -19,6 +19,26 @@ const RE_DOC = /^(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})$/;
 const valorBR = (s: string) => { const m = s.replace(/\s/g, "").match(/(\d{1,3}(?:\.\d{3})*,\d{2})/); return m ? Number(m[1].replace(/\./g, "").replace(",", ".")) : NaN; };
 const dataISO = (s: string) => { const m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
 
+/** Lê a tabela do DDA copiada do site do Itaú e colada (colunas separadas por tabulação):
+ *  Beneficiário | CPF/CNPJ | N° doc. | Vencimento | A pagar | … Acha as colunas pelo cabeçalho; sem cabeçalho, usa essa ordem. */
+export function lerDdaTexto(txt: string): LeituraDda {
+  const linhas = txt.replace(/\r/g, "").split("\n").map((l) => (l.includes("\t") ? l.split("\t") : l.split(/\s{2,}/)).map((c) => c.trim())).filter((l) => l.some(Boolean));
+  const cab = linhas.find((l) => l.some((c) => /^benefici/i.test(c)));
+  const col = (re: RegExp, padrao: number) => { const k = cab ? cab.findIndex((c) => re.test(c)) : -1; return k >= 0 ? k : padrao; };
+  const iB = col(/^benefici/i, 0), iC = col(/^cpf|^cnpj/i, 1), iD = col(/^n[ºo°]/i, 2), iV = col(/^venc/i, 3), iP = col(/^a pagar|^valor/i, 4);
+  const titulos: TituloDda[] = [];
+  for (const l of linhas) {
+    if (l === cab) continue;
+    const cnpj = (l[iC] ?? "").trim(), vencimento = dataISO(l[iV] ?? "");
+    const bruto = (l[iP] ?? "").replace(/[R$\s]/g, "");
+    const valor = bruto.includes(",") ? Number(bruto.replace(/\./g, "").replace(",", ".")) : Number(bruto);
+    if (!RE_DOC.test(cnpj) || !vencimento || !(valor > 0)) continue;
+    const doc = (l[iD] ?? "").trim();
+    titulos.push({ beneficiario: (l[iB] ?? "").trim(), cnpj, vencimento, documento: doc === "0" || doc === "-" ? "" : doc, valor: Math.round(valor * 100) / 100, codigo: "", tipo: "", banco: "", proposta: false });
+  }
+  return { titulos, emitidoEm: "", qtdInformada: null };
+}
+
 /** Lê a tabela do PDF. Cada boleto tem uma linha com o CNPJ; os outros pedaços vão para o boleto mais perto. */
 export function lerDda(itens: ItemPdf[]): LeituraDda {
   const emitido = itens.find((i) => /^Emitido em/i.test(i.texto))?.texto ?? "";
@@ -76,17 +96,24 @@ const VAZIAS = new Set(["LTDA", "ME", "EPP", "SA", "S/A", "EIRELI", "COM", "COME
 const palavras = (s: string) => new Set(sem(s).split(/[^A-Z0-9]+/).filter((p) => p.length >= 3 && !VAZIAS.has(p)));
 const diasEntre = (a: string, b: string) => Math.abs(Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 864e5;
 
+/** Nome no banco (razão social) → nome usado na loja, para não acusar "outro nome" à toa. */
+const APELIDOS: [RegExp, string][] = [
+  [/^WMS SUPERM/, "ATACADAO"], [/^TJC PANIFICACAO/, "VENEZA"], [/^SPAL\b/, "COCA COLA"], [/^CBX COMERCIO/, "BERTI"],
+  [/^MULTIPLIKE/, "PETROPOLIS"], [/^BANCO BRADESCO/, "BRADESCO"],
+];
+const comApelido = (nome: string) => { const n = sem(nome); const a = APELIDOS.find(([re]) => re.test(n)); return a ? `${nome} ${a[1]}` : nome; };
+
 function comparar(t: TituloDda, b: BoletoSite) {
   const nums = (b.documento.match(/\d{4,}/g) ?? []);
   const doc = !!t.documento && nums.some((n) => t.documento.includes(n.replace(/^0+/, "")));
-  const pb = palavras(b.fornecedor), pt = palavras(t.beneficiario);
+  const pb = palavras(b.fornecedor), pt = palavras(comApelido(t.beneficiario));
   const nome = [...pb].some((p) => pt.has(p) || [...pt].some((q) => q.length >= 4 && (q.startsWith(p) || p.startsWith(q))));
   const dias = diasEntre(t.vencimento, b.vencimento);
   return { doc, nome, dias };
 }
 
 /** Casa cada boleto do DDA com um boleto do site: mesmo valor e (mesmo documento, ou mesmo nome, ou vencimento até 3 dias). */
-export function conciliarDda(titulos: TituloDda[], boletos: BoletoSite[]): Conciliacao {
+export function conciliarDda(titulos: TituloDda[], boletos: BoletoSite[], periodo?: { de: string; ate: string }): Conciliacao {
   const usados = new Set<string>();
   const conciliados: Par[] = [], conferir: Par[] = [], semLancamento: TituloDda[] = [];
   for (const t of [...titulos].sort((a, b) => b.valor - a.valor)) {
@@ -104,7 +131,7 @@ export function conciliarDda(titulos: TituloDda[], boletos: BoletoSite[]): Conci
     } else semLancamento.push(t);
   }
   const datas = titulos.map((t) => t.vencimento).sort();
-  const de = datas[0] ?? "", ate = datas[datas.length - 1] ?? "";
+  const de = periodo?.de || datas[0] || "", ate = periodo?.ate || datas[datas.length - 1] || "";
   const foraDoDda = boletos.filter((b) => !usados.has(b.id) && !b.pago && b.forma === "Boleto" && b.vencimento >= de && b.vencimento <= ate)
     .sort((a, b) => a.vencimento.localeCompare(b.vencimento) || b.valor - a.valor);
   return { conciliados, conferir, semLancamento, foraDoDda, de, ate };
