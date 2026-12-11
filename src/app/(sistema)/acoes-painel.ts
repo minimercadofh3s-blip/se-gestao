@@ -5,7 +5,7 @@ import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
-import { RETIRADA } from "@/lib/contaEmpresa";
+import { RETIRADA } from "@/lib/categorias";
 
 export type Resultado = { ok: boolean; erro?: string };
 
@@ -100,21 +100,22 @@ export async function apagarDeposito(id: string): Promise<Resultado> {
   return { ok: true };
 }
 
-/** Retirada para uso pessoal (ex.: parte da antecipação): sai da conta da empresa como um Pix pago,
- *  mas fica fora da DRE (não é despesa da loja). Aparece em Boletos como "RETIRADA PESSOAL". */
+/** Retirada pessoal / pró-labore: sai da conta da empresa (Pix) ou do dinheiro da loja (forma Dinheiro),
+ *  e fica fora da DRE (não é despesa da loja). Aparece em Boletos como "RETIRADA PESSOAL". */
 export async function salvarRetirada(_antes: Resultado | null, form: FormData): Promise<Resultado> {
   const sessao = await lojaAtual();
   if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
   const data = String(form.get("data") ?? "");
   const valor = lerValor(String(form.get("valor") ?? ""));
   const obs = String(form.get("obs") ?? "").trim().slice(0, 200);
+  const dinheiro = String(form.get("origem") ?? "") === "dinheiro";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data > hojeISO()) return { ok: false, erro: "Informe a data da retirada (hoje ou antes)." };
   if (!(valor > 0)) return { ok: false, erro: "Informe o valor retirado, por exemplo 2.000,00." };
   const supabase = await supabaseServidor();
   const { error } = await supabase.from("boletos").insert({
-    loja_id: sessao.loja.id, fornecedor: RETIRADA, documento: null, vencimento: data, valor, forma: "Pix",
+    loja_id: sessao.loja.id, fornecedor: RETIRADA, documento: null, vencimento: data, valor, forma: dinheiro ? "Dinheiro" : "Pix",
     pago: true, pago_em: data, categoria: "Outras despesas", conta: "Retirada pessoal", competencia: data.slice(0, 7) + "-01",
-    observacao: "Retirada para uso pessoal (lançada no Painel; fora da DRE)" + (obs ? " · " + obs : ""),
+    observacao: `Retirada pessoal / pró-labore, ${dinheiro ? "do dinheiro da loja" : "da conta (Pix)"} (lançada no Painel; fora da DRE)` + (obs ? " · " + obs : ""),
   });
   if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
   revalidatePath("/", "layout");

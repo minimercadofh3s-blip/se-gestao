@@ -4,6 +4,7 @@
 // "sistema − sangria = contado"). Pela mesma razão, boleto com forma Sangria não desconta de novo.
 // Para o Painel, separa a semana (de segunda até hoje): tinha antes + cada fechamento − o que saiu em dinheiro.
 // Mesma conta no Painel, no Caixa da loja e no Cria Fluxo.
+import { RETIRADA } from "@/lib/categorias";
 import "server-only";
 import { boletosDaLoja, fechamentosDaLoja } from "@/lib/dados";
 import type { Fechamento } from "@/lib/fluxo";
@@ -21,6 +22,8 @@ export type DinheiroLoja = {
   pagosSemana: { dia: string; nome: string; valor: number }[]; saiuSemana: number;
   /** Depósitos do dinheiro da loja no Itaú (desde a abertura; os da semana à parte). */
   depositos: { id: string; dia: string; valor: number }[]; depositoTotal: number;
+  /** Retiradas pessoais / pró-labore tiradas do dinheiro da loja (já estão em `pagos`). */
+  retiradas: { id: string; dia: string; valor: number; dinheiro: boolean }[];
   depositosSemana: { id: string; dia: string; valor: number }[]; depositadoSemana: number;
 };
 
@@ -58,6 +61,7 @@ export async function dinheiroDaLoja(lojaId: string, hoje: string, fech?: Fecham
   const depositoTotal = r(depositos.reduce((s, d) => s + d.valor, 0));
   const depositosSemana = depositos.filter((d) => d.dia >= semIni);
   const depositadoSemana = r(depositosSemana.reduce((s, d) => s + d.valor, 0));
-  return { depositos, depositoTotal, depositosSemana, depositadoSemana, abertura: cfg.abertura, tinha: cfg.caixaFisico, vendas, diasVenda: noPeriodo.filter((f) => f.dinheiro > 0).length, sangria, pagos, pagoTotal,
+  const retiradas = bs.filter((b) => b.fornecedor === RETIRADA && /^dinheiro/i.test(b.forma)).map((b) => ({ id: b.id, dia: b.pagarEm, valor: b.valor, dinheiro: true })).sort((a, b) => (a.dia < b.dia ? 1 : -1));
+  return { retiradas, depositos, depositoTotal, depositosSemana, depositadoSemana, abertura: cfg.abertura, tinha: cfg.caixaFisico, vendas, diasVenda: noPeriodo.filter((f) => f.dinheiro > 0).length, sangria, pagos, pagoTotal,
     agora: r(cfg.caixaFisico + vendas - pagoTotal - depositoTotal), semFech, semIni, tinhaAntes: antes, fechSemana, pagosSemana, saiuSemana };
 }

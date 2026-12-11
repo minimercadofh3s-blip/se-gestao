@@ -336,7 +336,7 @@ export function linhaDinheiro(d: DinheiroLoja, hoje: string): Linha {
                  ...(d.saiuSemana ? [{ a: `− Pago em dinheiro · ${d.pagosSemana.length}`, b: "− " + brl(d.saiuSemana), tom: "bad" as const }] : []),
                  ...d.depositosSemana.map((x) => ({ a: `− Depositado no Itaú ${quando(x.dia)}`, b: "− " + brl(x.valor), tom: "bad" as const })),
                  { a: "= Deve ter agora", b: brl(d.agora), forte: true }],
-        cmp: [<DepositoRapido key="dep" hoje={hoje} recentes={[...d.depositos].reverse()} />, "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou depósito.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
+        cmp: [<DepositoRapido key="dep" hoje={hoje} recentes={[...d.depositos].reverse()} />, <RetiradaRapida key="ret" hoje={hoje} origem="dinheiro" recentes={d.retiradas} />, "Conte o dinheiro: se não bater, falta lançar algum pagamento em dinheiro ou depósito.", "As vendas de hoje entram quando o fechamento de hoje for lançado."] },
     ],
   };
 }
@@ -364,7 +364,7 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
           cielo,
           <Link key="cred" href="/banco/credito" style={{ color: "var(--brand2)", fontWeight: 600, fontSize: 13 }}>Ver crédito a receber, dia a dia ›</Link>,
           <AntecipacaoRapida key="antec" hoje={hoje} recentes={c.antecipacoes} />,
-          <RetiradaRapida key="ret" hoje={hoje} recentes={c.retiradas} />] };
+          <RetiradaRapida key="ret" hoje={hoje} origem="conta" recentes={c.retiradas.filter((x) => !x.dinheiro)} />] };
 
   // ── 2. O saldo bateu? ──
   const confere: Quadro = !cf

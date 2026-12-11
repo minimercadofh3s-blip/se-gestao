@@ -7,6 +7,9 @@ export const ehNaoPrevisto = (obs: string | null | undefined) => /^n[ãa]o previ
 
 export const MERCADORIA = "Mercadoria";
 
+/** Nome usado no lançamento de retirada pessoal / pró-labore (Painel). */
+export const RETIRADA = "RETIRADA PESSOAL";
+
 /** Grupo → contas sugeridas (o campo "conta" aceita outras). */
 export const CATEGORIAS: [string, string[]][] = [
   [MERCADORIA, []],
