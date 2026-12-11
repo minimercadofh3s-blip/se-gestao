@@ -4,6 +4,7 @@ import { ListaBoletos } from "@/components/ListaBoletos";
 import { ImportarDda } from "@/components/ImportarDda";
 import { DdaForaDoSite } from "@/components/DdaForaDoSite";
 import { ddaForaDoSite } from "@/lib/ddaDados";
+import { TAXA_ANTECIPACAO } from "@/lib/categorias";
 import { NovoBoleto } from "@/components/NovoBoleto";
 import { Kpi, Pill, Titulo } from "@/components/ui";
 import { brl, soma } from "@/lib/formato";
@@ -30,7 +31,9 @@ export default async function Boletos({ searchParams }: PageProps<"/boletos">) {
   const inicio = mes + "-01";
   const fim = somarDias(somarDias(inicio, 32).slice(0, 8) + "01", -1);
   const em7 = somarDias(hoje, 7);
-  const [boletos, ligadas, dda] = await Promise.all([boletosDaLoja(sessao.loja.id, inicio, fim), planilhasDaLoja(sessao.loja.id), ddaForaDoSite(sessao.loja.id)]);
+  const [todos, ligadas, dda] = await Promise.all([boletosDaLoja(sessao.loja.id, inicio, fim), planilhasDaLoja(sessao.loja.id), ddaForaDoSite(sessao.loja.id)]);
+  // A taxa da antecipação do crédito não é boleto: fica só na DRE (e em Banco › Crédito a receber), fora desta lista.
+  const boletos = todos.filter((b) => b.fornecedor !== TAXA_ANTECIPACAO);
   const compras = ligadas.filter((p) => p.tipo.startsWith("compras-"));
   const mesesParaLigar = Array.from({ length: 14 }, (_, i) => somarMes(mesAtual, 1 - i)); // mês que vem até 12 meses atrás
 

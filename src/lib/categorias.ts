@@ -9,6 +9,8 @@ export const MERCADORIA = "Mercadoria";
 
 /** Nome usado no lançamento de retirada pessoal / pró-labore (Painel). */
 export const RETIRADA = "RETIRADA PESSOAL";
+/** Nome do lançamento da taxa da antecipação do crédito (só para a DRE; não aparece em Boletos). */
+export const TAXA_ANTECIPACAO = "CIELO (ANTECIPAÇÃO)";
 
 /** Grupo → contas sugeridas (o campo "conta" aceita outras). */
 export const CATEGORIAS: [string, string[]][] = [

@@ -5,7 +5,7 @@ import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
-import { RETIRADA } from "@/lib/categorias";
+import { RETIRADA, TAXA_ANTECIPACAO } from "@/lib/categorias";
 
 export type Resultado = { ok: boolean; erro?: string };
 
@@ -46,7 +46,7 @@ export async function salvarAntecipacao(_antes: (Resultado & { id?: string }) | 
   let boletoTaxa: string | null = null;
   if (taxa > 0) {
     const { data: b } = await supabase.from("boletos").insert({
-      loja_id: sessao.loja.id, fornecedor: "CIELO (ANTECIPAÇÃO)", documento: null, vencimento: data, valor: taxa, forma: "Cartão",
+      loja_id: sessao.loja.id, fornecedor: TAXA_ANTECIPACAO, documento: null, vencimento: data, valor: taxa, forma: "Cartão",
       pago: true, pago_em: data, categoria: "Financeiro", conta: "Taxas de cartão", competencia: data.slice(0, 7) + "-01",
       observacao: `Taxa da antecipação do crédito: ${pct.toFixed(2).replace(".", ",")}% sobre R$ ${bruto.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} (lançada no Painel)`,
     }).select("id").single();
