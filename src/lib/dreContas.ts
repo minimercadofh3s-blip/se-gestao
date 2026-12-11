@@ -22,6 +22,7 @@ const L = (grupo: string, linha: string): LinhaDreAuto => ({ grupo, grupoNome: G
 /** Pela conta (nome do item), em minúsculas e sem acento. */
 const PorConta: [RegExp, LinhaDreAuto][] = [
   [/^das\b|simples nacional/, L("2", "Simples Nacional (DAS)")],
+  [/retirada pessoal|uso pessoal/, L("fora", "Retiradas pessoais (não é despesa da loja)")],
   [/inss do pro-?labore|pro-?labore/, L("6.5", "Pró-labore dos sócios (com INSS)")],
   [/inss|fgts/, L("6.2", "Encargos sociais (FGTS e INSS)")],
   [/13|ferias|rescisao/, L("6.2", "Provisões de 13º salário e férias")],

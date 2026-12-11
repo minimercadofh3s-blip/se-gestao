@@ -8,6 +8,7 @@ import { SaldoBanco } from "@/components/SaldoBanco";
 import { SaldoRapido } from "./SaldoRapido";
 import { AntecipacaoRapida } from "./AntecipacaoRapida";
 import { DepositoRapido } from "./DepositoRapido";
+import { RetiradaRapida } from "./RetiradaRapida";
 import { Indicador } from "./Indicador";
 import { Colunas, LinhaSaldo, MiniGrafico } from "./Graficos";
 import { Atencao, type ItemAtencao } from "./Atencao";
@@ -362,7 +363,8 @@ export function linhaConta(conta: ContaEmpresa, hoje: string): Linha {
           <SaldoRapido key="saldo" hoje={hoje} />,
           cielo,
           <Link key="cred" href="/banco/credito" style={{ color: "var(--brand2)", fontWeight: 600, fontSize: 13 }}>Ver crédito a receber, dia a dia ›</Link>,
-          <AntecipacaoRapida key="antec" hoje={hoje} recentes={c.antecipacoes} />] };
+          <AntecipacaoRapida key="antec" hoje={hoje} recentes={c.antecipacoes} />,
+          <RetiradaRapida key="ret" hoje={hoje} recentes={c.retiradas} />] };
 
   // ── 2. O saldo bateu? ──
   const confere: Quadro = !cf

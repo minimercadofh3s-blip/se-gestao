@@ -36,6 +36,8 @@ export type ContaEmpresa = {
   naCielo: number;
   /** Antecipações do crédito dos últimos 30 dias (para mostrar e desfazer). */
   antecipacoes: Antecipacao[];
+  /** Retiradas para uso pessoal lançadas no Painel (saem da conta, não entram na DRE). */
+  retiradas: { id: string; dia: string; valor: number }[];
   /** Próximo dia útil: o que já se sabe que cai do cartão (débito e crédito/vale de fechamentos já lançados). */
   amanha: { dia: string; entra: Entradas; hojeSemFech: boolean };
   conf: Conferencia | null;
@@ -80,6 +82,8 @@ const comAntec = (e: Entradas, l: Antecipacao[], dep: { valor: number }[] = []):
 
 const pelaConta = (b: Boleto) => b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma);
 const diaDe = (b: Boleto) => b.saiu?.data ?? b.pagarEm;
+/** Nome usado no lançamento de retirada pessoal (Painel › Conta da empresa). */
+export const RETIRADA = "RETIRADA PESSOAL";
 
 // cache: o Painel e o checklist pedem a mesma conta na mesma abertura de página; faz uma vez só.
 export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promise<ContaEmpresa | null> => {
@@ -148,7 +152,7 @@ export const contaDaEmpresa = cache(async (lojaId: string, hoje: string): Promis
   const amanha = { dia: dAm, entra: entradasDasVendas(fech, hoje, dAm, somarDias(hoje, -1)), hojeSemFech: !temFech.has(hoje) };
   const aPagar = bols.filter((b) => !b.pago && !["Sangria", "Dinheiro", "Cartão"].includes(b.forma) && b.pagarEm <= limite && b.pagarEm >= somarDias(hoje, -30))
     .map((b) => ({ dia: b.pagarEm, nome: b.fornecedor, valor: b.valor })).sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : y.valor - x.valor));
-  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, naCielo: r2(diasNaCielo(fechBruto, antecs, hoje).reduce((t, d) => t + d.resta, 0)), antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
+  return { data: atual.data, saldo: atual.saldo, entrou, pagos, pago, agora: r2(atual.saldo + entrou.total - pago), aPagar, semFech, naCielo: r2(diasNaCielo(fechBruto, antecs, hoje).reduce((t, d) => t + d.resta, 0)), retiradas: bols.filter((b) => b.fornecedor === RETIRADA).map((b) => ({ id: b.id, dia: diaDe(b), valor: b.valor })).sort((x, y) => (x.dia < y.dia ? 1 : -1)), antecipacoes: antecs.filter((a) => a.data >= somarDias(hoje, -30)).sort((x, y) => (x.data < y.data ? 1 : -1)), amanha, conf };
 });
 
 /** Um dia de vendas com crédito/vale ainda na Cielo (bruto, sem a taxa da maquininha). */

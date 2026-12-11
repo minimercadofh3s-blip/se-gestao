@@ -5,6 +5,7 @@ import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
+import { RETIRADA } from "@/lib/contaEmpresa";
 
 export type Resultado = { ok: boolean; erro?: string };
 
@@ -94,6 +95,38 @@ export async function apagarDeposito(id: string): Promise<Resultado> {
   if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
   const supabase = await supabaseServidor();
   const { error } = await supabase.from("depositos").delete().eq("id", id).eq("loja_id", sessao.loja.id);
+  if (error) return { ok: false, erro: "Não foi possível desfazer: " + error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Retirada para uso pessoal (ex.: parte da antecipação): sai da conta da empresa como um Pix pago,
+ *  mas fica fora da DRE (não é despesa da loja). Aparece em Boletos como "RETIRADA PESSOAL". */
+export async function salvarRetirada(_antes: Resultado | null, form: FormData): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const data = String(form.get("data") ?? "");
+  const valor = lerValor(String(form.get("valor") ?? ""));
+  const obs = String(form.get("obs") ?? "").trim().slice(0, 200);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data > hojeISO()) return { ok: false, erro: "Informe a data da retirada (hoje ou antes)." };
+  if (!(valor > 0)) return { ok: false, erro: "Informe o valor retirado, por exemplo 2.000,00." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.from("boletos").insert({
+    loja_id: sessao.loja.id, fornecedor: RETIRADA, documento: null, vencimento: data, valor, forma: "Pix",
+    pago: true, pago_em: data, categoria: "Outras despesas", conta: "Retirada pessoal", competencia: data.slice(0, 7) + "-01",
+    observacao: "Retirada para uso pessoal (lançada no Painel; fora da DRE)" + (obs ? " · " + obs : ""),
+  });
+  if (error) return { ok: false, erro: "Não foi possível salvar: " + error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Desfaz uma retirada pessoal lançada. */
+export async function apagarRetirada(id: string): Promise<Resultado> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { ok: false, erro: "Faça login novamente." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.from("boletos").delete().eq("id", id).eq("loja_id", sessao.loja.id).eq("fornecedor", RETIRADA);
   if (error) return { ok: false, erro: "Não foi possível desfazer: " + error.message };
   revalidatePath("/", "layout");
   return { ok: true };
