@@ -338,3 +338,36 @@ export async function acrescentarBoletoNaPlanilha(lojaId: string, b: BoletoPlani
     return "planilha não atualizada: " + (e instanceof Error ? e.message : "erro");
   }
 }
+
+/** Compra paga na hora (ex.: sangria do fechamento): escreve na aba SEMANA, no dia da compra (fornecedor, forma, valor).
+ *  É dessa aba que sai a coluna "COMPRAS REALIZADA" do Fluxo de Caixa. Se já houver no dia a mesma compra (mesmo valor), não escreve de novo. */
+export async function acrescentarCompraNaSemana(lojaId: string, c: { data: string; fornecedor: string; forma: string; valor: number }): Promise<string> {
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return "";
+  try {
+    const ligadas = (await planilhasDaLoja(lojaId)).filter((p) => p.tipo.startsWith("compras-"))
+      .sort((a, b) => (b.tipo.slice(8) === c.data.slice(0, 7) ? 1 : 0) - (a.tipo.slice(8) === c.data.slice(0, 7) ? 1 : 0));
+    for (const p of ligadas) {
+      const mes = p.tipo.slice("compras-".length);
+      const semanas = (await abasComId(p.planilha_id)).filter((a) => /^SEMANA\s*\d+$/i.test(a.titulo.trim()));
+      if (!semanas.length) continue;
+      const lidas = await lerFaixas(p.planilha_id, semanas.map((a) => `'${a.titulo.replace(/'/g, "''")}'!A1:Y60`), true);
+      for (let i = 0; i < semanas.length; i++) {
+        const linhas = lidas[i];
+        const s = lerAbaSemana(semanas[i].titulo, mes, linhas);
+        const seg = linhas.findIndex((l) => String(l?.[0] ?? "").trim().toUpperCase() === "SEG");
+        if (!s || seg < 2 || c.data < s.segunda || c.data > mais(s.segunda, 5)) continue;
+        const dia = Math.round((Date.parse(c.data) - Date.parse(s.segunda)) / 864e5);
+        if (s.dias[dia]?.compras.some((x) => Math.abs(x.valor - c.valor) < 0.011)) return "";
+        const r = Array.from({ length: seg - 2 }, (_, k) => k + 1).find((k) => [1, 2, 3].every((col) => String(linhas[k]?.[4 * dia + col] ?? "").trim() === ""));
+        if (r === undefined) return `a aba ${semanas[i].titulo} está cheia no dia ${ddmm(c.data)}`;
+        await escreverGoogle(`${p.planilha_id}/values:batchUpdate`, { valueInputOption: "USER_ENTERED",
+          data: [{ range: `${celula(semanas[i].titulo, r, 4 * dia + 1)}:${coluna(4 * dia + 3)}${r + 1}`, values: [[texto(c.fornecedor.toUpperCase()), texto(c.forma.toUpperCase()), reais(c.valor)]] }] });
+        esquecerSemanas();
+        return "";
+      }
+    }
+    return `sem aba SEMANA do dia ${ddmm(c.data)}`;
+  } catch (e) {
+    return "aba SEMANA não atualizada: " + (e instanceof Error ? e.message : "erro");
+  }
+}

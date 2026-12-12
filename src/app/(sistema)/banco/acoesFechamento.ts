@@ -6,7 +6,7 @@ import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 import { lerObservacao, montarObservacao } from "@/lib/fluxo";
 import { MERCADORIA } from "@/lib/categorias";
-import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
+import { acrescentarBoletoNaPlanilha, acrescentarCompraNaSemana, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
 import { espelharFechamento, limparFechamentoNaPlanilha, type CampoNota } from "@/lib/planilhas/espelharFluxo";
 
@@ -77,6 +77,8 @@ export async function salvarFechamentoCaixa(p: Pedido): Promise<Salvo> {
     const a = await acrescentarBoletoNaPlanilha(lojaId, { fornecedor, documento: null, valor, vencimento: p.data, forma: "Sangria", observacao, hoje: hojeISO() });
     const b = a ? a : await marcarPagoNaPlanilha(lojaId, { fornecedor, documento: null, valor, vencimento: p.data }, true);
     if (b) aviso = [aviso, `${fornecedor}: ${b}`].filter(Boolean).join("; ");
+    const w = await acrescentarCompraNaSemana(lojaId, { data: p.data, fornecedor, forma: "Sangria", valor });
+    if (w) aviso = [aviso, `${fornecedor}: ${w}`].filter(Boolean).join("; ");
   }
   if (lancadas.length) aviso = [aviso, `compra${lancadas.length > 1 ? "s" : ""} ${lancadas.join(", ")} lançada${lancadas.length > 1 ? "s" : ""} em Boletos e na planilha de Compras`].filter(Boolean).join("; ");
   revalidatePath("/", "layout");
