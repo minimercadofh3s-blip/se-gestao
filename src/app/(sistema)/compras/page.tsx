@@ -41,19 +41,23 @@ export default async function SemanaCompras({ searchParams }: PageProps<"/compra
   // Compras de mercadoria lançadas à mão em Boletos (ex.: Ceasa pago em dinheiro): no dia em que foram lançadas.
   // Fora: as que vieram da planilha, as das notas fiscais (já entram acima) e as da conciliação (doBanco).
   const desde = mais(daPlanilha[0]?.segunda ?? hoje, -30);
-  const { data: lancadas } = await supabase.from("boletos").select("fornecedor, documento, vencimento, valor, forma, observacao, categoria, origem, criado_em")
+  const SANGRIA_FECH = "Pago com sangria do fechamento";
+  const { data: lancadas } = await supabase.from("boletos").select("fornecedor, documento, vencimento, valor, forma, observacao, categoria, origem, criado_em, pago")
     .eq("loja_id", sessao.loja.id).gte("criado_em", desde + "T03:00:00Z").limit(2000);
   const numerosNotas = new Set(notas.map((n) => n.numero));
-  const doSite = ((lancadas ?? []) as { fornecedor: string; documento: string | null; vencimento: string; valor: number; forma: string; observacao: string | null; categoria: string | null; origem: string; criado_em: string }[])
+  const doSite = ((lancadas ?? []) as { fornecedor: string; documento: string | null; vencimento: string; valor: number; forma: string; observacao: string | null; categoria: string | null; origem: string; criado_em: string; pago: boolean }[])
     .filter((b) => {
       const obs = b.observacao ?? "";
+      // Compra paga com sangria no fechamento: entra sempre (mesmo se veio da planilha), no dia da compra.
+      if (ehMercadoria(b.categoria) && obs.includes(SANGRIA_FECH)) return true;
       return ehMercadoria(b.categoria) && (b.origem === "site" || obs.includes("(SE Gestão)"))
         && !obs.includes(MARCA_CONCILIACAO) && !/NF-e|lançada pelo|acrescentada no site/.test(obs) && !numerosNotas.has(String(b.documento ?? ""));
     })
     .map((b) => {
       const doc = String(b.documento ?? "").trim();
       return { fornecedor: String(b.fornecedor) + (doc && !/^\d/.test(doc) ? ` · ${doc}` : ""), valor: Number(b.valor),
-        data: new Date(Date.parse(b.criado_em) - 3 * 3600_000).toISOString().slice(0, 10), site: { forma: String(b.forma), vencimento: String(b.vencimento) } };
+        // Pago na hora (sangria, dinheiro, Pix): o dia da compra é o do pagamento; boleto: o dia em que foi lançado.
+        data: b.pago && b.forma !== "Boleto" && /^\d{4}-\d{2}-\d{2}$/.test(String(b.vencimento)) ? String(b.vencimento) : new Date(Date.parse(b.criado_em) - 3 * 3600_000).toISOString().slice(0, 10), site: { forma: String(b.forma), vencimento: String(b.vencimento) } };
     });
   const semanas = semanasComNotas(daPlanilha, notas, (bol ?? []).map((b) => ({ id: String(b.id), fornecedor: String(b.fornecedor), documento: String(b.documento ?? ""), vencimento: String(b.vencimento), valor: Number(b.valor), pago: Boolean(b.pago) })),
     [...(doBanco ?? []).map((b) => ({ fornecedor: String(b.fornecedor), valor: Number(b.valor), data: String(b.vencimento) })), ...doSite]);
