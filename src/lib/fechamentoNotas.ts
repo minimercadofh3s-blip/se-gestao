@@ -15,7 +15,7 @@ export const TIPOS_SANGRIA: [TipoSangria, string][] = [
   ["a_receber", "A receber (cliente paga depois)"], ["duvida", "Não sei ainda"],
 ];
 const DESTINO: Record<TipoSangria, string> = {
-  compra: "lançar em Compras (planilha de Compras), não em Conta variável",
+  compra: "lançada em Compras (Boletos e planilha de Compras), não em Conta variável",
   conta_variavel: "lançada em Conta variável",
   a_receber: "NÃO é despesa: valor a receber",
   duvida: "motivo a confirmar",

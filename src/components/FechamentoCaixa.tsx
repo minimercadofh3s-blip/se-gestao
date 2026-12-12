@@ -203,6 +203,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
         venda_sistema: c.venda, sangria: c.sangria, conta_variavel: c.contaVariavel,
       },
       notas: notas(),
+      compras: sangrias.filter((s) => s.tipo === "compra").map((s) => ({ valor: s.valor, descricao: s.descricao })),
     }).catch(() => ({ ok: false, erro: "Não consegui salvar. Confira a internet e tente de novo.", aviso: "" }));
     setSalvando(false);
     if (!r.ok) { setErro(r.erro ?? "Erro ao salvar."); return; }

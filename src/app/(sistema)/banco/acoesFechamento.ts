@@ -5,6 +5,8 @@ import { supabaseServidor } from "@/lib/supabase/servidor";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO } from "@/lib/datas";
 import { lerObservacao, montarObservacao } from "@/lib/fluxo";
+import { MERCADORIA } from "@/lib/categorias";
+import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { planilhaDoFluxo } from "@/lib/planilhas/sincronizar";
 import { espelharFechamento, limparFechamentoNaPlanilha, type CampoNota } from "@/lib/planilhas/espelharFluxo";
 
@@ -23,6 +25,8 @@ export type Pedido = {
   data: string;
   valores: Record<"dinheiro" | "debito" | "credito" | "alimentacao" | "convenio" | "pix" | "venda_sistema" | "sangria" | "conta_variavel", number>;
   notas: Partial<Record<CampoNota, string>>;
+  /** Sangrias marcadas como "Compra de mercadoria": viram compra paga (forma Sangria) em Boletos e na planilha de Compras. */
+  compras?: { valor: number; descricao: string }[];
 };
 export type Salvo = { ok: boolean; erro?: string; aviso?: string };
 
@@ -59,6 +63,22 @@ export async function salvarFechamentoCaixa(p: Pedido): Promise<Salvo> {
       aviso = "salvo no site, mas a planilha não foi atualizada: " + (e instanceof Error ? e.message : "erro");
     }
   }
+  // Compras pagas com sangria: entram em Boletos (já pagas, forma Sangria) e na BASE DE NOTAS. Salvar de novo não duplica.
+  const lancadas: string[] = [];
+  for (const c of (p.compras ?? []).filter((x) => Number.isFinite(x.valor) && x.valor > 0).slice(0, 30)) {
+    const valor = Math.round(c.valor * 100) / 100;
+    const fornecedor = (c.descricao.trim() || "COMPRA (SANGRIA)").toUpperCase().slice(0, 120);
+    const { data: ja } = await supabase.from("boletos").select("id").eq("loja_id", lojaId).eq("vencimento", p.data).eq("forma", "Sangria").eq("valor", valor).ilike("fornecedor", fornecedor).limit(1);
+    if (ja?.length) continue;
+    const observacao = `Pago com sangria do fechamento de ${p.data.slice(8, 10)}/${p.data.slice(5, 7)}`;
+    const { error: e } = await supabase.from("boletos").insert({ loja_id: lojaId, fornecedor, documento: null, vencimento: p.data, valor, forma: "Sangria", pago: true, pago_em: p.data, categoria: MERCADORIA, observacao });
+    if (e) { aviso = [aviso, `a compra ${fornecedor} não foi para Boletos: ${e.message}`].filter(Boolean).join("; "); continue; }
+    lancadas.push(fornecedor);
+    const a = await acrescentarBoletoNaPlanilha(lojaId, { fornecedor, documento: null, valor, vencimento: p.data, forma: "Sangria", observacao, hoje: hojeISO() });
+    const b = a ? a : await marcarPagoNaPlanilha(lojaId, { fornecedor, documento: null, valor, vencimento: p.data }, true);
+    if (b) aviso = [aviso, `${fornecedor}: ${b}`].filter(Boolean).join("; ");
+  }
+  if (lancadas.length) aviso = [aviso, `compra${lancadas.length > 1 ? "s" : ""} ${lancadas.join(", ")} lançada${lancadas.length > 1 ? "s" : ""} em Boletos e na planilha de Compras`].filter(Boolean).join("; ");
   revalidatePath("/", "layout");
   return { ok: true, aviso };
 }
