@@ -17,6 +17,8 @@ import { RelatorioSemana } from "@/components/extrato/RelatorioSemana";
 import { nomeMes, quandoFoi } from "@/lib/datas";
 import { conciliacoesDaLoja } from "@/lib/planilhas/conciliacao";
 
+const somarMes1 = (iso: string) => { const [a, m] = iso.split("-").map(Number); return new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 10); };
+
 export default async function Conciliacao({ searchParams }: { searchParams: Promise<{ mes?: string; semana?: string }> }) {
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
@@ -54,7 +56,11 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
       {semanas.length > 1 && (
         <div className="ex-meses ex-semanas">
           <Link href={`?mes=${mesVer}&semana=mes`} className={!semVer ? "on" : ""}>Mês inteiro</Link>
-          {semanas.map((x, i) => <Link key={x.ini} href={`?mes=${mesVer}&semana=${x.ini}`} className={x.ini === semVer ? "on" : ""}>Semana {i + 1}<small>{dm(x.ini)} a {dm(x.fim)}</small></Link>)}
+          {semanas.map((x, i) => {
+            // Semana cheia (até domingo ou o fim do mês); se o extrato ainda não chegou ao fim dela, avisa até onde vai.
+            const cheia = [somarDias(x.ini, 6 - ((new Date(x.ini + "T12:00:00Z").getUTCDay() + 6) % 7)), somarDias(somarMes1(x.ini), -1)].sort()[0];
+            return <Link key={x.ini} href={`?mes=${mesVer}&semana=${x.ini}`} className={x.ini === semVer ? "on" : ""}>Semana {i + 1}<small>{dm(x.ini)} a {dm(cheia)}</small>{x.fim < cheia && <small className="ex-parcial">extrato só até {dm(x.fim)}</small>}</Link>;
+          })}
         </div>
       )}
       </div>
