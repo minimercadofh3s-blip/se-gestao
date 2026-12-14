@@ -22,7 +22,7 @@ export type ItemRelatorio = {
   /** Conta passo a passo (entrou, saiu, sobrou). */
   conta?: { rotulo: string; valor: number; nota?: string; total?: boolean }[];
   /** Tabela dia a dia; cada linha pode abrir as linhas do extrato que entraram na soma. */
-  tabela?: { cab: string[]; linhas: { c: string[]; alerta?: boolean; abre?: { texto: string; valor: string }[] }[]; total?: string[] };
+  tabela?: { /** Título do que abre em cada linha (padrão: Pix recebidos) e se mostra o nome junto do valor. */ abreTitulo?: string; abreComNome?: boolean; cab: string[]; linhas: { c: string[]; alerta?: boolean; abre?: { texto: string; valor: string }[] }[]; total?: string[] };
 };
 export type Resposta = { resposta: "ok" | "nao"; comentario: string | null; por: string | null; em: string };
 
@@ -42,6 +42,8 @@ export function relatorioDaSemana(p: {
   saldoInicial: number | null; saldoFinal: number | null;
   boletos: BoletoRel[]; // de ~40 dias antes até o fim da semana
   caixa: DiaCaixa[]; // de 4 dias antes até o fim da semana
+  /** Saldos lançados (Painel ou extrato), para mostrar dia a dia onde a conta deixa de bater. */
+  saldos?: { data: string; saldo: number }[];
 }): ItemRelatorio[] {
   const { ini, fim, hoje, lancamentos: L, caixa } = p;
   const itens: ItemRelatorio[] = [];
@@ -52,10 +54,43 @@ export function relatorioDaSemana(p: {
   // 1. Saldo da semana
   if (p.saldoInicial != null && p.saldoFinal != null) {
     const dif = r2(p.saldoInicial + somaV(ent) + somaV(sai) - p.saldoFinal);
-    itens.push(Math.abs(dif) < 0.01
-      ? { chave: "saldo", nivel: "ok", titulo: `Saldo bateu: começou com ${brl(p.saldoInicial)} e terminou com ${brl(p.saldoFinal)}`, detalhe: `Entrou ${brl(somaV(ent))}, saiu ${brl(-somaV(sai))}.` }
-      : { chave: "saldo", nivel: "problema", titulo: `Saldo não bateu: diferença de ${brl(dif)}`, detalhe: `Começou com ${brl(p.saldoInicial)}, entrou ${brl(somaV(ent))}, saiu ${brl(-somaV(sai))}, mas o banco diz ${brl(p.saldoFinal)}. Falta algum lançamento no extrato anexado.`,
-          pergunta: { sim: "Ciente", nao: "Vou conferir" } });
+    if (Math.abs(dif) < 0.01) {
+      itens.push({ chave: "saldo", nivel: "ok", titulo: `Saldo bateu: começou com ${brl(p.saldoInicial)} e terminou com ${brl(p.saldoFinal)}`, detalhe: `Entrou ${brl(somaV(ent))}, saiu ${brl(-somaV(sai))}.` });
+    } else {
+      // Dia a dia: o saldo pela conta (saldo de partida + extrato) contra cada saldo lançado no período.
+      const ss = [...(p.saldos ?? [])].sort((a, b) => (a.data < b.data ? -1 : 1));
+      const dPartida = [...ss].reverse().find((x) => x.data < ini)?.data;
+      const dChegada = [...ss].reverse().find((x) => x.data <= fim)?.data;
+      const ultimoExtrato = L.reduce((m, l) => (l.data > m ? l.data : m), "");
+      let saldo = p.saldoInicial, primeiro: { dia: string; dif: number; conta: number; lancado: number } | null = null;
+      const semLanc: string[] = [];
+      const linhas: NonNullable<ItemRelatorio["tabela"]>["linhas"] = [];
+      for (let d = ini; d <= fim; d = somarDias(d, 1)) {
+        const doDia = L.filter((l) => l.data === d);
+        const e = somaV(doDia.filter((l) => l.valor > 0)), s_ = somaV(doDia.filter((l) => l.valor < 0));
+        saldo = r2(saldo + e + s_);
+        const lanc = ss.find((x) => x.data === d);
+        const df = lanc ? r2(lanc.saldo - saldo) : null;
+        const sem = new Date(d + "T12:00:00Z").getUTCDay();
+        if (!doDia.length && sem !== 0 && sem !== 6 && d <= (ultimoExtrato || fim)) semLanc.push(dm(d));
+        if (df != null && Math.abs(df) >= 0.01 && !primeiro) primeiro = { dia: d, dif: df, conta: saldo, lancado: lanc!.saldo };
+        linhas.push({
+          c: [`${SEMANA[sem]} ${dm(d)}`, e ? brl(e) : "—", s_ ? brl(-s_) : "—", brl(saldo), lanc ? brl(lanc.saldo) : "—", df == null ? "" : Math.abs(df) < 0.01 ? "bateu" : (df > 0 ? "+" : "") + brl(df)],
+          alerta: df != null && Math.abs(df) >= 0.01,
+          abre: doDia.length ? doDia.map((l) => ({ texto: l.nome || l.descricao, valor: brl(l.valor) })) : undefined,
+        });
+      }
+      const partes = [
+        `Começou com ${brl(p.saldoInicial)}${dPartida ? ` (saldo de ${dm(dPartida)})` : ""}, entrou ${brl(somaV(ent))}, saiu ${brl(-somaV(sai))}: pela conta daria ${brl(r2(p.saldoInicial + somaV(ent) + somaV(sai)))}, mas o saldo lançado${dChegada ? ` em ${dm(dChegada)}` : ""} é ${brl(p.saldoFinal)}.`,
+        primeiro ? `A diferença aparece em ${dm(primeiro.dia)}: pela conta seriam ${brl(primeiro.conta)} e o saldo lançado nesse dia é ${brl(primeiro.lancado)} (${primeiro.dif > 0 ? "sobrou" : "faltou"} ${brl(Math.abs(primeiro.dif))}).` : "",
+        ultimoExtrato && ultimoExtrato < fim ? `O extrato anexado vai só até ${dm(ultimoExtrato)}: o que entrou e saiu depois disso ainda não está na conta. Anexe o extrato até ${dm(fim)}.` : "",
+        semLanc.length ? `Dia útil sem nenhum lançamento no extrato: ${semLanc.join(", ")} (faltou exportar esse dia?).` : "",
+        "Saldo lançado no Painel vale para a hora em que foi lançado: se algo entrou ou saiu depois, a diferença aparece nesse dia e volta a bater no dia seguinte.",
+      ].filter(Boolean);
+      itens.push({ chave: "saldo", nivel: "problema", titulo: `Saldo não bateu: diferença de ${brl(dif)}`, detalhe: partes.join(" "),
+        tabela: { abreTitulo: "lançamentos do extrato neste dia", abreComNome: true, cab: ["Dia", "Entrou", "Saiu", "Saldo pela conta", "Saldo lançado", "Diferença"], linhas },
+        pergunta: { sim: "Ciente", nao: "Vou conferir" } });
+    }
   }
 
   // 2. Débito: cai no dia útil seguinte à venda

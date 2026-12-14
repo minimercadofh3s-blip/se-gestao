@@ -54,8 +54,8 @@ function Item({ it, semana, r, podeResponder }: { it: ItemRelatorio; semana: str
                   </tr>
                   {aberto === k && l.abre && (
                     <tr className="rs-linhas"><td colSpan={l.c.length}>
-                      <small>{l.abre.length} Pix recebidos no banco neste dia</small>
-                      <div className="rs-chips">{l.abre.map((a, j) => <span key={j} title={a.texto}>{a.valor}</span>)}</div>
+                      <small>{l.abre.length} {it.tabela!.abreTitulo ?? "Pix recebidos no banco neste dia"}</small>
+                      <div className="rs-chips">{l.abre.map((a, j) => <span key={j} title={a.texto}>{it.tabela!.abreComNome ? `${a.texto} · ${a.valor}` : a.valor}</span>)}</div>
                     </td></tr>
                   )}
                 </Fragment>

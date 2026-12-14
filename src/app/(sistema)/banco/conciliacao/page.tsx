@@ -79,7 +79,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: Prom
     const itens = relatorioDaSemana({
       ini, fim, hoje, lancamentos: doExtrato.lancamentos,
       saldoInicial: doExtrato.semanas[0]?.saldoInicial ?? null, saldoFinal: doExtrato.semanas.at(-1)?.saldoFinal ?? null,
-      boletos: bols, caixa,
+      boletos: bols, caixa, saldos: ext.saldos,
     });
     const respostas = Object.fromEntries(((chk.data ?? []) as ({ chave: string } & Resposta)[]).map((x) => [x.chave, x]));
     const falta = chk.error && /conciliacao_checks|does not exist|schema cache/i.test(chk.error.message)
