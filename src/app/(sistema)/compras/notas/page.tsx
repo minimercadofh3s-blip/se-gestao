@@ -17,7 +17,8 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
   const sessao = await lojaAtual();
   if (!sessao?.loja) redirect("/entrar");
   const sp = await searchParams;
-  const ver = sp.ver === "mes" || sp.ver === "todas" ? "mes" : sp.ver === "dia" ? "dia" : "pendentes";
+  // Abre nas notas do mês; depois vêm "Por dia que chegou" e "Para conferir".
+  const ver = sp.ver === "conferir" || sp.ver === "pendentes" ? "pendentes" : sp.ver === "dia" ? "dia" : "mes";
   const hoje = hojeISO();
   // Por dia que chegou: as notas marcadas como Chegou nesse dia (padrão: hoje)
   const dia = typeof sp.dia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) && sp.dia <= hoje ? sp.dia : hoje;
@@ -85,9 +86,9 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
         <div className="ch" style={{ flexWrap: "wrap", gap: 8 }}>
           <h2>{doMes ? "Notas de " + rotuloMes : doDia ? `Notas que chegaram em ${diaTxt} (${semana})` : "Notas para conferir"}</h2>
           <div className="seg">
-            <Link href="/compras/notas" className={ver === "pendentes" ? "on" : ""} scroll={false}>Para conferir ({abertas.length})</Link>
+            <Link href="/compras/notas" className={ver === "mes" ? "on" : ""} scroll={false}>Do mês</Link>
             <Link href="/compras/notas?ver=dia" className={ver === "dia" ? "on" : ""} scroll={false}>Por dia que chegou</Link>
-            <Link href="/compras/notas?ver=mes" className={ver === "mes" ? "on" : ""} scroll={false}>Por mês</Link>
+            <Link href="/compras/notas?ver=conferir" className={ver === "pendentes" ? "on" : ""} scroll={false}>Para conferir ({abertas.length})</Link>
           </div>
         </div>
         {doDia && (

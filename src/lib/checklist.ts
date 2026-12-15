@@ -254,7 +254,7 @@ export async function montarChecklist(loja: Loja, hoje: string): Promise<Checkli
       linhas: pend.length ? lista(pend, 6, (n) => `${n.nome ?? (n.fantasia || n.emitente)} · NF ${Number(n.numero).toLocaleString("pt-BR")} · ${brl(n.valor)}${n.emissao ? " · " + ddmm(n.emissao) : ""}`).map((texto) => ({ texto, alerta: true }))
         : [{ texto: "Todas as notas fiscais que chegaram pela Receita já estão lançadas." }, { texto: "Chegou nota em papel? Lance em Boletos." }],
       pergunta: pend.length ? "Essas notas chegaram? Marque em Compras › Notas fiscais (Chegou, não recebida ou cancelada)." : undefined,
-      link: { href: "/compras/notas", texto: "Abrir notas fiscais" },
+      link: { href: "/compras/notas?ver=conferir", texto: "Abrir notas fiscais" },
     });
   }
 
