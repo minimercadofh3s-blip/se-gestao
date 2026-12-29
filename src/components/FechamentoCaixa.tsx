@@ -330,7 +330,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
                 {s.id === "sessao" && (
                   <>
                     {c.venda > 0 && (
-                      <p className="ff-temos">Temos que ter: venda {brl(c.venda)}{c.convenio ? <> − convênio {brl(c.convenio)} (o cliente paga depois)</> : null} = <b>{brl(r2(c.venda - c.convenio))}</b></p>
+                      <p className="ff-temos">Temos que ter: venda {brl(c.venda)}{c.convenio ? <> − convênio {brl(c.convenio)} (o cliente paga depois)</> : null}{c.sangria ? <> − sangrias {brl(c.sangria)}</> : null} = <b>{brl(r2(c.venda - c.convenio - c.sangria))}</b></p>
                     )}
                     {leitura?.sangriaFita != null && Math.abs(leitura.sangriaFita - c.sangria) >= 0.01 && (
                       <p className="ff-alerta">A fita mostra sangria de {brl(leitura.sangriaFita)} e as sangrias lançadas somam {brl(c.sangria)}. Confira.</p>

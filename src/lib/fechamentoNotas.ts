@@ -61,7 +61,7 @@ export function notaDiferenca(o: {
   const linhas = [
     dif === 0 ? "Caixa bateu (diferença zero)." : `${dif > 0 ? "SOBRA" : "FALTA"} de ${rs(Math.abs(dif))}`,
     conv > 0
-      ? `Temos que ter: venda ${rs(o.venda)} − convênio ${rs(conv)} = ${rs(r2(o.venda - conv))}.\nTemos: ${o.partes?.length ? o.partes.filter(([, v]) => v).map(([t, v]) => `${t} ${rs(v)}`).join(" + ") : `máquinas + Pix + dinheiro${o.sangria ? " + sangria" : ""}`} = ${rs(r2(o.conferido - conv + o.sangria))}.\nDiferença: ${sinal(dif)}.`
+      ? `Temos que ter: venda ${rs(o.venda)} − convênio ${rs(conv)}${o.sangria ? ` − sangrias ${rs(o.sangria)}` : ""} = ${rs(r2(o.venda - conv - o.sangria))}.\nTemos: ${o.partes?.length ? o.partes.filter(([t, v]) => v && t !== "sangria").map(([t, v]) => `${t} ${rs(v)}`).join(" + ") : "máquinas + Pix + dinheiro"} = ${rs(r2(o.conferido - conv))}.\nDiferença: ${sinal(dif)}.`
       : `Pela conta do total: (${rs(o.conferido)} conferido + ${rs(o.sangria)} sangria) − ${rs(o.venda)} venda = ${sinal(dif)}`,
   ];
   let dDin: number | null = null, dCar: number | null = null;
