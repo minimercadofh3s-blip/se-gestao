@@ -279,6 +279,7 @@ table.fluxo tr.det{display:none}
 .ff-cb{display:flex;flex-direction:column;gap:12px}
 .ff-p{margin:0;color:var(--ink2)}
 .ff-dica{margin:0;font-size:12.5px;color:var(--mute)}
+.ff-temos{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fff7ed;color:#9a3412;font-size:14px}.ff-temos b{color:#c2410c;font-size:15px}
 .ff-botoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .ff-botoes .btn,.ff-botoes .btn-sec{min-height:44px;padding:10px 18px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center}
 .ff-form{padding:0}

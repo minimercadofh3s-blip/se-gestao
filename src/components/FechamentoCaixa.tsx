@@ -28,8 +28,8 @@ const SECOES: { id: string; titulo: string; papel: string; campos: [string, stri
   {
     id: "sessao", titulo: "Fita do sistema", papel: "Relatório Completo de Sessão · parte de cima, em “Forma Pag.”",
     campos: [
-      ["s_total", "Total da sessão (venda do sistema)", "TOTAL DA SESSÃO"], ["s_dinheiro", "Dinheiro", "DINHEIRO"],
-      ["s_debito", "Débito", "DEBITO"], ["s_credito", "Crédito", "CREDITO (se aparecer)"], ["s_pix", "Pix / QR code", "PIX / QR CODE"],
+      // Da fita só valem o total e o convênio: no caixa tudo que não é dinheiro fecha como débito, então as formas da fita não servem de comparação.
+      ["s_total", "Total da sessão (venda do sistema)", "TOTAL DA SESSÃO"],
       ["s_convenio", "Convênio", "CONVENIO"], ["s_suprimento", "Suprimento", "em “Resumo Movimentação”"],
     ],
   },
@@ -151,16 +151,14 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
     const debito = r2(g("c_debito") + g("l_debito")), credito = r2(g("c_credito") + g("l_credito"));
     const alimentacao = r2(valesCielo + g("l_voucher")), pix = g("p_valor"), convenio = g("s_convenio"), venda = g("s_total");
     const conferido = r2(dinheiro + debito + credito + alimentacao + convenio + pix);
-    const temCartoes = !!(v.s_debito?.trim() || v.s_credito?.trim() || v.s_pix?.trim());
-    const sistemaCartoes = temCartoes ? r2(g("s_debito") + g("s_credito") + g("s_pix")) : null;
+    const sistemaCartoes = null;
     const maquinas = r2(somaCielo + pix + somaItau);
-    const sisDin = v.s_dinheiro?.trim() ? g("s_dinheiro") : null;
+    const sisDin = null;
     return {
       g, sangria, contaVariavel, valesCielo, somaCielo, somaItau, dinheiro, debito, credito, alimentacao, pix, convenio, venda, conferido,
       dif: r2(conferido + sangria - venda), sistemaCartoes, maquinas, sisDin,
       checaCielo: v.c_total?.trim() ? r2(g("c_total") - somaCielo) : null,
       checaItau: v.l_total?.trim() ? r2(g("l_total") - somaItau) : null,
-      checaSessao: v.s_total?.trim() && v.s_dinheiro?.trim() ? r2(g("s_total") - (g("s_dinheiro") + g("s_debito") + g("s_credito") + g("s_pix") + g("s_convenio"))) : null,
     };
   }, [v, sangrias]);
 
@@ -171,9 +169,8 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
       const p = partes(l);
       return p.length > 1 ? `${titulo} ${d} (total R$ ${n2(total)}):\n${p.join("\n")}` : p.length ? `${titulo} ${d} – ${p[0].replace(/^- /, "")}` : "";
     };
-    const sis = [["Dinheiro", "s_dinheiro"], ["Débito", "s_debito"], ["Crédito", "s_credito"], ["Convênio", "s_convenio"], ["Pix", "s_pix"]]
+    const sis = [["Convênio", "s_convenio"]]
       .filter(([, k]) => g(k) > 0).map(([r, k]) => `${r} ${n2(g(k))}`).join(" | ");
-    const pixSis = g("s_pix");
     return {
       venda_sistema: `Venda do sistema ${d} – Relatório Completo de Sessão: R$ ${n2(c.venda)}` + (sis ? "\n" + sis : "") + (g("s_suprimento") ? `\nSuprimento de R$ ${n2(g("s_suprimento"))} (não é venda).` : ""),
       dinheiro: v.contado?.trim() ? notaDinheiro(data, g("contado"), g("s_suprimento"), c.sisDin, c.sangria) : "",
@@ -182,10 +179,11 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
       alimentacao: junta("Alimentação", c.alimentacao, [[g("c_refeicao"), "refeição na Cielo"], [g("c_alimentacao"), "alimentação na Cielo"], [g("c_voucher"), "voucher na Cielo"], [g("l_voucher"), "vales na máquina do Itaú (Laranjinha)"]])
         + (c.somaCielo ? `\nCielo total vendas (cartões + voucher): R$ ${n2(c.somaCielo)}.` : ""),
       convenio: c.convenio ? `Convênio ${d} – conforme fechamento do caixa.` : "",
-      pix: c.pix ? `Pix ${d} – relatório Pix Cielo${g("p_qtd") ? ` (${g("p_qtd")} pagamentos)` : ""}.` + (v.s_pix?.trim() && pixSis < c.pix - 1 ? `\nO sistema registrou só R$ ${n2(pixSis)} em Pix: o resto foi lançado no caixa como débito.` : "") : "",
+      pix: c.pix ? `Pix ${d} – relatório Pix Cielo${g("p_qtd") ? ` (${g("p_qtd")} pagamentos)` : ""}.` : "",
       sangria: notaSangria(data, sangrias.map((s) => ({ ...s, descricao: s.descricao || "motivo não informado" }))),
       conta_variavel: notaContaVariavel(data, sangrias),
-      diferenca: notaDiferenca({ conferido: c.conferido, sangria: c.sangria, venda: c.venda, dinheiro: c.dinheiro, sistemaDinheiro: c.sisDin, sistemaCartoes: c.sistemaCartoes, maquinas: c.maquinas })
+      diferenca: notaDiferenca({ conferido: c.conferido, sangria: c.sangria, venda: c.venda, dinheiro: c.dinheiro, sistemaDinheiro: c.sisDin, sistemaCartoes: c.sistemaCartoes, maquinas: c.maquinas, convenio: c.convenio,
+        partes: [["Cielo", c.somaCielo], ["Pix", c.pix], ["Laranjinha", c.somaItau], ["dinheiro", c.dinheiro], ["sangria", c.sangria]] })
         + (v.comentario?.trim() ? "\n" + v.comentario.trim() : ""),
     };
   }
@@ -331,7 +329,9 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
                 <div className="ff-campos">{s.campos.map(([k, r, d]) => input(k, r, d))}</div>
                 {s.id === "sessao" && (
                   <>
-                    {confere(c.checaSessao, "da sessão")}
+                    {c.venda > 0 && (
+                      <p className="ff-temos">Temos que ter: venda {brl(c.venda)}{c.convenio ? <> − convênio {brl(c.convenio)} (o cliente paga depois)</> : null} = <b>{brl(r2(c.venda - c.convenio))}</b></p>
+                    )}
                     {leitura?.sangriaFita != null && Math.abs(leitura.sangriaFita - c.sangria) >= 0.01 && (
                       <p className="ff-alerta">A fita mostra sangria de {brl(leitura.sangriaFita)} e as sangrias lançadas somam {brl(c.sangria)}. Confira.</p>
                     )}
