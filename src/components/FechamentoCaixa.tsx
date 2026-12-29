@@ -184,7 +184,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
       conta_variavel: notaContaVariavel(data, sangrias),
       diferenca: notaDiferenca({ conferido: c.conferido, sangria: c.sangria, venda: c.venda, dinheiro: c.dinheiro, sistemaDinheiro: c.sisDin, sistemaCartoes: c.sistemaCartoes, maquinas: c.maquinas, convenio: c.convenio,
         partes: [["Cielo", c.somaCielo], ["Pix", c.pix], ["Laranjinha", c.somaItau], ["dinheiro", c.dinheiro], ["sangria", c.sangria]],
-        detalhe: [["Débito", c.debito], ["Crédito", c.credito], ["Alimentação e refeição", c.alimentacao], ["Pix", c.pix], ["Dinheiro", c.dinheiro], ["Convênio (paga depois)", c.convenio]] })
+        detalhe: [["Débito", c.debito], ["Crédito", c.credito], ["Alimentação e refeição", c.alimentacao], ["Pix", c.pix], ["Dinheiro", c.dinheiro]] })
         + (v.comentario?.trim() ? "\n" + v.comentario.trim() : ""),
     };
   }
@@ -366,8 +366,9 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
             <div className="ch"><h2><span className="ff-num">✔</span>Resultado do dia</h2></div>
             <div className="cb ff-cb">
               <div className="ff-tabela">
-                {([["Dinheiro", c.dinheiro], ["Débito", c.debito], ["Crédito", c.credito], ["Alimentação", c.alimentacao], ["Convênio", c.convenio], ["Pix", c.pix],
-                  ["Total conferido", c.conferido], ["Venda do sistema", c.venda], ["Sangria", c.sangria], ["Conta variável", c.contaVariavel]] as [string, number][])
+                {/* Convênio o cliente paga depois: fica fora do resultado (sai da venda e do que temos). */}
+                {([["Dinheiro", c.dinheiro], ["Débito", c.debito], ["Crédito", c.credito], ["Alimentação", c.alimentacao], ["Pix", c.pix],
+                  ["Total que temos", r2(c.conferido - c.convenio)], ["Temos que ter", r2(c.venda - c.convenio - c.sangria)], ["Sangria", c.sangria], ["Conta variável", c.contaVariavel]] as [string, number][])
                   .map(([r, x]) => <div key={r} className="kv"><span>{r}</span><b>{brl(x)}</b></div>)}
               </div>
               <div className="fech-res">
@@ -386,7 +387,7 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
               </label>
               <div className="ff-botoes"><button type="button" className="btn" disabled={salvando} onClick={salvar}>{salvando ? "Salvando…" : "Salvar fechamento"}</button></div>
               {erro && <p className="entrada-msg erro">{erro}</p>}
-              <p className="ff-dica">Débito = Cielo + Itaú. Crédito = Cielo + Itaú. Alimentação = todos os vales. Diferença = total conferido − venda do sistema + sangria.</p>
+              <p className="ff-dica">Débito = Cielo + Itaú. Crédito = Cielo + Itaú. Alimentação = todos os vales. Convênio fica fora (o cliente paga depois). Diferença = total que temos − temos que ter (venda − convênio − sangria).</p>
             </div>
           </div>
         </div>
