@@ -54,6 +54,8 @@ export function notaDiferenca(o: {
   sistemaCartoes: number | null; maquinas: number | null; convenio?: number;
   /** O que temos, discriminado (ex.: Cielo, Pix, Laranjinha, dinheiro). */
   partes?: [string, number][];
+  /** Quanto entrou de cada forma (débito, crédito, alimentação, Pix, dinheiro), só para mostrar no fim. */
+  detalhe?: [string, number][];
 }): string {
   const dif = r2(o.conferido + o.sangria - o.venda);
   const conv = o.convenio ?? 0;
@@ -64,6 +66,8 @@ export function notaDiferenca(o: {
       ? `Temos que ter: venda ${rs(o.venda)} − convênio ${rs(conv)}${o.sangria ? ` − sangrias ${rs(o.sangria)}` : ""} = ${rs(r2(o.venda - conv - o.sangria))}.\nTemos: ${o.partes?.length ? o.partes.filter(([t, v]) => v && t !== "sangria").map(([t, v]) => `${t} ${rs(v)}`).join(" + ") : "máquinas + Pix + dinheiro"} = ${rs(r2(o.conferido - conv))}.\nDiferença: ${sinal(dif)}.`
       : `Pela conta do total: (${rs(o.conferido)} conferido + ${rs(o.sangria)} sangria) − ${rs(o.venda)} venda = ${sinal(dif)}`,
   ];
+  const det = (o.detalhe ?? []).filter(([, v]) => v);
+  if (det.length) linhas.push("Por forma de pagamento:\n" + det.map(([t, v]) => `- ${t}: ${rs(v)}`).join("\n"));
   let dDin: number | null = null, dCar: number | null = null;
   if (o.sistemaDinheiro !== null) { dDin = r2(o.dinheiro - (o.sistemaDinheiro - o.sangria)); linhas.push(`Dinheiro: ${sinal(dDin)}.`); }
   if (o.sistemaCartoes !== null && o.maquinas !== null) {

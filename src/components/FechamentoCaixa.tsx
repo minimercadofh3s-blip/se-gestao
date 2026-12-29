@@ -183,7 +183,8 @@ export function FechamentoCaixa({ hoje, dia, fechar }: { hoje: string; dia?: str
       sangria: notaSangria(data, sangrias.map((s) => ({ ...s, descricao: s.descricao || "motivo não informado" }))),
       conta_variavel: notaContaVariavel(data, sangrias),
       diferenca: notaDiferenca({ conferido: c.conferido, sangria: c.sangria, venda: c.venda, dinheiro: c.dinheiro, sistemaDinheiro: c.sisDin, sistemaCartoes: c.sistemaCartoes, maquinas: c.maquinas, convenio: c.convenio,
-        partes: [["Cielo", c.somaCielo], ["Pix", c.pix], ["Laranjinha", c.somaItau], ["dinheiro", c.dinheiro], ["sangria", c.sangria]] })
+        partes: [["Cielo", c.somaCielo], ["Pix", c.pix], ["Laranjinha", c.somaItau], ["dinheiro", c.dinheiro], ["sangria", c.sangria]],
+        detalhe: [["Débito", c.debito], ["Crédito", c.credito], ["Alimentação e refeição", c.alimentacao], ["Pix", c.pix], ["Dinheiro", c.dinheiro], ["Convênio (paga depois)", c.convenio]] })
         + (v.comentario?.trim() ? "\n" + v.comentario.trim() : ""),
     };
   }
