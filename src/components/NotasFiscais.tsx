@@ -131,12 +131,12 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
         </div>
       )}
 
-      {n.situacao === "chegou" && n.chegouEm && n.achado && (
+      {n.situacao === "chegou" && n.chegouEm && data === null && (
         <div className="sub2" style={{ fontSize: 12.5 }}>Chegou em {br(n.chegouEm)} · <button className="lnk" style={{ background: "none", border: 0, padding: 0, color: "var(--brand2)", fontWeight: 600, cursor: "pointer" }} onClick={() => setData(n.chegouEm!)}>mudar data</button></div>
       )}
       {data !== null && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: "#fff7ed", borderRadius: 10, padding: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Chegou no dia:</span>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>Em que dia chegou? <small className="sub2">(nota emitida em {br(n.emissao)})</small></span>
           <input type="date" value={data} max={hojeSP()} onChange={(e) => setData(e.target.value)}
             style={{ minHeight: 36, border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px" }} />
           <button className="btn" disabled={rodando || !data} onClick={() => { const d = data; setData(null); fazer(() => marcarSituacao(n.chave, "chegou", d, vaiLancar)); }}>Confirmar</button>
@@ -422,6 +422,42 @@ function ItensDaNota({ chave, qtd }: { chave: string; qtd: number }) {
             <span>{itens.length} {itens.length === 1 ? "item" : "itens"}</span><span>{brl(itens.reduce((t, x) => t + x.total, 0))}</span></div>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Notas marcadas como "Chegou" 2 dias ou mais depois da emissão: provavelmente ficou a data do clique, não a da entrega. */
+export function CorrigirChegadas({ notas }: { notas: { chave: string; fornecedor: string; numero: string; valor: number; emissao: string; chegouEm: string }[] }) {
+  const [datas, setDatas] = useState<Record<string, string>>(() => Object.fromEntries(notas.map((n) => [n.chave, n.emissao])));
+  const [feitas, setFeitas] = useState<Record<string, string>>({});
+  const [rodando, iniciar] = useTransition();
+  const faltam = notas.filter((n) => !feitas[n.chave]);
+  if (!notas.length) return null;
+  const corrigir = (lista: typeof notas) => iniciar(async () => {
+    for (const n of lista) {
+      const d = datas[n.chave];
+      if (!d || d === n.chegouEm) { setFeitas((f) => ({ ...f, [n.chave]: "mantida" })); continue; }
+      const x = await marcarSituacao(n.chave, "chegou", d);
+      setFeitas((f) => ({ ...f, [n.chave]: x.ok ? "corrigida para " + br(d) : x.texto }));
+    }
+  });
+  return (
+    <div className="card c12" style={{ border: "1px solid #fdba74" }}>
+      <div className="ch"><h2>Confira o dia em que chegou ({faltam.length})</h2></div>
+      <div className="cb" style={{ display: "grid", gap: 8 }}>
+        <p className="sub2" style={{ margin: 0 }}>Essas notas foram marcadas como chegou 2 dias ou mais depois de emitidas. Já deixei a data da nota: ajuste se chegou em outro dia e toque em Corrigir.</p>
+        {notas.map((n) => (
+          <div key={n.chave} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+            <div style={{ flex: "1 1 200px" }}><b>{n.fornecedor}</b> · {brl(n.valor)}<div className="sub2" style={{ fontSize: 12 }}>NF {n.numero} · emitida {br(n.emissao)} · está como chegou em <b>{br(n.chegouEm)}</b></div></div>
+            {feitas[n.chave] ? <span className="sub2" style={{ fontWeight: 600, color: "var(--brand2)" }}>{feitas[n.chave] === "mantida" ? "Mantida em " + br(n.chegouEm) : feitas[n.chave]}</span> : <>
+              <input type="date" value={datas[n.chave] ?? ""} max={n.chegouEm} onChange={(e) => setDatas((x) => ({ ...x, [n.chave]: e.target.value }))}
+                style={{ minHeight: 36, border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px" }} aria-label={"Chegou em, " + n.fornecedor} />
+              <button className="btn-sec" disabled={rodando} onClick={() => corrigir([n])}>Corrigir</button>
+            </>}
+          </div>
+        ))}
+        {faltam.length > 1 && <div><button className="btn" disabled={rodando} onClick={() => corrigir(faltam)}>{rodando ? "Corrigindo…" : `Corrigir todas (${faltam.length})`}</button></div>}
+      </div>
     </div>
   );
 }

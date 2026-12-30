@@ -6,7 +6,8 @@ import { normal } from "./lerCompras";
 
 /** `site`: compra que veio de nota fiscal marcada como Chegou no site (dá para ajustar a chegada e os boletos). */
 export type CompraSite = { chave: string; /** valor cheio da nota (a compra vale o total dos boletos, se teve desconto) */ valorNota: number; chegou: string; emissao: string; boletos: { id: string; vencimento: string; valor: number; pago: boolean }[]; semBoleto: boolean };
-export type CompraDia = { fornecedor: string; venc: string; valor: number; aVista: boolean; nota?: string; site?: CompraSite };
+/** `manual`: compra lançada à mão em Boletos (o dia em que chegou dá para mudar na grade). */
+export type CompraDia = { fornecedor: string; venc: string; valor: number; aVista: boolean; nota?: string; site?: CompraSite; manual?: { id: string; dia: string } };
 export type DiaSemana = { data: string; compras: CompraDia[] };
 export type DiaVence = { data: string; itens: { fornecedor: string; valor: number; nota?: string }[] };
 export type SemanaCompras = { aba: string; segunda: string; dias: DiaSemana[]; vence: DiaVence[] };

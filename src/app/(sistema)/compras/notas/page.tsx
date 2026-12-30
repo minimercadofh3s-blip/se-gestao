@@ -2,7 +2,7 @@
 // É uma visão de gestão: não dá entrada em estoque (isso continua no sistema de caixa).
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { EnviarParaPlanilha, EnviarXml, LancarTodas, ListaNotas, type NotaCartao } from "@/components/NotasFiscais";
+import { CorrigirChegadas, EnviarParaPlanilha, EnviarXml, LancarTodas, ListaNotas, type NotaCartao } from "@/components/NotasFiscais";
 import { CartaoReceita, type CertTela } from "@/components/BuscaReceita";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 import { Kpi } from "@/components/ui";
@@ -58,6 +58,10 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
   const naoRec = cartoes.filter((n) => n.situacao === "nao_recebida");
   const ok = cartoes.filter((n) => n.achado && !n.cancelada);
   const lista = doMes || doDia ? cartoes : abertas;
+  // Chegada 2+ dias depois da emissão, nas últimas 3 semanas: quase sempre ficou o dia do clique, não o da entrega.
+  const chegadasDuvidosas = recentes.notas.map(paraCartao)
+    .filter((n) => n.situacao === "chegou" && n.chegouEm && n.emissao && !n.cancelada && !semCusto(n) && n.chegouEm >= somarDias(hoje, -21) && diasDesde(n.emissao, n.chegouEm) >= 2)
+    .map((n) => ({ chave: n.chave, fornecedor: n.nome ?? (n.fantasia || n.emitente), numero: n.numero, valor: n.valor, emissao: n.emissao, chegouEm: n.chegouEm! }));
   const diaTxt = `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
   const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][new Date(dia + "T12:00:00Z").getUTCDay()];
   const rotuloMes = nomeMes(mes + "-01") + " de " + mes.slice(0, 4);
@@ -75,6 +79,7 @@ export default async function NotasFiscais({ searchParams }: PageProps<"/compras
     <div className="grid">
       {erro && <div className="card c12"><div className="cb"><p style={{ color: "var(--bad)", fontWeight: 600, margin: 0 }}>{erro}</p></div></div>}
       <CartaoReceita d={receita} />
+      <CorrigirChegadas notas={chegadasDuvidosas} />
       <EnviarXml />
 
       <Kpi icone="list" rotulo={doMes ? "Notas de " + rotuloMes : doDia ? "Chegaram em " + diaTxt : "Notas emitidas contra a loja"} valor={validas.length} detalhe={brl(soma(validas.map(vale))) + (doMes || doDia ? "" : " · últimos 60 dias")} />

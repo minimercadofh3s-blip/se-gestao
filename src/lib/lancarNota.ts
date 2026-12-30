@@ -39,11 +39,10 @@ export async function lancarNota(supabase: Supa, lojaId: string, chave: string, 
     };
   }));
   if (e2) return { motivo: "Não foi possível lançar: " + e2.message };
-  // Sem "Chegou" antes: nota recente chega hoje; nota antiga (mais de 7 dias) conta como chegada no dia da emissão,
-  // para não cair na semana de hoje em Compras › Semana.
+  // Sem "Chegou" antes: conta como chegada no dia da emissão (e não no dia do lançamento), para a compra não
+  // cair toda no dia de hoje em Compras › Semana. Dá para mudar depois em "mudar data".
   if (n.situacao !== "chegou") {
-    const antiga = n.emissao && String(n.emissao) < somarDias(hoje, -7);
-    const quando = antiga ? `${n.emissao}T12:00:00-03:00` : new Date().toISOString();
+    const quando = n.emissao && String(n.emissao) <= hoje ? `${n.emissao}T12:00:00-03:00` : new Date().toISOString();
     await supabase.from("notas_fiscais").update({ situacao: "chegou", conferida_em: quando }).eq("loja_id", lojaId).eq("chave", chave);
   }
   return { parcelas: parcelas.length };

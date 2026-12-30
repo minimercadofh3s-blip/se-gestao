@@ -5,6 +5,7 @@ import { brl, soma } from "@/lib/formato";
 import { ddmm } from "@/lib/datas";
 import { mais, separarFornecedor, type SemanaCompras } from "@/lib/planilhas/lerSemana";
 import { CompraDoSite } from "./CompraDoSite";
+import { CompraManual } from "./CompraManual";
 
 const DIA = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
 
@@ -27,7 +28,7 @@ export function SemanaGrade({ s, hoje, total, vence }: { s: SemanaCompras; hoje:
               </div>,
               <div key={"c" + k} className={"sem-cel sem-lista" + (hojeCol ? " sem-hoje" : "")} style={{ gridColumn: k + 1, gridRow: 2, order: k * 4 + 1 }}>
                 {d.compras.length === 0 && <div className="sem-vazio">Nenhuma compra</div>}
-                {d.compras.map((c, j) => c.site ? <CompraDoSite key={c.site.chave} c={{ ...c, site: c.site }} /> : (
+                {d.compras.map((c, j) => c.site ? <CompraDoSite key={c.site.chave} c={{ ...c, site: c.site }} /> : c.manual ? <CompraManual key={c.manual.id} c={{ ...c, manual: c.manual }} /> : (
                   <div key={j} className="sem-item" title={c.fornecedor + " · " + c.venc}>
                     <div className="sem-linha"><span className="sem-f">{separarFornecedor(c.fornecedor).nome}</span><b>{brl(c.valor)}</b></div>
                     <div className="sem-sub">{[separarFornecedor(c.fornecedor).detalhe, c.aVista ? c.venc.toLowerCase() : "vence " + c.venc].filter(Boolean).join(" · ")}</div>
