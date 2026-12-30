@@ -341,11 +341,14 @@ export async function acrescentarBoletoNaPlanilha(lojaId: string, b: BoletoPlani
 
 /** Compra paga na hora (ex.: sangria do fechamento): escreve na aba SEMANA, no dia da compra (fornecedor, forma, valor).
  *  É dessa aba que sai a coluna "COMPRAS REALIZADA" do Fluxo de Caixa. Se já houver no dia a mesma compra (mesmo valor), não escreve de novo. */
+/** Escreve a compra na aba SEMANA do dia (fornecedor, forma ou vencimento, valor). Não repete o mesmo valor no dia; Ceasa soma numa linha só. */
 export async function acrescentarCompraNaSemana(lojaId: string, c: { data: string; fornecedor: string; forma: string; valor: number }): Promise<string> {
   if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return "";
   try {
     const ligadas = (await planilhasDaLoja(lojaId)).filter((p) => p.tipo.startsWith("compras-"))
       .sort((a, b) => (b.tipo.slice(8) === c.data.slice(0, 7) ? 1 : 0) - (a.tipo.slice(8) === c.data.slice(0, 7) ? 1 : 0));
+    const ehCeasa = /CEASA/i.test(c.fornecedor);
+    if (ehCeasa) c = { ...c, fornecedor: "CEASA" };
     for (const p of ligadas) {
       const mes = p.tipo.slice("compras-".length);
       const semanas = (await abasComId(p.planilha_id)).filter((a) => /^SEMANA\s*\d+$/i.test(a.titulo.trim()));
@@ -357,7 +360,17 @@ export async function acrescentarCompraNaSemana(lojaId: string, c: { data: strin
         const seg = linhas.findIndex((l) => String(l?.[0] ?? "").trim().toUpperCase() === "SEG");
         if (!s || seg < 2 || c.data < s.segunda || c.data > mais(s.segunda, 5)) continue;
         const dia = Math.round((Date.parse(c.data) - Date.parse(s.segunda)) / 864e5);
-        if (s.dias[dia]?.compras.some((x) => Math.abs(x.valor - c.valor) < 0.011)) return "";
+        // Ceasa: uma linha só por dia ("CEASA"), somando as bancas, para caber nas 11 linhas do dia.
+        if (ehCeasa) {
+          const rc = Array.from({ length: seg - 2 }, (_, k) => k + 1).find((k) => /^CEASA\b/.test(String(linhas[k]?.[4 * dia + 1] ?? "").trim().toUpperCase()));
+          if (rc !== undefined) {
+            const atual = lerValor(linhas[rc]?.[4 * dia + 3] ?? "");
+            await escreverGoogle(`${p.planilha_id}/values:batchUpdate`, { valueInputOption: "USER_ENTERED",
+              data: [{ range: `${celula(semanas[i].titulo, rc, 4 * dia + 3)}`, values: [[reais(Math.round((atual + c.valor) * 100) / 100)]] }] });
+            esquecerSemanas();
+            return "";
+          }
+        } else if (s.dias[dia]?.compras.some((x) => Math.abs(x.valor - c.valor) < 0.011)) return "";
         const r = Array.from({ length: seg - 2 }, (_, k) => k + 1).find((k) => [1, 2, 3].every((col) => String(linhas[k]?.[4 * dia + col] ?? "").trim() === ""));
         if (r === undefined) return `a aba ${semanas[i].titulo} está cheia no dia ${ddmm(c.data)}`;
         await escreverGoogle(`${p.planilha_id}/values:batchUpdate`, { valueInputOption: "USER_ENTERED",

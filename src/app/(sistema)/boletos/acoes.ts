@@ -8,7 +8,7 @@ import { lojaAtual } from "@/lib/dados";
 import { hojeISO, proximoDiaUtil, somarDias } from "@/lib/datas";
 import { lerValor } from "@/lib/valor";
 import { codigoDeBarras } from "@/lib/leituraConta";
-import { acrescentarBoletoNaPlanilha, apagarDaPlanilha, corrigirNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
+import { acrescentarBoletoNaPlanilha, acrescentarCompraNaSemana, apagarDaPlanilha, corrigirNaPlanilha, marcarPagoNaPlanilha } from "@/lib/planilhas/espelhar";
 import { ehCategoria, ehMercadoria, mesCurto, NAO_PREVISTO } from "@/lib/categorias";
 import { itensDoPdf } from "@/lib/pdf";
 import { chaveDda, conciliarDda, lerDda, lerDdaTexto, MOTIVOS_EXCLUIR, RESOLVIDAS, SITUACOES_DDA, type BoletoSite, type Conciliacao, type TituloDda } from "@/lib/dda";
@@ -84,6 +84,16 @@ export async function lancarBoleto(_antes: Resultado | null, form: FormData): Pr
         if (p) avisos.push(p);
       }
     }
+  }
+  // Compra de mercadoria lançada à mão (Ceasa, ovos, mercado, Veneza, Canaã…): vai também para a aba SEMANA, no dia
+  // da compra (pago na hora: o dia do pagamento; a prazo: hoje), numa linha só com o total das parcelas.
+  if (mercadoria && primeiro) {
+    const naHora = forma !== "Boleto" && jaPago;
+    const dataCompra = naHora ? vencimento : hojeISO();
+    const venc = forma === "Boleto" ? todos.map((t) => t.vencimento.slice(8, 10) + "/" + t.vencimento.slice(5, 7)).join(", ") : forma;
+    const nome = fornecedor + (documento && !/^ceasa$/i.test(documento) ? ` (${documento})` : "") + (/ceasa/i.test(documento) ? " CEASA" : "");
+    const w = await acrescentarCompraNaSemana(sessao.loja.id, { data: dataCompra, fornecedor: nome, forma: venc, valor: Math.round(todos.reduce((t, x) => t + x.valor, 0) * 100) / 100 });
+    if (w) avisos.push(w);
   }
   if (arquivo instanceof File && arquivo.size > 0 && primeiro) {
     const r = await guardarAnexo(sessao.loja.id, sessao.email, primeiro, "fatura", arquivo, descricaoDe({ fornecedor, conta, competencia, vencimento }));

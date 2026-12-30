@@ -3,7 +3,7 @@ import "server-only";
 // se a compra já está lançada (mesmo valor, no dia ou até 3 dias depois), só confirma; se não está, lança como paga no Pix
 // e acrescenta na BASE DE NOTAS (o mesmo espelhamento de quando se lança mercadoria no site).
 import { supabaseServidor } from "../supabase/servidor";
-import { acrescentarBoletoNaPlanilha, marcarPagoNaPlanilha } from "../planilhas/espelhar";
+import { acrescentarBoletoNaPlanilha, acrescentarCompraNaSemana, marcarPagoNaPlanilha } from "../planilhas/espelhar";
 import { hojeISO, somarDias } from "../datas";
 import { casa, nomeDo } from "./classificar";
 
@@ -49,6 +49,9 @@ export async function lancarComprasDoBanco(lojaId: string, lancs: Lanc[], grupo:
     const a = await acrescentarBoletoNaPlanilha(lojaId, { fornecedor, documento: null, valor, vencimento: l.data, forma: "Pix", observacao: MARCA_CONCILIACAO, hoje: l.data });
     if (a) out.avisos.push(a);
     else { const p = await marcarPagoNaPlanilha(lojaId, { fornecedor, documento: null, valor, vencimento: l.data }, true); if (p) out.avisos.push(p); }
+    // Compra reconhecida no extrato (Ceasa e outros Pix): também na aba SEMANA, no dia do Pix.
+    const w = await acrescentarCompraNaSemana(lojaId, { data: l.data, fornecedor, forma: "Pix", valor });
+    if (w) out.avisos.push(w);
   }
   out.avisos = [...new Set(out.avisos)];
   return out;

@@ -66,7 +66,12 @@ export function semanasComNotas(planilha: SemanaCompras[], notas: NotaTela[], bo
   for (const c of doBanco) {
     let dia = c.data;
     if (new Date(dia + "T12:00:00Z").getUTCDay() === 0) dia = mais(dia, -1); // domingo entra no sábado
-    const ja = compras.some((x) => Math.abs(x.valor - c.valor) < 0.011 && Math.abs(diasEntre(x.data, dia)) <= 1);
+    // Já está na aba SEMANA: mesmo valor (±1 dia), o Ceasa do dia somado numa linha "CEASA", ou o mesmo fornecedor
+    // no mesmo dia (compra em parcelas vai numa linha só, com o total).
+    const palavra = (f: string) => f.trim().toUpperCase().split(/[\s·(]+/)[0] ?? "";
+    const ceasa = /CEASA/i.test(c.fornecedor);
+    const ja = compras.some((x) => (Math.abs(x.valor - c.valor) < 0.011 && Math.abs(diasEntre(x.data, dia)) <= 1)
+      || (x.data === dia && (ceasa ? /^CEASA\b/i.test(x.fornecedor.trim()) : !!palavra(c.fornecedor) && palavra(x.fornecedor) === palavra(c.fornecedor))));
     if (ja) continue;
     const s = pegar(segundaDe(dia));
     if (!c.site) {
