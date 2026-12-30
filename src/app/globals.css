@@ -1259,3 +1259,26 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .dda-it.errado{background:var(--badSoft);border-left:3px solid var(--bad)}
 .dda-erro{color:var(--bad)!important;font-weight:600}
 .juros-emp{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-top:6px}.juros-emp label{display:grid;gap:2px;font-size:12px}.juros-emp input{width:120px;min-height:34px;border:1px solid var(--line);border-radius:8px;padding:4px 8px}.juros-emp .btn,.juros-emp .btn-sec{min-height:34px;padding:4px 12px;font-size:12.5px}
+
+/* Compras › PDF das compras */
+.pdfc-atalhos{display:flex;gap:8px;flex-wrap:wrap}
+.pdfc-atalhos .btn-sec{text-decoration:none}
+.pdfc-atalhos .btn-sec.ativo{background:var(--brand);border-color:var(--brand);color:#fff}
+.pdfc-form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.pdfc-form label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--mute)}
+.pdfc-form input{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);color:inherit}
+.pdfc-cab{display:none}
+.pdfc-tab td{vertical-align:top}
+.pdfc-dia{white-space:nowrap;font-weight:700;color:var(--brand2)}
+.pdfc-subt td{font-weight:700;background:var(--soft);font-size:12.5px}
+.pdfc-tab tfoot td{font-weight:800;border-top:2px solid var(--line)}
+.pdfc-total{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;font-size:16px}
+.pdfc-total b{color:var(--brand2);font-size:18px}
+@media print{
+  .pdfc-cab{display:flex!important;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid #ea580c;padding-bottom:6px;font-size:15px}
+  .pdfc .card.pdfc-semana{break-inside:auto}
+  .pdfc-tab thead{display:table-header-group}
+  .pdfc-tab tfoot{display:table-row-group}
+  .pdfc-tab tr{break-inside:avoid}
+  .pdfc-subt td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
