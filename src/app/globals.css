@@ -1286,9 +1286,11 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
   .pdfc .ch h2{font-size:13px!important}
   .pdfc .ch b{font-size:13px;color:#c2410c}
   .pdfc-cab{display:flex!important;justify-content:space-between;align-items:flex-end;gap:16px;margin:0 0 14px;padding-bottom:8px;border-bottom:1px solid #d6d3d1}
-  .pdfc-cab > div{display:grid;gap:2px}
-  .pdfc-cab > div b{font-size:17px}
-  .pdfc-cab > div span{font-size:11px;color:#78716c}
+  .pdfc-marca{display:flex;align-items:center;gap:14px}
+  .pdfc-marca img{height:64px;width:auto}
+  .pdfc-marca > div{display:grid;gap:2px}
+  .pdfc-marca b{font-size:17px}
+  .pdfc-marca span{font-size:11px;color:#78716c}
   .pdfc-cab dl{display:flex;gap:22px;margin:0}
   .pdfc-cab dl div{text-align:right}
   .pdfc-cab dt{font-size:9.5px;color:#78716c;text-transform:uppercase;letter-spacing:.04em}

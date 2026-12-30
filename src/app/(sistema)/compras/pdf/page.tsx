@@ -5,6 +5,7 @@ import { hojeISO } from "@/lib/datas";
 import { lojaAtual } from "@/lib/dados";
 import { mais } from "@/lib/planilhas/lerSemana";
 import { PdfComprasTela } from "@/components/PdfComprasTela";
+import { logoDaLoja } from "@/lib/logos";
 import { carregarSemanasDeCompras } from "@/lib/comprasDaSemana";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,5 +38,5 @@ export default async function PdfCompras({ searchParams }: { searchParams: Promi
     .map((s) => ({ segunda: s.segunda, dias: s.dias.filter((d) => d.data >= de && d.data <= ate && d.compras.length) }))
     .filter((s) => s.dias.length)
     .sort((a, b) => a.segunda.localeCompare(b.segunda));
-  return <PdfComprasTela de={de} ate={ate} atalhos={atalhos} blocos={blocos} erro={erro} />;
+  return <PdfComprasTela de={de} ate={ate} atalhos={atalhos} blocos={blocos} erro={erro} loja={sessao.loja.nome} logo={logoDaLoja(sessao.loja.cnpj)} />;
 }

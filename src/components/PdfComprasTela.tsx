@@ -11,7 +11,7 @@ const diaSem = (d: string) => SEM[new Date(d + "T12:00:00Z").getUTCDay()];
 
 export type BlocoSemana = { segunda: string; dias: DiaSemana[] };
 
-export function PdfComprasTela({ de, ate, atalhos, blocos, erro }: { de: string; ate: string; atalhos: [string, string, string][]; blocos: BlocoSemana[]; erro?: string | null }) {
+export function PdfComprasTela({ de, ate, atalhos, blocos, erro, loja = "", logo = null }: { de: string; ate: string; atalhos: [string, string, string][]; blocos: BlocoSemana[]; erro?: string | null; loja?: string; logo?: string | null }) {
   const todas: CompraDia[] = blocos.flatMap((s) => s.dias.flatMap((d) => d.compras));
   const total = soma(todas.map((c) => c.valor));
   const aVista = soma(todas.filter((c) => c.aVista).map((c) => c.valor));
@@ -39,7 +39,11 @@ export function PdfComprasTela({ de, ate, atalhos, blocos, erro }: { de: string;
       {/* Só no papel: folha deitada (A4 horizontal) e cabeçalho com o resumo numa linha */}
       <style>{"@media print{@page{size:A4 landscape;margin:10mm 12mm}}"}</style>
       <div className="c12 pdfc-cab">
-        <div><b>Compras · {periodo}</b><span>Mercado Esperança</span></div>
+        <div className="pdfc-marca">
+          {/* eslint-disable-next-line @next/next/no-img-element -- imagem simples só para o papel */}
+          {logo && <img src={logo} alt={loja} />}
+          <div><b>Compras · {periodo}</b><span>{loja}</span></div>
+        </div>
         <dl>
           <div><dt>Total</dt><dd>{brl(total)}</dd></div>
           <div><dt>A prazo</dt><dd>{brl(total - aVista)}</dd></div>
