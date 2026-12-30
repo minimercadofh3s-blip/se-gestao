@@ -62,7 +62,7 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
 
   return (
     <div className="grid">
-      <div className="c12"><MesNav mes={mes} atual={atual} caminho="/vendas" /></div>
+      <div className="c12"><MesNav mes={mes} atual={somarMes(atual, 3)} caminho="/vendas" /></div>
       {planilha && <div className="c12"><AtualizarPlanilha titulo="Planilha Fluxo de Caixa" ultima={planilha.ultima_leitura} erro={planilha.ultimo_erro} /></div>}
       <Kpi icone="chart" rotulo="Venda do mês" valor={brl(r.vendaReal)} detalhe={vendidos.length ? `${vendidos.length} dias · média ${brl(r.vendaReal / vendidos.length)}` : "nenhum dia lançado"} />
       <Kpi icone="up" rotulo="Venda prevista do mês" valor={brl(r.vendaPrevista)} detalhe={"média de " + nomes} cor="g" />

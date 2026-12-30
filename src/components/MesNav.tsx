@@ -1,4 +1,4 @@
-// Setas para trocar de mês (‹ Novembro de 2026 ›). Não deixa passar do mês atual.
+// Setas para trocar de mês (‹ Novembro de 2026 ›). Não deixa passar de `atual` (o último mês que a tela aceita).
 import Link from "next/link";
 import { nomeDoMes, somarMes } from "@/lib/meses";
 
