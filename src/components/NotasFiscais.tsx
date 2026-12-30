@@ -153,7 +153,7 @@ export function CartaoNota({ n, fornecedores }: { n: NotaCartao; fornecedores: s
       {venc !== null && <EscolherCondicao chave={n.chave} valor={n.valor} emissao={n.emissao} inicio={venc} sugestao={n.vencSugerido ? { data: n.vencSugerido, prazo: n.prazo ?? 0 } : null} fechar={(x) => { setVenc(null); if (x) setR(x); }} />}
       {!n.achado && !n.cancelada && !semCusto(n) && data === null && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {n.situacao !== "chegou" && n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => setData(hojeSP())}>✓ Chegou</button>}
+          {n.situacao !== "chegou" && n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => setData(n.emissao && n.emissao <= hojeSP() ? n.emissao : hojeSP())}>✓ Chegou</button>}
           {n.situacao === "chegou" && <button className="btn-sec" disabled={rodando} onClick={() => setData(n.chegouEm ?? hojeSP())}>Mudar data</button>}
           {n.situacao !== "nao_recebida" && n.parcelas.length > 0 && <button className="btn" disabled={rodando} onClick={() => fazer(() => lancarEmBoletos(n.chave))}>Lançar em Boletos</button>}
           {n.situacao !== "nao_recebida" && <button className="btn-sec" disabled={rodando} onClick={() => fazer(() => marcarSituacao(n.chave, "nao_recebida"))}>Não recebi</button>}
