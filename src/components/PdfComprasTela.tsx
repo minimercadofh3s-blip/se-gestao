@@ -36,9 +36,16 @@ export function PdfComprasTela({ de, ate, atalhos, blocos, erro }: { de: string;
         </div>
       </div>
 
+      {/* Só no papel: folha deitada (A4 horizontal) e cabeçalho com o resumo numa linha */}
+      <style>{"@media print{@page{size:A4 landscape;margin:10mm 12mm}}"}</style>
       <div className="c12 pdfc-cab">
-        <b>Mercado Esperança · Compras de {periodo}</b>
-        <span>{todas.length} {todas.length === 1 ? "compra" : "compras"} · total {brl(total)}</span>
+        <div><b>Compras · {periodo}</b><span>Mercado Esperança</span></div>
+        <dl>
+          <div><dt>Total</dt><dd>{brl(total)}</dd></div>
+          <div><dt>A prazo</dt><dd>{brl(total - aVista)}</dd></div>
+          <div><dt>À vista</dt><dd>{brl(aVista)}</dd></div>
+          <div><dt>Compras</dt><dd>{todas.length}</dd></div>
+        </dl>
       </div>
 
       <Kpi icone="cart" rotulo="Comprado no período" valor={brl(total)} detalhe={periodo} />
@@ -57,7 +64,7 @@ export function PdfComprasTela({ de, ate, atalhos, blocos, erro }: { de: string;
             <div className="ch"><h2>Semana de {ddmm(s.segunda)} a {ddmm(mais(s.segunda, 6))}</h2><b>{brl(totS)}</b></div>
             <div className="scroll">
               <table className="pdfc-tab">
-                <thead><tr><th>Dia</th><th>Fornecedor</th><th>Vence / forma</th><th style={{ textAlign: "right" }}>Valor</th></tr></thead>
+                <thead><tr><th>Dia</th><th>Fornecedor</th><th>Nota / detalhe</th><th>Vence / forma</th><th style={{ textAlign: "right" }}>Valor</th></tr></thead>
                 <tbody>
                   {s.dias.map((d) => {
                     const totD = soma(d.compras.map((c) => c.valor));
@@ -67,17 +74,18 @@ export function PdfComprasTela({ de, ate, atalhos, blocos, erro }: { de: string;
                         return (
                           <tr key={d.data + j}>
                             <td className="pdfc-dia">{j === 0 ? `${diaSem(d.data)} ${ddmm(d.data)}` : ""}</td>
-                            <td><b>{f.nome}</b>{f.detalhe && <span className="sub2"> · {f.detalhe}</span>}</td>
+                            <td className="pdfc-forn">{f.nome}</td>
+                            <td className="pdfc-det">{f.detalhe ?? ""}</td>
                             <td>{c.aVista ? c.venc.toLowerCase() : "vence " + c.venc}</td>
                             <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{brl(c.valor)}</td>
                           </tr>
                         );
                       }),
-                      <tr key={d.data + "t"} className="pdfc-subt"><td></td><td colSpan={2}>Total de {diaSem(d.data).toLowerCase()} {ddmm(d.data)}</td><td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{brl(totD)}</td></tr>,
+                      <tr key={d.data + "t"} className="pdfc-subt"><td></td><td colSpan={3}>Total do dia</td><td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{brl(totD)}</td></tr>,
                     ];
                   })}
                 </tbody>
-                <tfoot><tr><td colSpan={3}>Total da semana</td><td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{brl(totS)}</td></tr></tfoot>
+                <tfoot><tr><td colSpan={4}>Total da semana</td><td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{brl(totS)}</td></tr></tfoot>
               </table>
             </div>
           </div>
