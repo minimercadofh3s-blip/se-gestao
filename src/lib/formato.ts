@@ -1,6 +1,6 @@
 // Formatação no padrão brasileiro: R$ 1.234,56, 12,3% e dd/mm.
 
-const num = (v: number, casas: number) =>
+export const num = (v: number, casas: number) =>
   v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
 /** Valor em reais: R$ 1.234,56 (negativo vira -R$ 1.234,56). */

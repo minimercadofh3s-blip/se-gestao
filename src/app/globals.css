@@ -1312,3 +1312,44 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
   .pdfc-tab tr{break-inside:avoid}
 }
 
+
+/* Vendas › PDF dos fechamentos (o mês numa folha deitada) */
+.fpdf-folha{padding:16px 18px}
+.fpdf-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px;padding-bottom:10px;border-bottom:1.5px solid #ea580c}
+.fpdf .pdfc-marca{display:flex;align-items:center;gap:14px}
+.fpdf .pdfc-marca img{height:56px;width:auto}
+.fpdf .pdfc-marca > div{display:grid;gap:2px}
+.fpdf .pdfc-marca b{font-size:17px}
+.fpdf .pdfc-marca span{font-size:12px;color:var(--mute)}
+.fpdf-cab dl{display:flex;gap:22px;margin:0;flex-wrap:wrap}
+.fpdf-cab dl div{text-align:right}
+.fpdf-cab dt{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.fpdf-cab dd{margin:0;font-size:14px;font-weight:700}
+.fpdf .neg{color:#b91c1c}.fpdf .pos{color:#15803d}
+.fpdf-tab{font-size:12px;font-variant-numeric:tabular-nums}
+.fpdf-tab th{font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:var(--mute);text-align:right;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.fpdf-tab th:first-child{text-align:left}
+.fpdf-tab td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--soft);white-space:nowrap}
+.fpdf-tab .fpdf-dia{text-align:left;font-weight:700}
+.fpdf-tab .fpdf-dia span{font-weight:500;color:var(--mute);font-size:10.5px}
+.fpdf-tab .fpdf-destaque{font-weight:700}
+.fpdf-tab .fpdf-dif{font-weight:700}
+.fpdf-tab .fpdf-semfech{text-align:center;color:var(--mute);font-style:italic}
+.fpdf-tab tr.fpdf-dom td{border-bottom:1px solid #d6d3d1}
+.fpdf-tab tfoot td{font-weight:800;border-top:1.5px solid #1c1917;border-bottom:0;padding-top:6px}
+.fpdf-rodape{font-size:10.5px;color:var(--mute);margin:10px 0 0}
+@media print{
+  body:has(.fpdf) .ph{display:none!important}
+  .fpdf{display:block!important}
+  .fpdf .card.fpdf-folha{border:0!important;border-radius:0!important;box-shadow:none!important;background:none!important;padding:0!important}
+  .fpdf .pdfc-marca img{height:48px}
+  .fpdf-cab{margin-bottom:6px;padding-bottom:6px}
+  .fpdf-cab dd{font-size:12px}
+  .fpdf-tab{font-size:9px!important}
+  .fpdf-tab th{font-size:7.5px!important;padding:3px 4px!important}
+  .fpdf-tab td{padding:1.6px 4px!important;border-bottom:1px solid #eeeceb!important}
+  .fpdf-tab .fpdf-dia span{font-size:8px}
+  .fpdf-tab tr{break-inside:avoid}
+  .fpdf-rodape{font-size:8px;margin-top:5px}
+  .fpdf .neg,.fpdf .pos{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

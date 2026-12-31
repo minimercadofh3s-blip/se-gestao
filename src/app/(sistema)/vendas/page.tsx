@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { Kpi, Pill, Prog } from "@/components/ui";
 import { FluxoCaixa, type LinhaFluxo } from "@/components/FluxoCaixa";
+import Link from "next/link";
 import { MesNav } from "@/components/MesNav";
 import { brl, pc } from "@/lib/formato";
 import { ddmm, hojeISO, nomeMes, somarDias } from "@/lib/datas";
@@ -62,7 +63,7 @@ export default async function FluxoDoMes({ searchParams }: PageProps<"/vendas">)
 
   return (
     <div className="grid">
-      <div className="c12"><MesNav mes={mes} atual={somarMes(atual, 3)} caminho="/vendas" /></div>
+      <div className="c12" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><MesNav mes={mes} atual={somarMes(atual, 3)} caminho="/vendas" /><Link className="btn-sec" href={"/vendas/pdf?mes=" + mes} style={{ textDecoration: "none" }}>PDF dos fechamentos</Link></div>
       {planilha && <div className="c12"><AtualizarPlanilha titulo="Planilha Fluxo de Caixa" ultima={planilha.ultima_leitura} erro={planilha.ultimo_erro} /></div>}
       <Kpi icone="chart" rotulo="Venda do mês" valor={brl(r.vendaReal)} detalhe={vendidos.length ? `${vendidos.length} dias · média ${brl(r.vendaReal / vendidos.length)}` : "nenhum dia lançado"} />
       <Kpi icone="up" rotulo="Venda prevista do mês" valor={brl(r.vendaPrevista)} detalhe={"média de " + nomes} cor="g" />
