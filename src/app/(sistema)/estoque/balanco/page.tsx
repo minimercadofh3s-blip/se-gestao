@@ -3,8 +3,9 @@
 import { redirect } from "next/navigation";
 import { Kpi } from "@/components/ui";
 import { lojaAtual } from "@/lib/dados";
-import { lerBalanco, planilhaDoBalanco, SETORES_BALANCO, UNIDADES_BALANCO, type Contado } from "@/lib/planilhas/balanco";
+import { lerBalanco, lerParaSistema, planilhaDoBalanco, type EnvioSistema, SETORES_BALANCO, UNIDADES_BALANCO, type Contado } from "@/lib/planilhas/balanco";
 import { BalancoTela } from "@/components/BalancoTela";
+import { BalancoEnviar } from "@/components/BalancoEnviar";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export default async function Balanco() {
   const p = planilhaDoBalanco(sessao.loja.cnpj);
   if (!p) return <div className="aviso-exemplo">Esta loja ainda não tem planilha de balanço ligada ao sistema.</div>;
   let itens: Contado[] = [], erro: string | null = null;
-  try { itens = await lerBalanco(p.id); } catch (e) { erro = e instanceof Error ? e.message : "erro ao ler a planilha"; }
+  let envio: EnvioSistema | null = null;
+  try { [itens, envio] = await Promise.all([lerBalanco(p.id), lerParaSistema(p.id).catch(() => null)]); } catch (e) { erro = e instanceof Error ? e.message : "erro ao ler a planilha"; }
 
   // Nome já anotado para cada código (para preencher sozinho quando contar o mesmo produto em outro lugar)
   const nomes: Record<string, string> = {};
@@ -32,6 +34,7 @@ export default async function Balanco() {
         <Kpi icone="box" rotulo="Produtos diferentes" valor={String(produtos)} detalhe="O mesmo produto em 2 lugares conta 1 vez" />
         <Kpi icone="check" rotulo="Passados para o sistema" valor={String(lancados)} detalhe={itens.length ? `faltam ${itens.length - lancados}` : "—"} cor={lancados && lancados === itens.length ? "g" : ""} />
       </BalancoTela>
+      {!erro && <BalancoEnviar envio={envio} temContagem={itens.length > 0} url={`https://docs.google.com/spreadsheets/d/${p.id}/edit#gid=3`} />}
     </div>
   );
 }

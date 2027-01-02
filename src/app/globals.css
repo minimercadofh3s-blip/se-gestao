@@ -1378,4 +1378,10 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .bal-ja{display:grid;gap:6px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 14px}
 .bal-ja b{color:#c2410c}
 .bal-soma{margin:0;font-size:15px}
+.bal-enviar-corpo{display:grid;gap:10px;padding:0 18px 18px}
+.bal-enviar-corpo p{margin:0}
+.bal-enviar-corpo .btn,.bal-enviar-corpo .btn-sec{min-height:48px;font-size:16px}
+.bal-status{font-weight:700;font-size:18px;color:#c2410c}
+.bal-status.ok{color:#15803d}
+@media(max-width:700px){.bal-enviar{margin-bottom:80px}}
 @media (max-width:640px){.bal-form .c-6,.bal-edita .c-6{grid-column:span 12}.bal-lista{padding-bottom:96px}}

@@ -56,3 +56,56 @@ export async function editarContagem(id: string, linha: number, codigoAntes: str
     ],
   });
 }
+
+// ── Mandar para o sistema ──
+// O botão junta as contagens por produto (mesmo código e unidade = um total só) e grava na aba "Para o sistema".
+// Dali as quantidades são lançadas no retaguarda; cada produto lançado fica com SIM na coluna G.
+export type ParaSistema = { codigo: string; produto: string; un: string; qtd: number; setores: string; aviso: string };
+
+export function juntarPorProduto(itens: Contado[]): ParaSistema[] {
+  const mapa = new Map<string, ParaSistema & { set: Set<string> }>();
+  for (const c of itens) {
+    const chave = (c.codigo || "#" + c.produto.toUpperCase()) + "|" + (c.un || "UN");
+    const j = mapa.get(chave) ?? { codigo: c.codigo, produto: c.produto, un: c.un || "UN", qtd: 0, setores: "", aviso: "", set: new Set<string>() };
+    j.qtd = Math.round((j.qtd + c.qtd) * 1000) / 1000;
+    if (!j.produto && c.produto) j.produto = c.produto;
+    if (c.setor) j.set.add(c.setor);
+    mapa.set(chave, j);
+  }
+  const lista = [...mapa.values()];
+  const unsPorCodigo = new Map<string, number>();
+  for (const j of lista) if (j.codigo) unsPorCodigo.set(j.codigo, (unsPorCodigo.get(j.codigo) ?? 0) + 1);
+  return lista
+    .map(({ set, ...j }) => ({
+      ...j,
+      setores: [...set].join(", "),
+      aviso: !j.codigo ? "Sem código: lançar procurando pelo nome" : (unsPorCodigo.get(j.codigo) ?? 0) > 1 ? "Contado em unidades diferentes: conferir" : "",
+    }))
+    .sort((a, b) => (a.produto || a.codigo).localeCompare(b.produto || b.codigo, "pt-BR"));
+}
+
+const chaveEnvio = (codigo: string, produto: string, un: string) => (codigo || "#" + produto.toUpperCase()) + "|" + un;
+
+export async function gravarParaSistema(id: string, lista: ParaSistema[], quando: string) {
+  // Quem já foi lançado com a mesma quantidade continua SIM; se a quantidade mudou, volta a ficar pendente.
+  const [antes] = await lerFaixas(id, ["'Para o sistema'!A2:G3000"]);
+  const jaLancado = new Set(antes.filter((l) => /^SIM$/i.test(txt(l[6]))).map((l) => chaveEnvio(txt(l[0]), txt(l[1]), txt(l[2])) + "|" + numero(l[3])));
+  const linhas = lista.map((j) => [j.codigo ? "'" + j.codigo : "", j.produto, j.un, j.qtd, j.setores, quando, jaLancado.has(chaveEnvio(j.codigo, j.produto, j.un) + "|" + j.qtd) ? "SIM" : "", j.aviso]);
+  await escreverGoogle(`${id}/values:batchClear`, { ranges: ["'Para o sistema'!A2:H3000"] });
+  if (linhas.length) await escreverGoogle(`${id}/values/${encodeURIComponent("'Para o sistema'!A2")}?valueInputOption=USER_ENTERED`, { values: linhas });
+}
+
+export type EnvioSistema = { enviadoEm: string; produtos: number; lancados: number; semCodigo: number; conferir: number };
+
+export async function lerParaSistema(id: string): Promise<EnvioSistema | null> {
+  const [linhas] = await lerFaixas(id, ["'Para o sistema'!A2:H3000"]);
+  const l = linhas.filter((x) => txt(x[0]) || txt(x[1]));
+  if (!l.length) return null;
+  return {
+    enviadoEm: txt(l[0][5]),
+    produtos: l.length,
+    lancados: l.filter((x) => /^SIM$/i.test(txt(x[6]))).length,
+    semCodigo: l.filter((x) => !txt(x[0])).length,
+    conferir: l.filter((x) => txt(x[7]).startsWith("Contado em")).length,
+  };
+}

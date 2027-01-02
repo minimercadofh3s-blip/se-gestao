@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { lojaAtual } from "@/lib/dados";
 import { hojeISO, ddmmaaaa } from "@/lib/datas";
-import { acrescentarContagem, apagarContagem, editarContagem, planilhaDoBalanco, SETORES_BALANCO, UNIDADES_BALANCO } from "@/lib/planilhas/balanco";
+import { acrescentarContagem, apagarContagem, editarContagem, gravarParaSistema, juntarPorProduto, lerBalanco, planilhaDoBalanco, SETORES_BALANCO, UNIDADES_BALANCO } from "@/lib/planilhas/balanco";
 
 export async function salvarContagem(d: { setor: string; codigo: string; produto: string; qtd: number; un: string; quem: string; obs: string }): Promise<{ ok: true } | { erro: string }> {
   const sessao = await lojaAtual();
@@ -55,4 +55,22 @@ export async function editarLinhaBalanco(linha: number, codigoAntes: string, d: 
   }
   revalidatePath("/estoque/balanco");
   return { ok: true };
+}
+
+export async function enviarBalancoParaSistema(): Promise<{ ok: true; produtos: number } | { erro: string }> {
+  const sessao = await lojaAtual();
+  if (!sessao?.loja) return { erro: "Entre no sistema de novo." };
+  const p = planilhaDoBalanco(sessao.loja.cnpj);
+  if (!p) return { erro: "Esta loja ainda não tem planilha de balanço." };
+  try {
+    const itens = await lerBalanco(p.id);
+    if (!itens.length) return { erro: "Nenhum produto contado ainda." };
+    const lista = juntarPorProduto(itens);
+    const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " às");
+    await gravarParaSistema(p.id, lista, agora);
+    revalidatePath("/estoque/balanco");
+    return { ok: true, produtos: lista.length };
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : "Não consegui preparar o envio." };
+  }
 }
