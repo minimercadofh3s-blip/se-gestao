@@ -1353,3 +1353,14 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
   .fpdf-rodape{font-size:8px;margin-top:5px}
   .fpdf .neg,.fpdf .pos{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* Estoque › Balanço */
+.bal-foto{width:100%;font-size:17px;min-height:58px}
+.bal-salvar{width:100%;min-height:54px;font-size:17px}
+.bal-qtd{font-size:22px!important;font-weight:700!important}
+.bal-un{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
+.bal-un .seg{display:flex}.bal-un .seg button{flex:1;justify-content:center;font-size:15px;min-height:40px}
+.bal-msg{margin:10px 0 0;font-weight:600;color:#15803d}
+.bal-msg.erro{color:#b91c1c}
+.bal-apagar{padding:5px 10px;min-height:32px;font-size:12.5px}
+@media (max-width:640px){.bal-form .c-6{grid-column:span 12}}
