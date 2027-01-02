@@ -8,7 +8,6 @@ import { BalancoContagem } from "@/components/BalancoContagem";
 import { BalancoLinhas } from "@/components/BalancoLinhas";
 
 export const dynamic = "force-dynamic";
-const q = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 export default async function Balanco() {
   const sessao = await lojaAtual();
@@ -24,7 +23,7 @@ export default async function Balanco() {
   const produtos = new Set(itens.map((c) => c.codigo || c.produto.toUpperCase())).size;
   const porSetor = SETORES_BALANCO.map((s) => [s, itens.filter((c) => c.setor === s).length] as const).filter(([, n]) => n);
   const lancados = itens.filter((c) => c.lancado).length;
-  const ultimas = [...itens].reverse().slice(0, 30).map((c) => ({ linha: c.linha, data: c.data, setor: c.setor, codigo: c.codigo, produto: c.produto || nomes[c.codigo] || "", qtd: q(c.qtd), un: c.un, quem: c.quem }));
+  const ultimas = [...itens].reverse().slice(0, 30).map((c) => ({ linha: c.linha, data: c.data, setor: c.setor, codigo: c.codigo, produto: c.produto || nomes[c.codigo] || "", qtd: c.qtd, un: c.un, quem: c.quem, obs: c.obs }));
 
   return (
     <div className="grid">
@@ -38,7 +37,7 @@ export default async function Balanco() {
         <div className="ch"><h2>Últimas contagens</h2>
           <a className="sub2" href={`https://docs.google.com/spreadsheets/d/${p.id}/edit`} target="_blank" rel="noreferrer">Abrir a planilha {p.titulo}</a>
         </div>
-        {erro ? <p className="bal-msg erro" style={{ margin: "0 18px 16px" }}>{erro}</p> : <BalancoLinhas linhas={ultimas} />}
+        {erro ? <p className="bal-msg erro" style={{ margin: "0 18px 16px" }}>{erro}</p> : <BalancoLinhas linhas={ultimas} setores={SETORES_BALANCO} unidades={UNIDADES_BALANCO} />}
       </div>
     </div>
   );

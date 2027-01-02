@@ -23,16 +23,36 @@ const numero = (v: unknown) => (typeof v === "number" ? v : Number(txt(v).replac
 export async function lerBalanco(id: string): Promise<Contado[]> {
   const [linhas] = await lerFaixas(id, ["Contagem!A2:I5000"]);
   return linhas
-    .map((l, i) => ({ linha: i + 2, data: txt(l[0]), setor: txt(l[1]), codigo: txt(l[2]), produto: txt(l[3]), qtd: numero(l[4]), un: txt(l[5]), quem: txt(l[6]), lancado: l[7] === true || txt(l[7]).toUpperCase() === "TRUE", obs: txt(l[8]) }))
+    .map((l, i) => ({ linha: i + 2, data: txt(l[0]), setor: txt(l[1]), codigo: txt(l[2]), produto: txt(l[3]), qtd: numero(l[4]), un: txt(l[5]), quem: txt(l[6]), obs: txt(l[7]), lancado: l[8] === true || /^(SIM|TRUE)$/i.test(txt(l[8])) }))
     .filter((c) => c.codigo || c.produto);
 }
 
 export async function acrescentarContagem(id: string, c: Omit<Contado, "linha" | "lancado">) {
   // O código vai com apóstrofo para não virar número (zeros à esquerda e 13 dígitos ficam como estão)
-  const linha = [c.data, c.setor, c.codigo ? "'" + c.codigo : "", c.produto, c.qtd, c.un, c.quem, false, c.obs];
-  await escreverGoogle(`${id}/values/${encodeURIComponent("Contagem!A:I")}:append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE`, { values: [linha] });
+  // Só A:H: a coluna I ("Lançado no sistema?" = SIM) é marcada depois, quando passar para o sistema.
+  // Nada de caixinha de seleção na planilha: ela enche a coluna de FALSE e o "acrescentar" iria parar na última linha.
+  const linha = [c.data, c.setor, c.codigo ? "'" + c.codigo : "", c.produto, c.qtd, c.un, c.quem, c.obs];
+  await escreverGoogle(`${id}/values/${encodeURIComponent("Contagem!A:H")}:append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE`, { values: [linha] });
 }
 
-export async function apagarContagem(id: string, linha: number) {
-  await escreverGoogle(`${id}/values:batchClear`, { ranges: [`Contagem!A${linha}:G${linha}`, `Contagem!I${linha}`] });
+/** Confere se a linha ainda é a mesma contagem (alguém pode ter mexido na planilha no meio-tempo). */
+async function conferirLinha(id: string, linha: number, codigo: string) {
+  const [[l = []]] = await lerFaixas(id, [`Contagem!C${linha}:D${linha}`]);
+  if (txt(l[0]) !== codigo && !(codigo === "" && txt(l[1]))) throw new Error("Essa linha mudou na planilha. Atualize a página e tente de novo.");
+}
+
+export async function apagarContagem(id: string, linha: number, codigo: string) {
+  await conferirLinha(id, linha, codigo);
+  await escreverGoogle(`${id}/values:batchClear`, { ranges: [`Contagem!A${linha}:H${linha}`] });
+}
+
+export async function editarContagem(id: string, linha: number, codigoAntes: string, c: { setor: string; codigo: string; produto: string; qtd: number; un: string; obs: string }) {
+  await conferirLinha(id, linha, codigoAntes);
+  await escreverGoogle(`${id}/values:batchUpdate`, {
+    valueInputOption: "USER_ENTERED",
+    data: [
+      { range: `Contagem!B${linha}:F${linha}`, values: [[c.setor, c.codigo ? "'" + c.codigo : "", c.produto, c.qtd, c.un]] },
+      { range: `Contagem!H${linha}`, values: [[c.obs]] },
+    ],
+  });
 }

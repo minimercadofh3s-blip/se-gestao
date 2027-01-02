@@ -1362,5 +1362,14 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .bal-un .seg{display:flex}.bal-un .seg button{flex:1;justify-content:center;font-size:15px;min-height:40px}
 .bal-msg{margin:10px 0 0;font-weight:600;color:#15803d}
 .bal-msg.erro{color:#b91c1c}
-.bal-apagar{padding:5px 10px;min-height:32px;font-size:12.5px}
-@media (max-width:640px){.bal-form .c-6{grid-column:span 12}}
+.bal-lista{list-style:none;margin:0;padding:0 0 8px}
+.bal-lista li{border-top:1px solid var(--line);padding:12px 18px}
+.bal-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.bal-item-txt{display:grid;gap:3px;min-width:0}
+.bal-item-txt b{overflow-wrap:anywhere}
+.bal-item-qtd{white-space:nowrap;font-size:17px}
+.bal-acoes{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.bal-acoes .btn-sec,.bal-acoes .btn{flex:1;min-width:110px}
+.bal-apagar{color:#b91c1c}
+.bal-edita{padding:12px 0 4px!important;background:none}
+@media (max-width:640px){.bal-form .c-6,.bal-edita .c-6{grid-column:span 12}.bal-lista{padding-bottom:96px}}
