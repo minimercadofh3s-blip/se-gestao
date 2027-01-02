@@ -16,7 +16,8 @@ export async function salvarContagem(d: { setor: string; codigo: string; produto
   if (!SETORES_BALANCO.includes(d.setor)) return { erro: "Escolha o setor." };
   const un = UNIDADES_BALANCO.includes(d.un) ? d.un : "UN";
   try {
-    await acrescentarContagem(p.id, { data: ddmmaaaa(hojeISO()), setor: d.setor, codigo, produto, qtd: d.qtd, un, quem: d.quem.trim().slice(0, 40), obs: d.obs.trim().slice(0, 200) });
+    const hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+    await acrescentarContagem(p.id, { hora, data: ddmmaaaa(hojeISO()), setor: d.setor, codigo, produto, qtd: d.qtd, un, quem: d.quem.trim().slice(0, 40), obs: d.obs.trim().slice(0, 200) });
   } catch (e) {
     return { erro: e instanceof Error ? e.message : "Não consegui gravar na planilha." };
   }

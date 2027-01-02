@@ -1310,6 +1310,9 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
   .pdfc-tab thead{display:table-header-group}
   .pdfc-tab tfoot{display:table-row-group}
   .pdfc-tab tr{break-inside:avoid}
+  .pdfb-tab{table-layout:fixed!important;width:100%}
+  .pdfb-tab th,.pdfb-tab td{width:auto!important}
+  .pdfb-tab td{overflow:hidden;text-overflow:ellipsis}
 }
 
 
@@ -1378,6 +1381,10 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .bal-ja{display:grid;gap:6px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 14px}
 .bal-ja b{color:#c2410c}
 .bal-soma{margin:0;font-size:15px}
+.bal-links{display:flex;align-items:center;gap:12px}
+.bal-links .btn-sec{text-decoration:none;min-height:40px;display:inline-flex;align-items:center}
+.pdfb-tab .n{text-align:right;white-space:nowrap}
+.pdfb-tab .nw{white-space:nowrap}
 .bal-enviar-corpo{display:grid;gap:10px;padding:0 18px 18px}
 .bal-enviar-corpo p{margin:0}
 .bal-enviar-corpo .btn,.bal-enviar-corpo .btn-sec{min-height:48px;font-size:16px}
