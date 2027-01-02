@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { lerCodigoProduto } from "@/lib/lerCodigoProduto";
 import { salvarContagem } from "@/app/(sistema)/estoque/balanco/acoes";
+import type { LinhaBal } from "./BalancoLinhas";
 
-export function BalancoContagem({ setores, unidades, nomes }: { setores: string[]; unidades: string[]; nomes: Record<string, string> }) {
+export function BalancoContagem({ setores, unidades, nomes, todas, irParaContagem }: { setores: string[]; unidades: string[]; nomes: Record<string, string>; todas: LinhaBal[]; irParaContagem: (codigo: string, qtd: string) => void }) {
   const [setor, setSetor] = useState("");
   const [quem, setQuem] = useState("");
   const [codigo, setCodigo] = useState("");
@@ -57,6 +58,8 @@ export function BalancoContagem({ setores, unidades, nomes }: { setores: string[
     });
   }
 
+  const jaContadas = codigo ? todas.filter((l) => l.codigo === codigo) : [];
+
   return (
     <div className="card c12">
       <div className="ch"><h2>Contar produto</h2><span className="sub2">Foto do código, quantidade e Salvar</span></div>
@@ -84,6 +87,15 @@ export function BalancoContagem({ setores, unidades, nomes }: { setores: string[
         <label className="c-6">Produto <span className="sub2">(opcional com código)</span>
           <input value={produto} onChange={(e) => setProduto(e.target.value)} placeholder="Ex.: Coca-Cola 2L" autoComplete="off" />
         </label>
+
+        {jaContadas.length > 0 && (
+          <div className="c-12 bal-ja">
+            <b>Esse produto já foi contado</b>
+            <span>{jaContadas.map((l) => `${l.qtd.toLocaleString("pt-BR")} ${l.un} em ${l.setor}`).join(" · ")}</span>
+            <button type="button" className="btn" onClick={() => { irParaContagem(codigo, qtd); setCodigo(""); setProduto(""); setQtd(""); setMsg(null); }}>Somar na contagem que já existe</button>
+            <span className="sub2">Ou salve aqui embaixo, se for mesmo uma contagem separada (outro lugar da loja).</span>
+          </div>
+        )}
 
         <label className="c-6">Quantidade
           <input ref={campoQtd} value={qtd} onChange={(e) => setQtd(e.target.value.replace(/[^\d,.]/g, ""))} inputMode="decimal" placeholder="0" autoComplete="off" className="bal-qtd" onKeyDown={(e) => e.key === "Enter" && salvar()} />

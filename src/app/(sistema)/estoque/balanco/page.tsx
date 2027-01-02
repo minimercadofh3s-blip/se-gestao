@@ -4,8 +4,7 @@ import { redirect } from "next/navigation";
 import { Kpi } from "@/components/ui";
 import { lojaAtual } from "@/lib/dados";
 import { lerBalanco, planilhaDoBalanco, SETORES_BALANCO, UNIDADES_BALANCO, type Contado } from "@/lib/planilhas/balanco";
-import { BalancoContagem } from "@/components/BalancoContagem";
-import { BalancoLinhas } from "@/components/BalancoLinhas";
+import { BalancoTela } from "@/components/BalancoTela";
 
 export const dynamic = "force-dynamic";
 
@@ -23,22 +22,16 @@ export default async function Balanco() {
   const produtos = new Set(itens.map((c) => c.codigo || c.produto.toUpperCase())).size;
   const porSetor = SETORES_BALANCO.map((s) => [s, itens.filter((c) => c.setor === s).length] as const).filter(([, n]) => n);
   const lancados = itens.filter((c) => c.lancado).length;
-  const ultimas = [...itens].reverse().slice(0, 30).map((c) => ({ linha: c.linha, data: c.data, setor: c.setor, codigo: c.codigo, produto: c.produto || nomes[c.codigo] || "", qtd: c.qtd, un: c.un, quem: c.quem, obs: c.obs }));
+  const todas = itens.map((c) => ({ linha: c.linha, data: c.data, setor: c.setor, codigo: c.codigo, produto: c.produto || nomes[c.codigo] || "", qtd: c.qtd, un: c.un, quem: c.quem, obs: c.obs }));
 
   return (
     <div className="grid">
-      <BalancoContagem setores={SETORES_BALANCO} unidades={UNIDADES_BALANCO} nomes={nomes} />
-
-      <Kpi icone="list" rotulo="Linhas contadas" valor={String(itens.length)} detalhe={porSetor.length ? porSetor.map(([s, n]) => `${s} ${n}`).join(" · ") : "nenhuma ainda"} />
-      <Kpi icone="box" rotulo="Produtos diferentes" valor={String(produtos)} detalhe="O mesmo produto em 2 lugares conta 1 vez" />
-      <Kpi icone="check" rotulo="Passados para o sistema" valor={String(lancados)} detalhe={itens.length ? `faltam ${itens.length - lancados}` : "—"} cor={lancados && lancados === itens.length ? "g" : ""} />
-
-      <div className="card c12">
-        <div className="ch"><h2>Últimas contagens</h2>
-          <a className="sub2" href={`https://docs.google.com/spreadsheets/d/${p.id}/edit`} target="_blank" rel="noreferrer">Abrir a planilha {p.titulo}</a>
-        </div>
-        {erro ? <p className="bal-msg erro" style={{ margin: "0 18px 16px" }}>{erro}</p> : <BalancoLinhas linhas={ultimas} setores={SETORES_BALANCO} unidades={UNIDADES_BALANCO} />}
-      </div>
+      <BalancoTela todas={todas} setores={SETORES_BALANCO} unidades={UNIDADES_BALANCO} nomes={nomes} erro={erro}
+        planilha={{ titulo: p.titulo, url: `https://docs.google.com/spreadsheets/d/${p.id}/edit` }}>
+        <Kpi icone="list" rotulo="Linhas contadas" valor={String(itens.length)} detalhe={porSetor.length ? porSetor.map(([s, n]) => `${s} ${n}`).join(" · ") : "nenhuma ainda"} />
+        <Kpi icone="box" rotulo="Produtos diferentes" valor={String(produtos)} detalhe="O mesmo produto em 2 lugares conta 1 vez" />
+        <Kpi icone="check" rotulo="Passados para o sistema" valor={String(lancados)} detalhe={itens.length ? `faltam ${itens.length - lancados}` : "—"} cor={lancados && lancados === itens.length ? "g" : ""} />
+      </BalancoTela>
     </div>
   );
 }

@@ -1372,4 +1372,10 @@ table.da small.ok{display:inline;color:#16a34a}table.da small.bad{display:inline
 .bal-acoes .btn-sec,.bal-acoes .btn{flex:1;min-width:110px}
 .bal-apagar{color:#b91c1c}
 .bal-edita{padding:12px 0 4px!important;background:none}
+.bal-busca{display:flex;gap:8px;padding:0 18px 10px}
+.bal-busca input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--card);color:var(--ink);min-height:44px}
+.bal-busca .btn-sec{min-height:44px;font-size:16px}
+.bal-ja{display:grid;gap:6px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 14px}
+.bal-ja b{color:#c2410c}
+.bal-soma{margin:0;font-size:15px}
 @media (max-width:640px){.bal-form .c-6,.bal-edita .c-6{grid-column:span 12}.bal-lista{padding-bottom:96px}}
